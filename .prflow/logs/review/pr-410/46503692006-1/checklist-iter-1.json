@@ -1,0 +1,2182 @@
+[
+  {
+    "id": "VC-1",
+    "category": "dependency_interaction",
+    "claim": "The vendored Chinook license section reproduces the upstream MIT copyright line (`Copyright (c) 2008-2024 Luis Rocha`) and permission notice as the upstream v1.4.5 release states them.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Copyright (c) 2008-2024 Luis Rocha",
+    "source_file": "LICENSES/THIRD-PARTY.txt",
+    "source_line": 292,
+    "verify_against": "The LICENSE file of lerocha/chinook-database at tag v1.4.5",
+    "verify_hint": "Check the copyright holder and year range in the upstream chinook-database v1.4.5 LICENSE against line 292.",
+    "claim_signature": "dependency_interaction:THIRD-PARTY.txt:chinook-copyright-line:292",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-2",
+    "category": "dependency_interaction",
+    "claim": "The smoke step invokes `sqllens init --path <file>`, i.e. the published CLI's `init` command accepts a `--path` option that writes the config to that path.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": ".github/workflows/release.yml",
+    "source_line": 131,
+    "verify_against": "The `init` command signature in `src/sqllens/cli.py`",
+    "verify_hint": "Check the `init` command's options in `src/sqllens/cli.py` for a `--path` flag and its default output location.",
+    "claim_signature": "dependency_interaction:release.yml:init-path-flag:131",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-3",
+    "category": "dependency_interaction",
+    "claim": "`pymysql` is importable in a venv created by installing the published `sqllens` wheel with the extras the smoke job installs.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": ".github/workflows/release.yml",
+    "source_line": 134,
+    "verify_against": "The dependency declarations in `pyproject.toml` and the pip install command earlier in this job",
+    "verify_hint": "Check whether `pymysql` is a base dependency or only in an extra in `pyproject.toml`, and which extras the smoke-venv `pip install` in `.github/workflows/release.yml` requests.",
+    "claim_signature": "dependency_interaction:release.yml:pymysql-import-smoke:134",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-4",
+    "category": "absolute_claim",
+    "claim": "The smoke step reads no repository file, and `validate` without `--check-db` opens no database connection so no server is needed.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# Reads no repository file: the config comes from the published\n        # ``sqllens init`` template (a mysql+pymysql:// placeholder URL), so a\n        # template whose url line changes shape, or whose settings no longer\n        # pass ``validate``, fails here too; its commented-out examples are not\n        # checked. ``validate`` without ``--check-db``\n        # opens no database connection, so no server is needed.",
+    "source_file": ".github/workflows/release.yml",
+    "source_line": 116,
+    "source_line_end": 122,
+    "verify_against": "The `validate` command in `src/sqllens/cli.py` and every command in this run block",
+    "verify_hint": "Check `validate` in `src/sqllens/cli.py` for any path that connects (e.g. rule-set catalog check, memory/persist_dir access) when `--check-db` is absent, and confirm no command in the run block at lines 127-134 reads a repository file.",
+    "claim_signature": "absolute_claim:release.yml:smoke-reads-no-repo-file:116",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-5",
+    "category": "api_contract",
+    "claim": "The demo config at `examples/mysql-demo/sqllens.toml` uses the URL `mysql+pymysql://chinook_reader:chinook_reader@127.0.0.1:3306/Chinook` and sets `read_only = true`.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The demo config connects read-only through `mysql+pymysql://chinook_reader:chinook_reader@127.0.0.1:3306/Chinook`.",
+    "source_file": "README.md",
+    "source_line": 31,
+    "verify_against": "`examples/mysql-demo/sqllens.toml` and `examples/mysql-demo/demo-user.sql`",
+    "verify_hint": "Compare the `database.url` and `read_only` values in `examples/mysql-demo/sqllens.toml` and the user/password created by the init script in `examples/mysql-demo/`.",
+    "claim_signature": "api_contract:README.md:demo-url-matches-config:31",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-11"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-6",
+    "category": "dependency_interaction",
+    "claim": "`docker compose -f examples/mysql-demo/compose.yaml up -d --wait` is a valid invocation for the shipped compose file, i.e. the file is named `compose.yaml` at that path and defines a healthcheck so `--wait` returns only when the database is ready.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "README.md",
+    "source_line": 26,
+    "verify_against": "`examples/mysql-demo/compose.yaml`",
+    "verify_hint": "Check the filename and the service `healthcheck` block in `examples/mysql-demo/compose.yaml`.",
+    "claim_signature": "dependency_interaction:README.md:compose-wait-healthcheck:26",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-12"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-7",
+    "category": "absolute_claim",
+    "claim": "Only a `database.url` whose scheme is `mysql` or starts with `mysql+` loads; any other scheme, or a URL with no `://`, fails every `sqllens` command that loads the config.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "SQL Lens supports MySQL 8.0+ only. Only a URL whose scheme is `mysql` or starts with `mysql+` (any driver) loads. Any other URL scheme, or a URL with no `://`, fails every `sqllens` command that loads the config, `validate` and `serve` included.",
+    "source_file": "README.md",
+    "source_line": 65,
+    "verify_against": "The `DatabaseConfig.url` validator in `src/sqllens/config.py`",
+    "verify_hint": "Check the accepted-scheme predicate (`is_supported_database_url`) and the `DatabaseConfig.url` validator in `src/sqllens/config.py`, including case handling and a URL with no `://`.",
+    "claim_signature": "absolute_claim:README.md:mysql-only-url-scheme:65",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-14"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-8",
+    "category": "absolute_claim",
+    "claim": "A system catalog for the whole-row guard means a table in the `information_schema`, `mysql`, `sys` or `performance_schema` schema, and a `*` over a function that returns rows is refused.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "A system catalog here means a table in the `information_schema`, `mysql`, `sys` or `performance_schema` schema. So a `*` over a catalog table that holds credentials, such as `mysql.user`, is allowed (use database grants to keep the SQL Lens database user out of those). A `*` inside a common table expression or subquery that reads a table is refused even when the outer query names its columns, and a `*` over a function that returns rows, such as `generate_series(...)` or `UNNEST(...)`, is refused.",
+    "source_file": "docs/external/configuration.md",
+    "source_line": 32,
+    "verify_against": "`is_catalog_table` in `src/sqllens/safety/readonly.py` and the guard in `src/sqllens/safety/whole_row.py`",
+    "verify_hint": "Check `is_catalog_table` in `src/sqllens/safety/readonly.py` for the catalog schema set, and `whole_row.py` for whether a star over a catalog-schema-qualified table-valued function (e.g. `sys.generate_series(1,3)`) is refused.",
+    "claim_signature": "absolute_claim:configuration.md:whole-row-catalog-definition:32",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-18"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-9",
+    "category": "absolute_claim",
+    "claim": "A query that reads a system catalog (a table in `information_schema`, `mysql`, `sys` or `performance_schema`) or runs a `SHOW` command adds no table or text to the user-visible answer.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "a query that reads a system catalog (a table in the `information_schema`, `mysql`, `sys` or `performance_schema` schema) or runs a `SHOW` command adds no table or text to what you see, although the assistant still uses its result",
+    "source_file": "docs/external/configuration.md",
+    "source_line": 38,
+    "verify_against": "`is_introspection_query` in `src/sqllens/safety/readonly.py` and the suppression path in `src/sqllens/tools/_format.py`",
+    "verify_hint": "Check `is_introspection_query` in `src/sqllens/safety/readonly.py` (which `SHOW` variants and which table shapes it classifies) and where `tools/_format.py` drops those blocks.",
+    "claim_signature": "absolute_claim:configuration.md:introspection-hidden-note:38",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-19"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-10",
+    "category": "absolute_claim",
+    "claim": "Only a URL whose scheme is `mysql` or starts with `mysql+` loads; any other scheme (`mysqlx://` included) or a URL with no `://` fails with the message `unsupported database URL scheme; use a mysql:// or mysql+pymysql:// URL (MySQL 8.0+)`, and the scheme is compared case-insensitively.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "SQL Lens needs a MySQL 8.0+ server. Only a URL whose scheme is `mysql` or starts with `mysql+` (any driver) loads. Any other URL scheme, `mysqlx://` included, or a URL with no `://`, fails every `sqllens` command that loads the config, `validate` and `serve` included, with `unsupported database URL scheme; use a mysql:// or mysql+pymysql:// URL (MySQL 8.0+)`. The scheme is compared without regard to case.",
+    "source_file": "docs/external/configuration.md",
+    "source_line": 46,
+    "verify_against": "The `DatabaseConfig.url` validator message in `src/sqllens/config.py`",
+    "verify_hint": "Compare the quoted message verbatim with the error string raised by the `DatabaseConfig.url` validator in `src/sqllens/config.py`.",
+    "claim_signature": "absolute_claim:configuration.md:unsupported-scheme-message:46",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-20"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-11",
+    "category": "api_contract",
+    "claim": "`sqllens validate` without `--check-db` on a config whose `database.url` is `mysql+pymysql://ci@127.0.0.1/ci` checks the configuration and its `[[rls]]` rules, opens no connection, and exits 1 when `SQLLENS_LLM__API_KEY` is unset.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "To check a configuration in CI without a database server, point `database.url` at a MySQL URL such as `mysql+pymysql://ci@127.0.0.1/ci` and run `sqllens validate` without `--check-db`: it checks the configuration and its `[[rls]]` rules and opens no connection. Set `SQLLENS_LLM__API_KEY` as well, or `validate` exits 1 because the server would not start without a key.",
+    "source_file": "docs/external/configuration.md",
+    "source_line": 48,
+    "verify_against": "The `validate` command in `src/sqllens/cli.py`",
+    "verify_hint": "Check `validate` in `src/sqllens/cli.py` for the RLS rule validation path, the api-key gate and its exit code, and any connection opened without `--check-db`.",
+    "claim_signature": "api_contract:configuration.md:ci-validate-recipe:48",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-21"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-12",
+    "category": "api_contract",
+    "claim": "`--check-db` opens and closes a connection to `database.url` and, with a rule-set file configured, also reads `information_schema` on that connection to confirm every listed table and column exists, failing on a mismatch or a failed read.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "| `--check-db` | Opens and closes a connection to `database.url`. With a rule-set file configured, it also reads `information_schema` on that connection to confirm every listed table and column exists, and fails on a mismatch or a failed read. |",
+    "source_file": "docs/external/configuration.md",
+    "source_line": 348,
+    "verify_against": "The `--check-db` branch of `validate` in `src/sqllens/cli.py` and the rule-set catalog check in `src/sqllens/rule_sets.py`",
+    "verify_hint": "Check the `--check-db` handling in `src/sqllens/cli.py` and the catalog check function in `src/sqllens/rule_sets.py` for whether it runs on the same connection and whether it fails on a failed read.",
+    "claim_signature": "api_contract:configuration.md:check-db-rule-set-catalog:348",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-22"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-13",
+    "category": "absolute_claim",
+    "claim": "A `statement_timeout_ms` of `0` disables the query timeout.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "`0` disables the timeout.",
+    "source_file": "docs/external/configuration.md",
+    "source_line": 33,
+    "verify_against": "The statement-timeout handling in the MySQL runner/connector",
+    "verify_hint": "Check how `statement_timeout_ms == 0` is handled in `src/sqllens/agent/integrations/mysql/sql_runner.py` and the config field validator in `src/sqllens/config.py`.",
+    "claim_signature": "absolute_claim:configuration.md:zero-disables-timeout:33",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-23"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-14",
+    "category": "absolute_claim",
+    "claim": "The demo user the Chinook demo connects as has `SELECT` on the `Chinook` database as its only privilege.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "a demo user whose only privilege is `SELECT` on the `Chinook` database",
+    "source_file": "docs/external/getting-started.md",
+    "source_line": 38,
+    "verify_against": "The user-creation init script in `examples/mysql-demo/`",
+    "verify_hint": "Check every `GRANT` in `examples/mysql-demo/demo-user.sql` for privileges beyond `SELECT` on `Chinook`.",
+    "claim_signature": "absolute_claim:getting-started.md:demo-user-only-select:38",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-26"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-15",
+    "category": "api_contract",
+    "claim": "The getting-started demo URL `mysql+pymysql://chinook_reader:chinook_reader@127.0.0.1:3306/Chinook` matches the shipped demo config, and `docker compose ... up -d --wait` returns once the database answers queries.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "`--wait` returns once the database answers queries. The demo configuration connects through `mysql+pymysql://chinook_reader:chinook_reader@127.0.0.1:3306/Chinook`",
+    "source_file": "docs/external/getting-started.md",
+    "source_line": 38,
+    "verify_against": "`examples/mysql-demo/sqllens.toml` and `examples/mysql-demo/compose.yaml`",
+    "verify_hint": "Compare the URL with `database.url` in `examples/mysql-demo/sqllens.toml` and the published port and healthcheck in `examples/mysql-demo/compose.yaml`.",
+    "claim_signature": "api_contract:getting-started.md:demo-url-matches-config:38",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-27"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-16",
+    "category": "dependency_interaction",
+    "claim": "`docker compose version` is the command that verifies the Docker Compose prerequisite, and the demo compose file at `examples/mysql-demo/compose.yaml` works with Compose v2 invoked that way.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/external/getting-started.md",
+    "source_line": 9,
+    "verify_against": "Docker Compose v2 CLI and `examples/mysql-demo/compose.yaml`",
+    "verify_hint": "Check the compose file's schema keys in `examples/mysql-demo/compose.yaml` against Docker Compose v2 (including whether `--wait` requires a healthcheck).",
+    "claim_signature": "dependency_interaction:getting-started.md:compose-prereq:9",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-28"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-17",
+    "category": "absolute_claim",
+    "claim": "The `Database URL formats` section of `configuration.md` lists every URL scheme SQL Lens accepts.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "[Database URL formats](configuration.md#database-url-formats) lists every URL scheme SQL Lens accepts; any other fails at config load.",
+    "source_file": "docs/external/getting-started.md",
+    "source_line": 104,
+    "verify_against": "The accepted schemes in the `DatabaseConfig.url` validator in `src/sqllens/config.py`",
+    "verify_hint": "Compare the schemes accepted by `is_supported_database_url` in `src/sqllens/config.py` with the table at `docs/external/configuration.md` lines 42-46.",
+    "claim_signature": "absolute_claim:getting-started.md:lists-every-scheme:104",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-29"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-18",
+    "category": "absolute_claim",
+    "claim": "The repository has no engine runner, probe, safety entries or demo for any engine other than MySQL, and config loading refuses every other URL scheme including `sqlite` and `mysqlx://` and a URL with no `://`.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "PostgreSQL support was removed (#382) and SQLite query-engine support was removed (#383); the repository has no other engine's runner, probe, safety entries or demo.",
+    "source_file": "AGENTS.md",
+    "source_line": 14,
+    "verify_against": "`src/sqllens/agent/integrations/`, `src/sqllens/preflight.py`, `src/sqllens/safety/readonly.py` and the `DatabaseConfig.url` validator in `src/sqllens/config.py`",
+    "verify_hint": "Check `src/sqllens/agent/integrations/` for any non-MySQL runner, `preflight.py` for other probes, the dialect maps in `safety/readonly.py`, and the accepted schemes in `config.py`.",
+    "claim_signature": "absolute_claim:AGENTS.md:no-other-engine-code:14",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-32"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-19",
+    "category": "absolute_claim",
+    "claim": "`is_introspection_query` fails open to \"data query\" on a parse or tokenize error or an empty parse, treats a leading `SHOW` as introspection before any parse, and lets any other parser exception propagate — with no identifier-normalization or scope-analysis failure path.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "`is_introspection_query` fails open to \"data query\" on a parse or tokenize error or an empty parse (a statement whose leading keyword is `SHOW` is introspection before any parse), and lets any other parser exception propagate",
+    "source_file": "AGENTS.md",
+    "source_line": 120,
+    "verify_against": "`is_introspection_query` in `src/sqllens/safety/readonly.py`",
+    "verify_hint": "Check the exception handling in `is_introspection_query` in `src/sqllens/safety/readonly.py` and confirm no `traverse_scope` / `normalize_identifiers` call remains.",
+    "claim_signature": "absolute_claim:AGENTS.md:introspection-failure-path:120",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-33"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-20",
+    "category": "dependency_interaction",
+    "claim": "`docker compose -f examples/mysql-demo/compose.yaml up -d --wait` starts the Chinook database and `examples/mysql-demo/sqllens.toml` points SQL Lens at it.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "`examples/mysql-demo` is a ready local MySQL: `docker compose -f examples/mysql-demo/compose.yaml up -d --wait` starts the Chinook database, and `examples/mysql-demo/sqllens.toml` points SQL Lens at it.",
+    "source_file": "AGENTS.md",
+    "source_line": 221,
+    "verify_against": "`examples/mysql-demo/compose.yaml` and `examples/mysql-demo/sqllens.toml`",
+    "verify_hint": "Confirm the compose filename and that `examples/mysql-demo/sqllens.toml` exists with a matching host and port.",
+    "claim_signature": "dependency_interaction:AGENTS.md:debug-step-demo-paths:221",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-34"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-21",
+    "category": "absolute_claim",
+    "claim": "No database client library is installed in the Docker image because PyMySQL is pure Python and ChromaDB's store uses the stdlib `sqlite3` module.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# The MySQL driver (PyMySQL) is pure Python, and ChromaDB's store uses the\n# stdlib sqlite3 module, so no database client library is installed.",
+    "source_file": "docker/Dockerfile",
+    "source_line": 40,
+    "source_line_end": 41,
+    "verify_against": "The apt and pip installs in `docker/Dockerfile` and ChromaDB's storage backend",
+    "verify_hint": "Check every `apt-get install` and `pip install` layer in `docker/Dockerfile` for a database client package, and whether ChromaDB's persistent client uses stdlib `sqlite3`.",
+    "claim_signature": "absolute_claim:Dockerfile:no-db-client-library:40",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-36"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-22",
+    "category": "api_contract",
+    "claim": "A `sqlite` or `sqlite+` `database.url` makes `sqllens validate` and `sqllens serve` exit with the message `unsupported database URL scheme; use a mysql:// or mysql+pymysql:// URL (MySQL 8.0+)`.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "a `database.url` whose scheme is `sqlite` or\nstarts with `sqlite+` is refused at config load, so `sqllens validate` and\n`sqllens serve` exit with `unsupported database URL scheme; use a mysql:// or\nmysql+pymysql:// URL (MySQL 8.0+)`.",
+    "source_file": "changelog.d/410.removed.md",
+    "source_line": 2,
+    "source_line_end": 5,
+    "verify_against": "The `DatabaseConfig.url` validator message in `src/sqllens/config.py`",
+    "verify_hint": "Compare the quoted message verbatim with the error raised by the `DatabaseConfig.url` validator in `src/sqllens/config.py`.",
+    "claim_signature": "api_contract:410.removed.md:unsupported-scheme-message:2",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-37"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-23",
+    "category": "api_contract",
+    "claim": "`sqllens claude-desktop install` refuses a non-MySQL `--db`, `--dry-run` included, before it creates or writes anything, and `SqliteRunner` is no longer exported from `sqllens.agent.integrations`.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "`sqllens claude-desktop install` refuses a non-MySQL `--db`, on `--dry-run`\ntoo, before it creates or writes anything.",
+    "source_file": "changelog.d/410.removed.md",
+    "source_line": 12,
+    "source_line_end": 15,
+    "verify_against": "The `claude-desktop install` command in `src/sqllens/cli.py` / `src/sqllens/installers/claude_desktop.py` and `src/sqllens/agent/integrations/__init__.py`",
+    "verify_hint": "Check where the URL predicate is applied relative to file creation in `src/sqllens/installers/claude_desktop.py`, and the `__all__` of `src/sqllens/agent/integrations/__init__.py`.",
+    "claim_signature": "api_contract:410.removed.md:installer-refusal-and-export:12",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-38"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-24",
+    "category": "dependency_interaction",
+    "claim": "The fast-path download loop fetches compose.yaml, Chinook_MySql.sql and demo-user.sql from the raw GitHub path examples/mysql-demo, and `curl.exe -fL` plus a non-zero `$LASTEXITCODE` makes a failed download throw instead of leaving a partial file.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/external/install-claude-desktop-windows.md",
+    "source_line": 24,
+    "source_line_end": 25,
+    "verify_against": "The tracked files under examples/mysql-demo/ in the head view and curl.exe / PowerShell $LASTEXITCODE semantics",
+    "verify_hint": "List examples/mysql-demo/ in the head view and confirm the three file names; check that `docker compose up -d --wait` only needs those three files",
+    "claim_signature": "dependency_interaction:install-claude-desktop-windows.md:demo-download-loop:24",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-25",
+    "category": "api_contract",
+    "claim": "The demo install URL mysql+pymysql://chinook_reader:chinook_reader@127.0.0.1:3306/Chinook matches the demo's user name, password, published host port and database name.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/external/install-claude-desktop-windows.md",
+    "source_line": 28,
+    "verify_against": "examples/mysql-demo/demo-user.sql, examples/mysql-demo/compose.yaml and examples/mysql-demo/sqllens.toml",
+    "verify_hint": "Compare the CREATE USER/GRANT statements in examples/mysql-demo/demo-user.sql and the ports mapping and MYSQL_DATABASE in examples/mysql-demo/compose.yaml",
+    "claim_signature": "api_contract:install-claude-desktop-windows.md:demo-dsn-matches-compose:28",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-26",
+    "category": "absolute_claim",
+    "claim": "The chinook_reader user has SELECT on the Chinook database as its only privilege, and the compose file publishes the database on 127.0.0.1:3306.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The `chinook_reader` user's only privilege is `SELECT` on the `Chinook` database; its credentials are for the demo only.",
+    "source_file": "docs/external/install-claude-desktop-windows.md",
+    "source_line": 31,
+    "verify_against": "examples/mysql-demo/demo-user.sql and examples/mysql-demo/compose.yaml",
+    "verify_hint": "Check every GRANT in examples/mysql-demo/demo-user.sql for a privilege beyond SELECT on Chinook (including global or information_schema grants)",
+    "claim_signature": "absolute_claim:install-claude-desktop-windows.md:demo-user-select-only:31",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-27",
+    "category": "dependency_interaction",
+    "claim": "`--name` defaults to the database segment of the URL as written, so the demo URL yields `Chinook`.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "| `--name <key>` | Name shown in Claude Desktop and used as the `mcpServers` key. Defaults to the database segment of the URL, as written (`Chinook` for the demo URL). |",
+    "source_file": "docs/external/install-claude-desktop-windows.md",
+    "source_line": 59,
+    "verify_against": "derive_default_name in src/sqllens/installers/claude_desktop.py",
+    "verify_hint": "Check `derive_default_name` in src/sqllens/installers/claude_desktop.py for any case-folding or suffix stripping of the database segment",
+    "claim_signature": "dependency_interaction:install-claude-desktop-windows.md:name-default-db-segment:59",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-28",
+    "category": "dependency_interaction",
+    "claim": "Asking the Chinook demo how many albums AC/DC released returns 2.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "- In a new chat, ask: *\"Using sqllens, how many albums did AC/DC release in the chinook database?\"* The expected answer is 2 albums. Docker Desktop must be running with the demo database started.",
+    "source_file": "docs/external/install-claude-desktop-windows.md",
+    "source_line": 70,
+    "verify_against": "The Album/Artist data in examples/mysql-demo/Chinook_MySql.sql",
+    "verify_hint": "Check the AC/DC artist rows and their albums in examples/mysql-demo/Chinook_MySql.sql, and the same claim in tests/unit/test_mysql_demo.py if asserted there",
+    "claim_signature": "dependency_interaction:install-claude-desktop-windows.md:acdc-two-albums:70",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-29",
+    "category": "api_contract",
+    "claim": "The manual-install TOML's url and the note that the database name is case-sensitive as `Chinook` match the database the demo compose file creates and loads.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/external/install-claude-desktop-windows.md",
+    "source_line": 138,
+    "source_line_end": 159,
+    "verify_against": "examples/mysql-demo/compose.yaml and examples/mysql-demo/Chinook_MySql.sql",
+    "verify_hint": "Check MYSQL_DATABASE / the CREATE DATABASE statement name in examples/mysql-demo/compose.yaml and Chinook_MySql.sql",
+    "claim_signature": "api_contract:install-claude-desktop-windows.md:manual-toml-database-name:138",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-30",
+    "category": "dependency_interaction",
+    "claim": "`build_sql_runner` raises ValueError with the message text `unsupported database scheme: … (expected mysql)` for any scheme not starting with mysql, and config loading refuses every scheme other than mysql and mysql+<driver>.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Any other scheme raises `ValueError` (`unsupported database scheme: … (expected mysql)`). Config loading already refuses every scheme other than `mysql` and `mysql+<driver>` (the `DatabaseConfig.url` validator; see [setup/config-loading.md](../setup/config-loading.md)), so only a programmatic caller that bypasses validation reaches this branch.",
+    "source_file": "docs/internal/agent/factory.md",
+    "source_line": 173,
+    "verify_against": "build_sql_runner in src/sqllens/agent/factory.py and the DatabaseConfig.url validator in src/sqllens/config.py",
+    "verify_hint": "Compare the raised message in `build_sql_runner` (src/sqllens/agent/factory.py) and the accepted schemes in the `DatabaseConfig.url` validator in src/sqllens/config.py",
+    "claim_signature": "dependency_interaction:factory.md:unsupported-scheme-message:173",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-10"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-31",
+    "category": "dependency_interaction",
+    "claim": "`sqlglot_dialect_for_url` maps a mysql-prefixed scheme to \"mysql\" and every other scheme to None.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/agent/factory.md",
+    "source_line": 175,
+    "verify_against": "sqlglot_dialect_for_url in src/sqllens/safety/readonly.py",
+    "verify_hint": "Check `sqlglot_dialect_for_url` in src/sqllens/safety/readonly.py and its export from src/sqllens/safety/__init__.py",
+    "claim_signature": "dependency_interaction:factory.md:dialect-for-url-mapping:175",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-11"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-32",
+    "category": "dependency_interaction",
+    "claim": "examples/mysql-demo/Chinook_MySql.sql is kept byte-identical by a `-text` rule in .gitattributes, and examples/ contains mcp-clients/ and mysql-demo/ only.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "| `examples/` | `mcp-clients/` (client configuration snippets for Claude Desktop, Cursor and Windsurf) and `mysql-demo/` (Docker Compose MySQL 8.0 Chinook demo database and its config; the vendored `Chinook_MySql.sql` is kept byte-identical by a `.gitattributes` `-text` rule). |",
+    "source_file": "docs/internal/architecture/overview.md",
+    "source_line": 35,
+    "verify_against": ".gitattributes and the tracked contents of examples/",
+    "verify_hint": "Check the pattern and attributes for Chinook_MySql.sql in .gitattributes, and list examples/ in the head view",
+    "claim_signature": "dependency_interaction:overview.md:gitattributes-text-rule:35",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-13"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-33",
+    "category": "absolute_claim",
+    "claim": "`_SIDE_EFFECT_FUNCS` has exactly one entry, `mysql`, and under an unknown or None dialect the guard applies that entry plus `_ALWAYS_DENIED_FUNCS`, so every dialect gets the same denylist.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "`_SIDE_EFFECT_FUNCS` has one entry, `mysql`. For an unknown or `None` dialect the guard applies the union of every dialect's denylist — fail-closed — which is the `mysql` entry plus `_ALWAYS_DENIED_FUNCS`, so every dialect gets the same denylist.",
+    "source_file": "docs/internal/database-connectors/read-only-safety.md",
+    "source_line": 38,
+    "verify_against": "_SIDE_EFFECT_FUNCS, _ALWAYS_DENIED_FUNCS and _denied_funcs in src/sqllens/safety/readonly.py",
+    "verify_hint": "Check `_SIDE_EFFECT_FUNCS`, `_ALWAYS_DENIED_FUNCS` and `_denied_funcs` in src/sqllens/safety/readonly.py, including the dialect-not-found branch",
+    "claim_signature": "absolute_claim:read-only-safety.md:side-effect-funcs-single-entry:38",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-14"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-34",
+    "category": "absolute_claim",
+    "claim": "`_CATALOGS_BY_DIALECT` has one entry, `mysql`, and under dialect None or a dialect with no entry the union is the same four schemas; an unknown sqlglot dialect name is logged at WARNING and parsed as no dialect.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "`_CATALOGS_BY_DIALECT` has one entry, `mysql`; with `dialect=None`, or a dialect with no entry, the union of every entry applies, which is the same four schemas. A dialect name sqlglot does not know is logged at `WARNING` and parsed as no dialect. Everything else — including a normal `SELECT` over user tables — classifies as a data query (`False`).",
+    "source_file": "docs/internal/database-connectors/read-only-safety.md",
+    "source_line": 76,
+    "verify_against": "_CATALOGS_BY_DIALECT, _catalog_names and is_introspection_query in src/sqllens/safety/readonly.py",
+    "verify_hint": "Check `_CATALOGS_BY_DIALECT`, `_catalog_names` and the dialect-resolution warning path in `is_introspection_query` in src/sqllens/safety/readonly.py",
+    "claim_signature": "absolute_claim:read-only-safety.md:catalogs-by-dialect-single-entry:76",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-15"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-35",
+    "category": "dependency_interaction",
+    "claim": "A table is a catalog only through its schema qualifier; sqlglot parses a catalog-schema-qualified table-valued function such as `sys.generate_series(1, 3)` as an exp.Table whose `this` is the call, so it is treated as data.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "a table-valued function (even one whose name a catalog schema qualifies, such as `sys.generate_series(1, 3)`, which sqlglot parses as an `exp.Table` whose `this` is the call)",
+    "source_file": "docs/internal/database-connectors/read-only-safety.md",
+    "source_line": 74,
+    "verify_against": "is_catalog_table in src/sqllens/safety/readonly.py and sqlglot's AST shape at the pinned version",
+    "verify_hint": "Check `is_catalog_table` in src/sqllens/safety/readonly.py against the AST sqlglot (version pinned in requirements.txt) produces for `SELECT * FROM sys.generate_series(1, 3)`",
+    "claim_signature": "dependency_interaction:read-only-safety.md:catalog-qualified-tvf-ast:74",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-16"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-36",
+    "category": "dependency_interaction",
+    "claim": "From sqlglot 30.22 the MySQL tokenizer ends a block comment at the first `*/`, as MySQL does.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "From 30.22 the MySQL tokenizer also ends a block comment at the first `*/`, as MySQL does.",
+    "source_file": "docs/internal/database-connectors/read-only-safety.md",
+    "source_line": 54,
+    "verify_against": "sqlglot's MySQL tokenizer at the version pinned in requirements.txt / pyproject.toml",
+    "verify_hint": "Check the sqlglot version bounds in pyproject.toml and requirements.txt and the MySQL tokenizer comment handling the tests in tests/unit/test_safety.py pin",
+    "claim_signature": "dependency_interaction:read-only-safety.md:sqlglot-3022-block-comment:54",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-17"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-37",
+    "category": "dependency_interaction",
+    "claim": "With read_only = true the MySQL connector executes SET SESSION TRANSACTION READ ONLY before any user SQL runs, and statement_timeout_ms = 0 skips the SET SESSION statement entirely.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/database-connectors/read-only-safety.md",
+    "source_line": 100,
+    "verify_against": "src/sqllens/agent/integrations/mysql/sql_runner.py",
+    "verify_hint": "Check the session setup and MAX_EXECUTION_TIME handling in the MySQL runner, src/sqllens/agent/integrations/mysql/sql_runner.py",
+    "claim_signature": "dependency_interaction:read-only-safety.md:mysql-session-setup:100",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-18"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-38",
+    "category": "dependency_interaction",
+    "claim": "The whole-row guard refuses a star over a table-valued function even when a catalog schema qualifies its name (`sys.generate_series(…)`), including MySQL's JSON_TABLE and LATERAL forms.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "| A star over a table-valued function, such as `generate_series(…)`, `UNNEST(…)`, or MySQL's `JSON_TABLE(…)`, directly or through `LATERAL`, even when a catalog schema qualifies its name (`sys.generate_series(…)`): the query does not name its columns, and a function can return a table's whole rows | refused |",
+    "source_file": "docs/internal/database-connectors/read-only-safety.md",
+    "source_line": 213,
+    "verify_against": "src/sqllens/safety/whole_row.py",
+    "verify_hint": "Check the star-source classification in src/sqllens/safety/whole_row.py for the function and catalog-qualified-function cases",
+    "claim_signature": "dependency_interaction:read-only-safety.md:whole-row-tvf-refused:213",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-19"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-39",
+    "category": "absolute_claim",
+    "claim": "A star over catalog tables that hold credentials, such as MySQL's mysql.user, is allowed by the whole-row guard.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Catalog tables that hold credentials, such as MySQL's `mysql.user`, are catalogs too, so a star over them is allowed; database grants, not this guard, keep them out of reach.",
+    "source_file": "docs/internal/database-connectors/read-only-safety.md",
+    "source_line": 227,
+    "verify_against": "src/sqllens/safety/whole_row.py and is_catalog_table in src/sqllens/safety/readonly.py",
+    "verify_hint": "Check the catalog exemption in src/sqllens/safety/whole_row.py against `is_catalog_table` for `SELECT * FROM mysql.user`",
+    "claim_signature": "absolute_claim:read-only-safety.md:catalog-star-allowed:227",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-20"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-40",
+    "category": "dependency_interaction",
+    "claim": "Under a dialect with no entry in relations.py (anything but mysql), a statement that references a relation is refused with RlsError before the connection is queried.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Under a dialect with no entry in `relations.py` (anything but `mysql`), a statement that references a relation is refused before the connection is queried, as is, for example, one that fails to parse (see the fail-closed paragraph below).",
+    "source_file": "docs/internal/database-connectors/row-level-security.md",
+    "source_line": 44,
+    "verify_against": "verify_base_tables in src/sqllens/safety/relations.py",
+    "verify_hint": "Check the dialect lookup and early-refusal path in `verify_base_tables` in src/sqllens/safety/relations.py, including whether any cursor call precedes it",
+    "claim_signature": "dependency_interaction:row-level-security.md:unsupported-dialect-refusal:44",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-21"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-41",
+    "category": "dependency_interaction",
+    "claim": "Only dialect mysql runs the routine lookup; a dialect with no entry runs none, and under any dialect other than MySQL the sanitized failure message is \"could not verify relation types\".",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Only dialect `mysql` runs it; a dialect with no entry runs no routine lookup.",
+    "source_file": "docs/internal/database-connectors/row-level-security.md",
+    "source_line": 46,
+    "verify_against": "the routine-lookup and error-message paths in src/sqllens/safety/relations.py",
+    "verify_hint": "Check `_called_names` / the routine lookup dispatch and the sanitized RlsError message strings in src/sqllens/safety/relations.py",
+    "claim_signature": "dependency_interaction:row-level-security.md:routine-lookup-mysql-only:46",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-22"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-42",
+    "category": "dependency_interaction",
+    "claim": "Before step 1, on a dry run too, run_install raises InstallError (exit code 1) for a --db scheme other than mysql or mysql+<driver>, checked by is_supported_database_url in config.py, creating no working directory or file and using fixed text that does not echo the URL.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Before step 1, on a dry run too, `run_install` raises `InstallError` (exit code 1) for a `--db` whose scheme config loading refuses: anything other than `mysql` or `mysql+<driver>`, checked by `is_supported_database_url` in `config.py`, the predicate behind the `DatabaseConfig.url` validator. No working directory or file is created, and the message is fixed text that does not echo the URL.",
+    "source_file": "docs/internal/installation/claude-desktop-installer.md",
+    "source_line": 19,
+    "verify_against": "run_install in src/sqllens/installers/claude_desktop.py and is_supported_database_url in src/sqllens/config.py",
+    "verify_hint": "Check the position of the URL check in `run_install` (src/sqllens/installers/claude_desktop.py), its message text, and `is_supported_database_url` in src/sqllens/config.py",
+    "claim_signature": "dependency_interaction:claude-desktop-installer.md:install-url-refusal:19",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-23"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-43",
+    "category": "dependency_interaction",
+    "claim": "derive_default_name returns the DSN's database segment as written, or `sqllens` when there is none or the DSN does not parse.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "| `derive_default_name` | Picks a friendly entry name from the DSN: its database segment as written, or `sqllens` when there is none or the DSN does not parse. |",
+    "source_file": "docs/internal/installation/claude-desktop-installer.md",
+    "source_line": 41,
+    "verify_against": "derive_default_name in src/sqllens/installers/claude_desktop.py",
+    "verify_hint": "Check `derive_default_name` in src/sqllens/installers/claude_desktop.py for its fallback value and parse-failure branch",
+    "claim_signature": "dependency_interaction:claude-desktop-installer.md:derive-default-name:41",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-24"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-44",
+    "category": "dependency_interaction",
+    "claim": "`--name` defaults to the DSN's database segment as written (`Chinook` for the demo URL), or `sqllens` when there is none.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "| `--name <key>` | Override the `mcpServers` key. Defaults to the database segment of the DSN as written (`Chinook` for the demo URL), or `sqllens` when there is none. |",
+    "source_file": "docs/internal/installation/claude-desktop-windows-install.md",
+    "source_line": 55,
+    "verify_against": "derive_default_name in src/sqllens/installers/claude_desktop.py and the --name option in src/sqllens/cli.py",
+    "verify_hint": "Check the `--name` default wiring in src/sqllens/cli.py and `derive_default_name` in src/sqllens/installers/claude_desktop.py",
+    "claim_signature": "dependency_interaction:claude-desktop-windows-install.md:name-default-db-segment:55",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-25"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-45",
+    "category": "dependency_interaction",
+    "claim": "The internal Windows fast path's download loop fetches compose.yaml, Chinook_MySql.sql and demo-user.sql, and `docker compose up -d --wait` then starts a ready demo database from them alone.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/installation/claude-desktop-windows-install.md",
+    "source_line": 24,
+    "source_line_end": 26,
+    "verify_against": "the tracked files and compose service definition under examples/mysql-demo/",
+    "verify_hint": "Check examples/mysql-demo/compose.yaml for every bind-mounted or referenced file and its healthcheck, so `--wait` returns only when the database answers queries",
+    "claim_signature": "dependency_interaction:claude-desktop-windows-install.md:demo-download-loop:24",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-26"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-46",
+    "category": "dependency_interaction",
+    "claim": "The MySQL runner's `run_sql` coroutine is the only runner-side caller that hands its synchronous driver work (`connect`, the RLS relation check `require_base_tables` asks for, `execute`, `fetchmany`, `close`) to `run_blocking_sql`, and `run_blocking_sql` is still shared by every runner in the process.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "**SQL execution.** The MySQL runner's `run_sql` coroutine hands its synchronous driver work (`connect`, the row-level-security relation check that `require_base_tables` asks for, `execute`, `fetchmany`, `close`) to `run_blocking_sql`",
+    "source_file": "docs/internal/mcp-server/transport.md",
+    "source_line": 117,
+    "verify_against": "The MySQL runner implementation and the shared SQL thread helper",
+    "verify_hint": "Check `run_sql` in `src/sqllens/agent/integrations/mysql/sql_runner.py` and `run_blocking_sql` in `src/sqllens/agent/integrations/sql_threads.py` for the calls listed and for any other remaining runner caller",
+    "claim_signature": "dependency_interaction:transport.md:mysql-runner-run-blocking-sql:117",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-47",
+    "category": "dependency_interaction",
+    "claim": "`database.statement_timeout_ms` ends a started query early only where the runner applies it and `0` disables it, and MySQL's `MAX_EXECUTION_TIME` covers only `SELECT`, so a write under `read_only = false` is not bounded.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "`database.statement_timeout_ms` ends a started query early only where the runner applies it, and `0` disables it. MySQL's `MAX_EXECUTION_TIME` covers only `SELECT`, so a write with `read_only = false` is not bounded.",
+    "source_file": "docs/internal/mcp-server/transport.md",
+    "source_line": 118,
+    "verify_against": "The MySQL runner's statement-timeout handling",
+    "verify_hint": "Check where `statement_timeout_ms` / `MAX_EXECUTION_TIME` is applied in `src/sqllens/agent/integrations/mysql/sql_runner.py`, including the `0` case",
+    "claim_signature": "dependency_interaction:transport.md:statement-timeout-scope:118",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-48",
+    "category": "dependency_interaction",
+    "claim": "The release workflow's `smoke` job runs `sqllens --version`, writes a config with the published `sqllens init` into a temporary directory, checks its `database.url` is a `mysql+pymysql://` URL, runs `sqllens validate` with a placeholder API key and no `--check-db`, runs `python -c \"import pymysql\"` in the same venv, and reads no file from the repository.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "`smoke` installs `sqllens==<version>` from PyPI into a clean virtual environment (up to six attempts, 15 seconds apart), then runs `sqllens --version`, writes a config with the published `sqllens init` into a temporary directory, checks that its `database.url` is a `mysql+pymysql://` URL, runs `sqllens validate` on it with a placeholder API key (no `--check-db`, so no database server is needed), and runs `python -c \"import pymysql\"` in the same venv. It reads no file from the repository.",
+    "source_file": "docs/internal/operations/ci-and-distribution.md",
+    "source_line": 46,
+    "verify_against": "The `smoke` job in the release workflow",
+    "verify_hint": "Check the `smoke` job steps in `.github/workflows/release.yml`",
+    "claim_signature": "dependency_interaction:ci-and-distribution.md:smoke-job-steps:46",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-49",
+    "category": "dependency_interaction",
+    "claim": "`read_only` defaults to `true` and is backstopped at the session layer of the MySQL connector via `SET SESSION TRANSACTION READ ONLY`, with no other connector-level backstop remaining.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "`read_only` defaults to `true` (enforced by the SQL parser guard and, as a backstop, at the session layer of the MySQL connector via `SET SESSION TRANSACTION READ ONLY`)",
+    "source_file": "docs/internal/setup/config-loading.md",
+    "source_line": 30,
+    "verify_against": "The MySQL connector's session setup",
+    "verify_hint": "Check for the `SET SESSION TRANSACTION READ ONLY` statement in `src/sqllens/agent/integrations/mysql/sql_runner.py`",
+    "claim_signature": "dependency_interaction:config-loading.md:mysql-session-read-only:30",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-50",
+    "category": "dependency_interaction",
+    "claim": "`probe_database` opens and immediately closes a connection and runs no query of its own except, with `[rule_sets] file` set, the rule-set catalog check (the driver's own connect-time session setup aside).",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Opens and immediately closes a connection to `cfg.database.url`. **Runs no query of its own** (except, with `[rule_sets] file` set, the rule-set catalog check; the driver's connect still sends its own session setup statements, such as `SET NAMES`)",
+    "source_file": "docs/internal/setup/preflight.md",
+    "source_line": 46,
+    "verify_against": "`probe_database` in the preflight module",
+    "verify_hint": "Check `probe_database` and `_check_rule_set_catalog` in `src/sqllens/preflight.py` for any query it issues",
+    "claim_signature": "dependency_interaction:preflight.md:probe-database-no-query:46",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-51",
+    "category": "api_contract",
+    "claim": "`probe_database` fails fast with `database.url is missing the '://' separator` for a URL with no `://`, and with `unsupported database scheme (expected mysql)` for any scheme that does not start with `mysql` (`sqlite` included), while any scheme starting with `mysql`, `mysqlx` included, goes to the MySQL branch.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "A URL with no `://` separator fails fast with `database.url is missing the '://' separator`, and a scheme that does not start with `mysql` (`sqlite` included) with `unsupported database scheme (expected mysql)`, rather than reaching the driver. Any scheme starting with `mysql`, `mysqlx` included, goes to the MySQL branch.",
+    "source_file": "docs/internal/setup/preflight.md",
+    "source_line": 54,
+    "verify_against": "`probe_database`'s scheme dispatch and error strings",
+    "verify_hint": "Check the scheme-handling branches and error message strings in `probe_database` in `src/sqllens/preflight.py`",
+    "claim_signature": "api_contract:preflight.md:probe-scheme-error-messages:54",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-52",
+    "category": "dependency_interaction",
+    "claim": "`probe_database` now has only a MySQL path, whose caught-and-relabelled exceptions are `pymysql.MySQLError` and a URL-parser `ValueError` before connecting, with everything else propagated and a separate `ImportError` branch reporting a broken PyMySQL install.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "| `probe_database` (mysql) | `pymysql.MySQLError`; URL-parser `ValueError` before connecting | everything else (the explicit `ImportError` branch above this catch reports a broken install: PyMySQL is a core dependency, so its absence raises a `PreflightError` asking to reinstall `sqllens`) |",
+    "source_file": "docs/internal/setup/preflight.md",
+    "source_line": 36,
+    "verify_against": "The exception handling in `probe_database`",
+    "verify_hint": "Check the `try`/`except` clauses and the `ImportError` branch of `probe_database` in `src/sqllens/preflight.py`",
+    "claim_signature": "dependency_interaction:preflight.md:probe-exception-narrowing:36",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-53",
+    "category": "dependency_interaction",
+    "claim": "The connect timeout constant `_DB_CONNECT_TIMEOUT_SECONDS` is 5 seconds and is passed to `pymysql.connect(connect_timeout=...)`.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The 5-second connect timeout (`_DB_CONNECT_TIMEOUT_SECONDS`) bounds how long a wedged host can extend startup.",
+    "source_file": "docs/internal/setup/preflight.md",
+    "source_line": 56,
+    "verify_against": "The timeout constant in the preflight module",
+    "verify_hint": "Check `_DB_CONNECT_TIMEOUT_SECONDS` and its use in `probe_database` in `src/sqllens/preflight.py`",
+    "claim_signature": "dependency_interaction:preflight.md:db-connect-timeout-value:56",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-10"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-54",
+    "category": "dependency_interaction",
+    "claim": "The dump's DROP DATABASE / CREATE DATABASE / USE statements and its NVARCHAR column types are accepted by the mysql:8.0 server image when run as a first-start init script, and the dump's own ordering relative to the user-creation script leaves the demo user's grant on an existing `Chinook` database.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "examples/mysql-demo/Chinook_MySql.sql",
+    "source_line": 19,
+    "source_line_end": 47,
+    "verify_against": "the docker-entrypoint-initdb.d mount order and image tag in examples/mysql-demo/compose.yaml, and MySQL 8.0's handling of NVARCHAR",
+    "verify_hint": "Check the volume mounts / file names under `docker-entrypoint-initdb.d` in examples/mysql-demo/compose.yaml: MySQL runs them in alphabetical order, so confirm Chinook_MySql.sql runs before demo-user.sql's GRANT",
+    "claim_signature": "dependency_interaction:Chinook_MySql.sql:initdb-script-order:19",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch4:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-55",
+    "category": "api_contract",
+    "claim": "Criterion 21 requires `git grep -n -i -E 'sqlite|load_extension|pragma_'` over the tracked tree to hit only six listed classes; this newly tracked 15,876-line SQL dump must contribute no hit outside them.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "examples/mysql-demo/Chinook_MySql.sql",
+    "source_line": 1,
+    "verify_against": "the criterion-21 grep over the tracked tree at the head revision",
+    "verify_hint": "Run the criterion's grep pattern against examples/mysql-demo/Chinook_MySql.sql and confirm it produces no match (the file is verbatim upstream, so any match would have to be upstream text)",
+    "claim_signature": "api_contract:repo:sqlite-grep-classes",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch4:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-56",
+    "category": "api_contract",
+    "claim": "The demo config's URL credentials, host port and database name (chinook_reader:chinook_reader@127.0.0.1:3306/Chinook) match the user, password, published port and database the compose stack and demo-user.sql create.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "examples/mysql-demo/sqllens.toml",
+    "source_line": 14,
+    "verify_against": "examples/mysql-demo/compose.yaml port mapping and examples/mysql-demo/demo-user.sql CREATE USER/GRANT statements",
+    "verify_hint": "Compare the `ports` entry in `examples/mysql-demo/compose.yaml` and the `CREATE USER`/`GRANT` lines in `examples/mysql-demo/demo-user.sql` with this URL",
+    "claim_signature": "api_contract:sqllens.toml:demo-url-matches-compose:14",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch5:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-57",
+    "category": "dependency_interaction",
+    "claim": "The mysql:8.0 image runs files mounted at /docker-entrypoint-initdb.d/*.sql on first start, in file-name order, only when the data volume is empty, so 01-chinook.sql loads before 02-demo-user.sql.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "examples/mysql-demo/compose.yaml",
+    "source_line": 12,
+    "source_line_end": 14,
+    "verify_against": "Official mysql Docker image entrypoint initialization behavior for /docker-entrypoint-initdb.d",
+    "verify_hint": "Check the `mysql:8.0` image's docker-entrypoint.sh initdb handling and the documented ordering/first-start-only semantics",
+    "claim_signature": "dependency_interaction:compose.yaml:initdb-script-ordering:12",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch5:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-58",
+    "category": "absolute_claim",
+    "claim": "Scripts under the initdb mount run once, in file-name order, and only when the data volume is empty.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "      # Scripts run once, in file-name order, when the data volume is empty.",
+    "source_file": "examples/mysql-demo/compose.yaml",
+    "source_line": 12,
+    "verify_against": "mysql Docker image entrypoint initialization semantics",
+    "verify_hint": "Name a state (pre-existing non-empty `chinook-data` volume, or a partially initialized volume) in which these scripts would run more than once or not at all; check the `mysql:8.0` entrypoint",
+    "claim_signature": "absolute_claim:compose.yaml:initdb-run-once:12",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch5:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-59",
+    "category": "dependency_interaction",
+    "claim": "The healthcheck command `mysql -h127.0.0.1 -uchinook_reader -pchinook_reader -e 'SELECT 1 FROM Chinook.Album LIMIT 1'` runs inside the mysql:8.0 container (the `mysql` client binary is present) and succeeds only once Chinook.Album and the demo user exist.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "examples/mysql-demo/compose.yaml",
+    "source_line": 20,
+    "source_line_end": 27,
+    "verify_against": "mysql:8.0 image contents and examples/mysql-demo/demo-user.sql / Chinook_MySql.sql",
+    "verify_hint": "Check that `mysql:8.0` ships the `mysql` CLI and that `Chinook_MySql.sql` creates the `Chinook.Album` table the healthcheck selects from",
+    "claim_signature": "dependency_interaction:compose.yaml:healthcheck-mysql-client:20",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch5:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-60",
+    "category": "absolute_claim",
+    "claim": "During first-start loading the mysql image runs a temporary server with no TCP listener, so a socket ping would report healthy before the data and the demo user exist.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "      # Over TCP and against Chinook: during first-start loading the image runs\n      # a temporary server with no TCP listener, so a socket ping would report\n      # healthy before the data and the demo user exist.",
+    "source_file": "examples/mysql-demo/compose.yaml",
+    "source_line": 17,
+    "source_line_end": 19,
+    "verify_against": "mysql:8.0 entrypoint temporary-server startup flags",
+    "verify_hint": "Check whether the `mysql:8.0` entrypoint starts its temporary server with `--skip-networking`/socket-only; name a version or configuration where the temporary server does listen on TCP",
+    "claim_signature": "absolute_claim:compose.yaml:temp-server-no-tcp:17",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch5:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-61",
+    "category": "absolute_claim",
+    "claim": "The demo user chinook_reader's only privilege is SELECT on the Chinook database, and like every MySQL account it can still read the metadata MySQL shows every user, such as information_schema.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "-- Demo-only credentials. The user's only privilege is SELECT on the Chinook\n-- database. Like every MySQL account, it can still read the metadata MySQL\n-- shows every user, such as information_schema.",
+    "source_file": "examples/mysql-demo/demo-user.sql",
+    "source_line": 2,
+    "source_line_end": 4,
+    "verify_against": "The CREATE USER/GRANT statements in this file and MySQL's default global privileges (USAGE, information_schema visibility)",
+    "verify_hint": "Check whether `GRANT SELECT ON \\`Chinook\\`.*` plus MySQL's implicit USAGE grant leaves any other privilege (e.g. SHOW DATABASES on its own schemas, performance_schema access) the comment does not mention",
+    "claim_signature": "absolute_claim:demo-user.sql:only-privilege-select:2",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch5:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-62",
+    "category": "dependency_interaction",
+    "claim": "`GRANT SELECT ON `Chinook`.* TO 'chinook_reader'@'%'` succeeds when executed as part of initdb after Chinook_MySql.sql, i.e. the Chinook database name it grants on is exactly the schema that script creates.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "examples/mysql-demo/demo-user.sql",
+    "source_line": 6,
+    "verify_against": "The CREATE DATABASE/USE statement in examples/mysql-demo/Chinook_MySql.sql",
+    "verify_hint": "Check the schema name created near the top of `examples/mysql-demo/Chinook_MySql.sql` (case included) against `Chinook` here",
+    "claim_signature": "dependency_interaction:demo-user.sql:grant-schema-name:6",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch5:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-63",
+    "category": "dependency_interaction",
+    "claim": "`_ENGINE_NAMES` keys are exactly the non-None values `sqlglot_dialect_for_url` can return, so `DefaultSystemPromptBuilder` accepts every dialect the runtime passes it and rejects \"sqlite\" with ValueError.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/core/system_prompt/default.py",
+    "source_line": 23,
+    "verify_against": "sqlglot_dialect_for_url in src/sqllens/safety/readonly.py and the call sites that pass dialect= into DefaultSystemPromptBuilder",
+    "verify_hint": "Check `sqlglot_dialect_for_url` in `src/sqllens/safety/readonly.py` and the `DefaultSystemPromptBuilder(dialect=...)` call site in `src/sqllens/agent/factory.py`",
+    "criterion": 9,
+    "claim_signature": "dependency_interaction:default.py:engine-names-dialect-keys:23",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch5:VC-16"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-64",
+    "category": "absolute_claim",
+    "claim": "The catalog example in the system prompt is the same with or without a dialect because MySQL is the only engine.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# The same with or without a dialect: MySQL is the only engine.",
+    "source_file": "src/sqllens/agent/core/system_prompt/default.py",
+    "source_line": 24,
+    "verify_against": "The dialect branches in build_system_prompt in this file and sqlglot_dialect_for_url",
+    "verify_hint": "Name a dialect value reaching `build_system_prompt` for which the engine-neutral and dialect branches would need different catalog examples; check `build_system_prompt` in the same file",
+    "claim_signature": "absolute_claim:default.py:single-catalog-example:24",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch5:VC-17"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-65",
+    "category": "absolute_claim",
+    "claim": "A URL scheme that does not start with \"mysql\" raises ValueError from build_sql_runner, and the MySQL runner enforces the timeout via MAX_EXECUTION_TIME and the fetchmany(max_rows + 1) stream cap and read-only via a MySQL read-only transaction.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "    A URL scheme that does not start with ``mysql`` raises ``ValueError``.",
+    "source_file": "src/sqllens/agent/factory.py",
+    "source_line": 288,
+    "verify_against": "The scheme branch in build_sql_runner and MySQLRunner in src/sqllens/agent/integrations/mysql/sql_runner.py",
+    "verify_hint": "Name a URL (e.g. one with no `://`, or `mysqlx://`) that reaches `build_sql_runner`; check the `scheme.startswith(\"mysql\")` branch here and `MySQLRunner.__init__` in `src/sqllens/agent/integrations/mysql/sql_runner.py`",
+    "claim_signature": "absolute_claim:factory.py:build-sql-runner-scheme-doc:288",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch5:VC-19"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-66",
+    "category": "dependency_interaction",
+    "claim": "Removing SqliteRunner and sqlite_path_from_url from factory.py's imports leaves no remaining reference to either symbol in the package, and `sqllens.agent.integrations` still exports AnthropicLlmService and ChromaAgentMemory.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/factory.py",
+    "source_line": 20,
+    "source_line_end": 25,
+    "verify_against": "src/sqllens/agent/integrations/__init__.py and any remaining importers of SqliteRunner",
+    "verify_hint": "Check `__all__` in `src/sqllens/agent/integrations/__init__.py` and search the tracked tree for `SqliteRunner` / `sqlite_path_from_url`",
+    "claim_signature": "dependency_interaction:factory.py:sqlite-runner-import-removal:20",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch5:VC-21"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-67",
+    "category": "dependency_interaction",
+    "claim": "The integrations package docstring asserts that the package exports the Anthropic LLM service, the ChromaDB agent memory and the MySQL SQL runner, that a ``local`` submodule holds the in-memory conversation store, the local-disk file system and the logging audit logger, and that ``sql_threads`` runs blocking SQL driver work off the event loop.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Exports the integrations SQL Lens uses: the Anthropic LLM service, the\nChromaDB agent memory and the MySQL SQL runner. ``local`` holds the in-memory\nconversation store, the local-disk file system and the logging audit logger;\n``sql_threads`` runs blocking SQL driver work off the event loop.",
+    "source_file": "src/sqllens/agent/integrations/__init__.py",
+    "source_line": 3,
+    "source_line_end": 6,
+    "verify_against": "The modules under src/sqllens/agent/integrations/ and the package __all__",
+    "verify_hint": "Check `src/sqllens/agent/integrations/local/` for the conversation store, file system and audit logger, and `sql_threads.py` for run_blocking_sql; compare with the `__all__` list in `src/sqllens/agent/integrations/__init__.py`",
+    "claim_signature": "dependency_interaction:__init__.py:integrations-exports-docstring:3",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch6:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-68",
+    "category": "dependency_interaction",
+    "claim": "Removing `from .sqlite import SqliteRunner` leaves no remaining importer of `sqllens.agent.integrations.sqlite` or of the `SqliteRunner`, `connect_sqlite`, `sqlite_path_from_url`, `_readonly_uri` names in the package or its consumers.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/integrations/__init__.py",
+    "source_line": 9,
+    "source_line_end": 11,
+    "verify_against": "All imports of the deleted sqlite integration across src/ and tests/",
+    "verify_hint": "Grep the head view for `integrations.sqlite`, `SqliteRunner`, `connect_sqlite`, `sqlite_path_from_url` and `_readonly_uri` (notably `src/sqllens/agent/factory.py`, `src/sqllens/preflight.py`, `tests/unit/`)",
+    "claim_signature": "dependency_interaction:repo:sqlite-runner-importers",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch6:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-69",
+    "category": "absolute_claim",
+    "claim": "The sql_threads module docstring asserts that PyMySQL is synchronous and that the server runs every request on one event loop, so the single runner's ``run_sql`` hands its driver work to run_blocking_sql.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "PyMySQL is synchronous, and the server runs every\nrequest on one event loop. The runner's ``run_sql`` therefore hands its driver\nwork to :func:`run_blocking_sql`, which runs it on a ``ThreadPoolExecutor`` of\n:data:`SQL_WORKER_THREADS` threads reserved for SQL:",
+    "source_file": "src/sqllens/agent/integrations/sql_threads.py",
+    "source_line": 6,
+    "source_line_end": 9,
+    "verify_against": "Every caller of run_blocking_sql in the head view",
+    "verify_hint": "Grep for `run_blocking_sql(` under `src/sqllens/` to confirm the MySQL runner is now the only caller, and check `MySQLRunner.run_sql` in `src/sqllens/agent/integrations/mysql/sql_runner.py`",
+    "claim_signature": "absolute_claim:sql_threads.py:single-sync-runner-docstring:6",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch6:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-70",
+    "category": "dependency_interaction",
+    "claim": "The comment asserts the MySQL runner reads its row cap per call through effective_row_cap rather than fixing it at construction, so a per-request profile can narrow it without rebuilding the agent.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# The row cap is read per call through effective_row_cap, not fixed at construction,\n# because a per-request profile can narrow it without rebuilding the agent.",
+    "source_file": "src/sqllens/agent/integrations/mysql/sql_runner.py",
+    "source_line": 10,
+    "source_line_end": 11,
+    "verify_against": "effective_row_cap in src/sqllens/safety/limits.py and the runtime per-request settings",
+    "verify_hint": "Check `effective_row_cap` in `src/sqllens/safety/limits.py` and `get_effective_settings` in `src/sqllens/runtime.py` against the `_run_sql_blocking` fetchmany path in the MySQL runner",
+    "claim_signature": "dependency_interaction:sql_runner.py:per-call-row-cap:10",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch6:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-71",
+    "category": "absolute_claim",
+    "claim": "The `database.url` field description asserts that any scheme other than mysql/mysql+, and any value with no `://`, is refused at load.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "\"SQLAlchemy-style DSN whose scheme is mysql or starts with mysql+, e.g. \"\n            \"mysql+pymysql://u:p@h:3306/db. Any other scheme, or a value with no \"\n            \"'://', is refused at load.\"",
+    "source_file": "src/sqllens/config.py",
+    "source_line": 81,
+    "source_line_end": 85,
+    "verify_against": "The `_supported_url_scheme` validator and every path that constructs DatabaseConfig",
+    "verify_hint": "Try a `mysqlx://` URL, a bare `mysql` value with no `://`, and an uppercase `MYSQL://` against `DatabaseConfig` in `src/sqllens/config.py`",
+    "claim_signature": "absolute_claim:config.py:url-refused-at-load:81",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch6:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-72",
+    "category": "dependency_interaction",
+    "claim": "The `statement_timeout_ms` description asserts the timeout is applied via `SET SESSION MAX_EXECUTION_TIME` (MySQL) and that 0 disables it.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "\"Server-side statement timeout in milliseconds. Applied via \"\n            \"SET SESSION MAX_EXECUTION_TIME (MySQL). 0 disables. \"\n            \"Upper bound is 24h (86_400_000) to catch unit-confusion typos.\"",
+    "source_file": "src/sqllens/config.py",
+    "source_line": 108,
+    "source_line_end": 111,
+    "verify_against": "The MySQL runner's statement-timeout application",
+    "verify_hint": "Check where `statement_timeout_ms` is consumed in `src/sqllens/agent/integrations/mysql/sql_runner.py` (the `MAX_EXECUTION_TIME` statement) and in `src/sqllens/agent/factory.py`",
+    "claim_signature": "dependency_interaction:config.py:statement-timeout-mysql-only:108",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch6:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-73",
+    "category": "dependency_interaction",
+    "claim": "The docstring asserts `derive_default_name` uses the URL's database segment as written and falls back to `sqllens` when the URL has no database segment or cannot be parsed; the code relies on SQLAlchemy `make_url` raising only `ArgumentError` or `ValueError` for an unparseable DSN.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Use the database segment of the URL as written. Falls back to ``sqllens``\n    when the URL has no database segment or cannot be parsed.",
+    "source_file": "src/sqllens/installers/claude_desktop.py",
+    "source_line": 150,
+    "source_line_end": 151,
+    "verify_against": "sqlalchemy.engine.url.make_url exception behaviour and its `database` attribute",
+    "verify_hint": "Check `sqlalchemy.engine.url.make_url` in the installed SQLAlchemy (exceptions raised, whether `database` is URL-decoded) against the try/except in `derive_default_name`",
+    "claim_signature": "dependency_interaction:claude_desktop.py:make-url-database-segment:150",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch6:VC-13"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-74",
+    "category": "absolute_claim",
+    "claim": "The run_install docstring asserts that a `db_url` whose scheme config loading refuses raises `InstallError` first, dry run included, before the working directory is created or any file is read or written.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "A ``db_url`` whose scheme config loading refuses raises ``InstallError``\n    first, dry run included, before the working directory is created or any\n    file is read or written.",
+    "source_file": "src/sqllens/installers/claude_desktop.py",
+    "source_line": 429,
+    "source_line_end": 431,
+    "verify_against": "The statement order in run_install and in its callers",
+    "verify_hint": "Trace `run_install` in `src/sqllens/installers/claude_desktop.py` for any mkdir/read/write before the guard, and check whether the `claude-desktop install` command in `src/sqllens/cli.py` (e.g. `resolve_install_options`) touches disk before calling `run_install`",
+    "claim_signature": "absolute_claim:claude_desktop.py:refusal-before-any-io:429",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch6:VC-15"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-75",
+    "category": "absolute_claim",
+    "claim": "The preflight module docstring asserts that, apart from probe_memory, the remaining probes are non-mutating: they open and immediately close a connection with no query except the rule-set catalog check, construct the LLM client with no API round-trip, and build the authenticator.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "download stays lazy. The remaining probes are non-mutating: open and\nimmediately close a connection (no query, except the rule-set catalog check\nwhen a rule-set file is configured), construct the LLM client (no\nAPI round-trip), and build the authenticator (catches bearer-mode configs\nmissing a token).",
+    "source_file": "src/sqllens/preflight.py",
+    "source_line": 17,
+    "source_line_end": 21,
+    "verify_against": "The probe functions in src/sqllens/preflight.py",
+    "verify_hint": "Check `probe_database`, `probe_llm` and `probe_auth` in `src/sqllens/preflight.py`, including whether PyMySQL's connect itself runs session-setup statements",
+    "claim_signature": "absolute_claim:preflight.py:probes-non-mutating:17",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch6:VC-18"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-76",
+    "category": "absolute_claim",
+    "claim": "The probe_database docstring asserts that the connect is bounded by `_DB_CONNECT_TIMEOUT_SECONDS`, that the catalog read sets no read timeout, and that a URL scheme other than MySQL's raises `PreflightError`.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "mismatch, or a catalog read that fails, raises ``PreflightError``. The\n    connect is bounded by ``_DB_CONNECT_TIMEOUT_SECONDS``; the catalog read\n    sets no read timeout. A URL scheme other than MySQL's\n    raises ``PreflightError``.",
+    "source_file": "src/sqllens/preflight.py",
+    "source_line": 63,
+    "source_line_end": 66,
+    "verify_against": "probe_database's body and mysql_connect_kwargs",
+    "verify_hint": "Check the `pymysql.connect(**connect_kwargs, connect_timeout=_DB_CONNECT_TIMEOUT_SECONDS)` call and `_check_rule_set_catalog` in `src/sqllens/preflight.py`, plus whether `mysql_connect_kwargs` in `src/sqllens/rule_sets.py` sets a read timeout",
+    "claim_signature": "absolute_claim:preflight.py:probe-database-docstring-timeouts:63",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch6:VC-19"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-77",
+    "category": "absolute_claim",
+    "claim": "The safety package docstring asserts the per-runner statement timeout is a server-side time bound applied as `SET SESSION MAX_EXECUTION_TIME` on MySQL, with no other runner-side timeout mechanism listed.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "* Per-runner statement timeout (``SET SESSION MAX_EXECUTION_TIME`` on MySQL) —\n  a server-side time bound.",
+    "source_file": "src/sqllens/safety/__init__.py",
+    "source_line": 28,
+    "source_line_end": 29,
+    "verify_against": "The timeout implementation in the MySQL runner",
+    "verify_hint": "Check how `statement_timeout_ms` is applied in `src/sqllens/agent/integrations/mysql/sql_runner.py`",
+    "claim_signature": "absolute_claim:__init__.py:statement-timeout-mysql-only:28",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch6:VC-21"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-78",
+    "category": "dependency_interaction",
+    "claim": "The effective_row_cap docstring asserts that the MySQL runner and `RowCapRunner` both call it per query, so the narrowing rule lives in one place.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The MySQL runner and :class:`RowCapRunner` both call this per query, so\n    the narrowing rule lives in one place.",
+    "source_file": "src/sqllens/safety/limits.py",
+    "source_line": 48,
+    "source_line_end": 49,
+    "verify_against": "Every caller of effective_row_cap in the head view",
+    "verify_hint": "Grep for `effective_row_cap(` under `src/sqllens/` and check `RowCapRunner` (in `src/sqllens/safety/limits.py` or the runner decorators) actually calls it per query",
+    "claim_signature": "dependency_interaction:limits.py:effective-row-cap-callers:48",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch6:VC-22"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-79",
+    "category": "absolute_claim",
+    "claim": "The docstring asserts that a table-valued function called in FROM is never a catalog table, even when a catalog schema qualifies its name, because sqlglot parses it as an exp.Table whose `this` is the function call and not an identifier.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "A table-valued function called in ``FROM`` is never a catalog table,\n    even when a catalog schema qualifies its name (``sys.generate_series(1, 3)``):\n    sqlglot parses it as an ``exp.Table`` whose ``this`` is the function call,\n    not an identifier.",
+    "source_file": "src/sqllens/safety/readonly.py",
+    "source_line": 272,
+    "source_line_end": 276,
+    "verify_against": "sqlglot's MySQL parser AST for a schema-qualified table-valued function in FROM at the locked sqlglot version",
+    "verify_hint": "Parse `SELECT * FROM sys.generate_series(1, 3)` and other FROM-called function shapes (quoted schema, LATERAL, JSON_TABLE, `information_schema.x()`) with sqlglot's mysql dialect and inspect each exp.Table's `this` node type; the locked version is in requirements.txt",
+    "claim_signature": "absolute_claim:readonly.py:tvf-never-catalog:272",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch7:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-80",
+    "category": "dependency_interaction",
+    "claim": "is_catalog_table's new `isinstance(table.this, exp.Identifier)` gate still holds for every ordinary named table shape sqlglot produces (quoted, backticked, qualified, aliased), so a real catalog table such as mysql.user is still classified as a catalog.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/safety/readonly.py",
+    "source_line": 278,
+    "source_line_end": 280,
+    "verify_against": "sqlglot expression classes for table nodes",
+    "verify_hint": "Check what `exp.Table.this` is for `mysql.user`, `` `mysql`.`user` ``, `MySQL.USER AS u` and `sys.x` parsed under the mysql dialect in the sqlglot version pinned in requirements.txt",
+    "claim_signature": "dependency_interaction:readonly.py:table-this-identifier-gate:278",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch7:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-81",
+    "category": "dependency_interaction",
+    "claim": "With `_CATALOGS_BY_DIALECT` reduced to the single key `mysql`, `sqlglot_dialect_for_url` returns \"mysql\" for mysql://, mysql+pymysql:// and mysql+mysqldb:// and None for every other scheme, keeping its `-> str | None` signature.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/safety/readonly.py",
+    "source_line": 183,
+    "source_line_end": 197,
+    "verify_against": "callers of sqlglot_dialect_for_url and the scheme-prefix match it performs",
+    "verify_hint": "Check `sqlglot_dialect_for_url` in `src/sqllens/safety/readonly.py` against its callers (tools/_format.py, safety runners, agent factory) for any dialect key they still expect",
+    "claim_signature": "dependency_interaction:readonly.py:dialect-for-url-keys:183",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch7:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-82",
+    "category": "absolute_claim",
+    "claim": "The is_introspection_query docstring asserts that introspection is a SHOW-led statement or one referencing any catalog table, that a dialect name sqlglot does not know is parsed as no dialect, and that the only other fail-open cases are a parse/tokenize error or an empty parse.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Schema introspection = a statement whose ``first_sql_keyword`` under\n    ``dialect`` is ``SHOW``, or a statement that references any catalog table\n    (:func:`is_catalog_table`), even alongside data tables.",
+    "source_file": "src/sqllens/safety/readonly.py",
+    "source_line": 213,
+    "source_line_end": 231,
+    "verify_against": "the body of is_introspection_query and first_sql_keyword in the same file",
+    "verify_hint": "Trace each docstring sentence to a branch in `is_introspection_query` in `src/sqllens/safety/readonly.py`; craft a CTE named like a catalog-qualified table and a SHOW-led statement to test the claimed ordering",
+    "claim_signature": "absolute_claim:readonly.py:introspection-docstring-scope:213",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch7:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-83",
+    "category": "absolute_claim",
+    "claim": "The _SIDE_EFFECT_FUNCS comment, after dropping the sqlite entry, asserts the denylist exists because a valid SELECT calling one of these would otherwise be a write/DoS/exfiltration vector on MySQL, and that names are matched case-insensitively against the parsed function node.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# walk untouched, so without this the guard is a write/DoS/exfiltration vector\n# on MySQL. Names are matched case-insensitively against the parsed function\n# node. CWE-89 / CWE-284 / CWE-770 / CWE-94.",
+    "source_file": "src/sqllens/safety/readonly.py",
+    "source_line": 330,
+    "source_line_end": 340,
+    "verify_against": "the `_denied_funcs` / `_refuse_denied_function` implementation and the always-denied set",
+    "verify_hint": "Check `_SIDE_EFFECT_FUNCS`, `_denied_funcs` and `_refuse_denied_function` in `src/sqllens/safety/readonly.py`; try `SELECT LOAD_FILE('/etc/passwd')` and `SELECT SLEEP(1)` under dialect None and under \"oracle\"",
+    "claim_signature": "absolute_claim:readonly.py:side-effect-funcs-comment:330",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch7:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-84",
+    "category": "absolute_claim",
+    "claim": "The verify_base_tables docstring asserts that a dialect with no entry refuses any statement that references a relation before querying the connection.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "A dialect with no entry here refuses, for example, any\n    statement that references a relation, before querying the connection.",
+    "source_file": "src/sqllens/safety/relations.py",
+    "source_line": 100,
+    "source_line_end": 101,
+    "verify_against": "the bodies of verify_base_tables and _verify_relations in the same file",
+    "verify_hint": "Trace `verify_base_tables(connection, \"SELECT a FROM t\", dialect=\"sqlite\")` through `_relations`, the `cursor = connection.cursor()` line and the non-mysql `raise RlsError` branch in `_verify_relations`, checking whether any cursor.execute runs first",
+    "claim_signature": "absolute_claim:relations.py:unsupported-dialect-refusal:100",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch7:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-85",
+    "category": "dependency_interaction",
+    "claim": "For dialect \"sqlite\", `_relations` can still parse the SQL with sqlglot.parse_one and traverse_scope so that control reaches the RlsError in `_verify_relations` rather than the generic except branch's sanitized message.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/safety/relations.py",
+    "source_line": 103,
+    "source_line_end": 130,
+    "verify_against": "sqlglot's dialect registry and the RlsError paths in relations.py",
+    "verify_hint": "Check `_relations` and `verify_base_tables` in `src/sqllens/safety/relations.py` against sqlglot's handling of `dialect=\"sqlite\"` at the locked version, and which message criterion 9's RlsError expects",
+    "claim_signature": "dependency_interaction:relations.py:sqlite-dialect-parse-path:103",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch7:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-86",
+    "category": "dependency_interaction",
+    "claim": "`_VIEW_KINDS[dialect]` and `_BASE_TABLE_KINDS[dialect]` are indexed after the dialect dispatch, so every dialect that reaches those lines has an entry now that the sqlite keys are gone.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/safety/relations.py",
+    "source_line": 171,
+    "source_line_end": 178,
+    "verify_against": "the control flow of `_verify_relations` and its callers",
+    "verify_hint": "Check which dialect values can reach lines 171-178 of `src/sqllens/safety/relations.py` given the `raise RlsError` in the else branch, and whether a KeyError there would be reported as a guard error",
+    "claim_signature": "dependency_interaction:relations.py:kind-dict-indexing:171",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch7:VC-11"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-87",
+    "category": "absolute_claim",
+    "claim": "The whole_row.py module docstring asserts that a star is allowed over a system catalog table defined as a named table in information_schema, mysql, sys or performance_schema, that a star over a table-valued function is refused even when a catalog schema qualifies its name, and that a catalog table holding credentials such as mysql.user is allowed like any other catalog table.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "* Over a system catalog table (``readonly.is_catalog_table``: a named table\n  in the ``information_schema``, ``mysql``, ``sys`` or ``performance_schema``\n  schema), for schema lookups.",
+    "source_file": "src/sqllens/safety/whole_row.py",
+    "source_line": 21,
+    "source_line_end": 50,
+    "verify_against": "the guard implementation in whole_row.py and `is_catalog_table` in readonly.py",
+    "verify_hint": "Trace each docstring sentence to `_source_expands_table` and the star checks in `src/sqllens/safety/whole_row.py`; test `SELECT * FROM sys.generate_series(1,3)` and `SELECT * FROM mysql.user`",
+    "claim_signature": "absolute_claim:whole_row.py:catalog-star-docstring:21",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch7:VC-12"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-88",
+    "category": "absolute_claim",
+    "claim": "The comment in `_source_expands_table` asserts that is_catalog_table never counts a table-valued function called in FROM as a catalog, whatever schema qualifies it.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# A named table or view, or a table-valued function called in FROM, which\n    # is_catalog_table never counts as a catalog, whatever schema qualifies it.",
+    "source_file": "src/sqllens/safety/whole_row.py",
+    "source_line": 189,
+    "source_line_end": 190,
+    "verify_against": "`is_catalog_table` in src/sqllens/safety/readonly.py",
+    "verify_hint": "Check `is_catalog_table` in `src/sqllens/safety/readonly.py` against FROM-called function shapes under the mysql dialect, including a quoted or backticked schema qualifier and `JSON_TABLE(...)`",
+    "claim_signature": "absolute_claim:whole_row.py:tvf-not-catalog-comment:189",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch7:VC-13"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-89",
+    "category": "test_mock_alignment",
+    "claim": "Monkeypatching `socket.socket.connect` and `socket.socket.connect_ex` is sufficient to make every connection attempt `sqllens validate` could make fail, so an empty `attempts` list proves no network connection was opened.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_cli.py",
+    "source_line": 152,
+    "source_line_end": 175,
+    "verify_against": "the connection paths used by the validate command (SQLAlchemy/pymysql, ChromaDB, Anthropic client)",
+    "verify_hint": "Check the `validate` command in `src/sqllens/cli.py` for any path that would connect, and whether pymysql/urllib3 reach the network through `socket.create_connection` or `socket.socket.connect`",
+    "criterion": 11,
+    "claim_signature": "test_mock_alignment:test_cli.py:socket-connect-patch:152",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch7:VC-15"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-90",
+    "category": "test_mock_alignment",
+    "claim": "probe_database raises PreflightError with subsystem \"database\" and detail exactly \"unsupported database scheme (expected mysql)\" for sqlite and postgresql URLs, with __cause__ None.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_preflight.py",
+    "source_line": 102,
+    "verify_against": "The scheme-refusal branch of probe_database",
+    "verify_hint": "Check probe_database and its unsupported-scheme message constant in src/sqllens/preflight.py",
+    "claim_signature": "test_mock_alignment:test_preflight.py:unsupported-scheme-message:102",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch8:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-91",
+    "category": "dependency_interaction",
+    "claim": "_denied_funcs(dialect) returns exactly _SIDE_EFFECT_FUNCS[\"mysql\"] | _ALWAYS_DENIED_FUNCS for dialects None, \"mysql\" and \"oracle\", and both private names exist in sqllens.safety.readonly.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_safety.py",
+    "source_line": 1156,
+    "source_line_end": 1166,
+    "verify_against": "_denied_funcs, _SIDE_EFFECT_FUNCS and _ALWAYS_DENIED_FUNCS definitions",
+    "verify_hint": "Check _denied_funcs, _SIDE_EFFECT_FUNCS and _ALWAYS_DENIED_FUNCS in src/sqllens/safety/readonly.py",
+    "claim_signature": "dependency_interaction:test_safety.py:denied-funcs-mysql-only:1156",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch8:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-92",
+    "category": "dependency_interaction",
+    "claim": "_catalog_names(dialect) returns exactly {information_schema, mysql, sys, performance_schema} for dialects None, \"mysql\" and \"oracle\".",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_safety.py",
+    "source_line": 1209,
+    "source_line_end": 1216,
+    "verify_against": "_catalog_names and _CATALOGS_BY_DIALECT definitions",
+    "verify_hint": "Check _catalog_names and _CATALOGS_BY_DIALECT in src/sqllens/safety/readonly.py",
+    "claim_signature": "dependency_interaction:test_safety.py:catalog-names-mysql-only:1209",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch8:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-93",
+    "category": "dependency_interaction",
+    "claim": "is_catalog_table is a public callable in sqllens.safety.readonly taking a sqlglot exp.Table positionally with a keyword `dialect`, returning True when the table's schema qualifier lower-cases to a MySQL catalog schema and False for table-valued functions even when so qualified.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_safety.py",
+    "source_line": 1238,
+    "source_line_end": 1248,
+    "verify_against": "is_catalog_table signature and body",
+    "verify_hint": "Check is_catalog_table in src/sqllens/safety/readonly.py",
+    "claim_signature": "dependency_interaction:test_safety.py:is-catalog-table-schema-only:1238",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch8:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-94",
+    "category": "test_mock_alignment",
+    "claim": "The test's monkeypatching of sqlglot.optimizer.scope.traverse_scope and sqlglot.optimizer.normalize_identifiers.normalize_identifiers would actually intercept any use by readonly.py, and readonly.py defines none of _cte_reference_ids, traverse_scope, normalize_identifiers or _ALL_CATALOG_NAME_PREFIXES.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_safety.py",
+    "source_line": 1263,
+    "source_line_end": 1304,
+    "verify_against": "Module-level imports and helper names in readonly.py, and sqlglot's module layout for traverse_scope / normalize_identifiers",
+    "verify_hint": "Check the imports and module globals of src/sqllens/safety/readonly.py against sqlglot.optimizer.scope and sqlglot.optimizer.normalize_identifiers",
+    "claim_signature": "test_mock_alignment:test_safety.py:scope-analysis-patch-reach:1263",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch8:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-95",
+    "category": "dependency_interaction",
+    "claim": "sqlglot_dialect_for_url returns None for \"sqlite:///x.db\" and \"mysql\" for mysql://, mysql+pymysql://, mysql+mysqldb:// and MySQL:// URLs.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_safety.py",
+    "source_line": 889,
+    "verify_against": "sqlglot_dialect_for_url's scheme mapping",
+    "verify_hint": "Check sqlglot_dialect_for_url in src/sqllens/safety/readonly.py",
+    "claim_signature": "dependency_interaction:test_safety.py:dialect-for-url-mysql-only:889",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch8:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-96",
+    "category": "dependency_interaction",
+    "claim": "verify_base_tables(connection, \"SELECT a FROM t\", dialect=\"sqlite\") raises RlsError whose message matches \"dialect\" and executes nothing on connection.cursor().execute.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_rls_views.py",
+    "source_line": 313,
+    "source_line_end": 319,
+    "verify_against": "verify_base_tables' unsupported-dialect path",
+    "verify_hint": "Check verify_base_tables in src/sqllens/safety/relations.py for its dialect-kinds lookup and refusal message",
+    "claim_signature": "dependency_interaction:test_rls_views.py:sqlite-dialect-fails-closed:313",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch8:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-97",
+    "category": "dependency_interaction",
+    "claim": "Under dialect None, \"SELECT * FROM performance_schema_copy\" is not treated as a catalog table and so is refused by the whole-row guard.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_safety_whole_row.py",
+    "source_line": 184,
+    "verify_against": "is_catalog_table's handling of unqualified names under dialect None",
+    "verify_hint": "Check is_catalog_table in src/sqllens/safety/readonly.py as called from whole_row.py",
+    "claim_signature": "dependency_interaction:test_safety_whole_row.py:no-name-prefix-catalog:184",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch8:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-98",
+    "category": "absolute_claim",
+    "claim": "The docstring asserts that the MySQL runner is the runner carrying the negative statement_timeout_ms guard, implying no other runner does.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The MySQL runner carries this guard and",
+    "source_file": "tests/unit/test_safety_limits.py",
+    "source_line": 659,
+    "verify_against": "Runner implementations under src/sqllens/agent/integrations/ that validate statement_timeout_ms",
+    "verify_hint": "Check src/sqllens/agent/integrations/mysql/sql_runner.py and any other remaining runner for a statement_timeout_ms < 0 check",
+    "claim_signature": "absolute_claim:test_safety_limits.py:only-mysql-runner-timeout-guard:659",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch8:VC-12"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-99",
+    "category": "absolute_claim",
+    "claim": "The comment asserts that MySQL returns a quoted alias, padding included, exactly as written.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# quoted alias, which MySQL returns exactly as written.",
+    "source_file": "tests/unit/test_safety_masking.py",
+    "source_line": 248,
+    "verify_against": "MySQL's documented result-column naming for quoted aliases, and SecretColumnMatcher's label comparison",
+    "verify_hint": "Check SecretColumnMatcher.is_secret in src/sqllens/safety/masking.py and MySQL alias naming behavior",
+    "claim_signature": "absolute_claim:test_safety_masking.py:mysql-quoted-alias-verbatim:248",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch8:VC-13"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-100",
+    "category": "absolute_claim",
+    "claim": "The module docstring asserts PyMySQL is the database driver in use and that it is synchronous, implying no other driver remains.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The database driver, PyMySQL, is synchronous. The",
+    "source_file": "tests/unit/test_sql_runner_event_loop.py",
+    "source_line": 6,
+    "verify_against": "The remaining runner integrations and their drivers",
+    "verify_hint": "Check which drivers src/sqllens/agent/integrations/ still imports after the SQLite removal",
+    "claim_signature": "absolute_claim:test_sql_runner_event_loop.py:pymysql-only-driver:6",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch8:VC-15"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "A config whose `database.url` scheme is `sqlite` or starts with `sqlite+` fails to load. #382's `DatabaseConfig.url` validator refuses it with its fixed unsupported-scheme message, which does not echo the URL. - `sqllens validate -c <file>` and `sqllens serve -c <file>` on such a config each exit 2. - A non-dry-run `sqllens claude-desktop install --db \"sqlite:///…\"` exits non-zero. It leaves `claude_desktop_config.json` unchanged and leaves no `sqllens.toml` or launcher from the attempt.",
+    "claim_signature": "issue-acceptance-1",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "src/sqllens/installers/claude_desktop.py",
+    "source_line": 441,
+    "verify_hint": "Check the `is_supported_database_url` guard at the top of `run_install` in `src/sqllens/installers/claude_desktop.py` and how the `claude-desktop install` command maps `InstallError` to an exit code in `src/sqllens/cli.py`",
+    "id": "VC-101",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`build_sql_runner` raises `ValueError` for a `sqlite…://` URL, and `probe_database` raises `PreflightError` with subsystem `database` for one. In each message, the list of expected schemes names only MySQL.",
+    "claim_signature": "issue-acceptance-2",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "src/sqllens/agent/factory.py",
+    "source_line": 315,
+    "verify_hint": "Check the final `raise ValueError` in `build_sql_runner` in `src/sqllens/agent/factory.py` and the matching message in `probe_database` in `src/sqllens/preflight.py`",
+    "id": "VC-102",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`sqlglot_dialect_for_url` keeps its `-> str | None` signature. It returns `\"mysql\"` for `mysql://`, `mysql+pymysql://` and `mysql+mysqldb://` URLs, and `None` for a `sqlite:///x.db` URL.",
+    "claim_signature": "issue-acceptance-3",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "tests/unit/test_safety.py",
+    "source_line": 886,
+    "verify_hint": "Check TestSqlglotDialectForUrl rows in tests/unit/test_safety.py and the sqlglot_dialect_for_url signature in src/sqllens/safety/readonly.py",
+    "id": "VC-103",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "For every dialect, `_denied_funcs` returns the `mysql` entry's functions plus the always-denied functions, and `_catalog_names` returns `information_schema` plus the `mysql` entry's catalog schemas. Neither holds a SQLite function or name.",
+    "claim_signature": "issue-acceptance-4",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-410/46503692006-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: For every dialect, `_denied_funcs` returns the `mysql` entry's functions plus the always-denied functions, and `_catalog_names` returns `information_schema` plus the `mysql` entry's catalog schemas. Neither holds a SQLite function or name.",
+    "id": "VC-104",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "Under dialect `None`, and under a dialect name sqlglot resolves but SQL Lens has no entry for (for example `\"oracle\"`), tests assert these outcomes: - `assert_select_only` still refuses, at minimum, `SELECT SLEEP(1)` and `SELECT load_file('/etc/passwd')` as denied functions. Each refusal is asserted with `pytest.raises(UnsafeSqlError, match=…)` naming the denied function. - `is_introspection_query` still returns `True` for `SELECT * FROM mysql.user` and `SELECT * FROM performance_schema.threads`.",
+    "claim_signature": "issue-acceptance-5",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "tests/unit/test_safety.py",
+    "source_line": 1142,
+    "verify_hint": "Check TestDenylistUnionFallback in tests/unit/test_safety.py for rows covering dialects None and \"oracle\" with both functions",
+    "id": "VC-105",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`is_catalog_table` returns `True` only for a table whose schema qualifier, lower-cased with `str.lower()`, is `information_schema`, `mysql`, `sys` or `performance_schema`. It returns `False` for every other table, under every dialect: an unqualified table-valued function, an unqualified table, and a table whose name merely starts with some prefix. `is_introspection_query` and `is_catalog_table` call neither `traverse_scope` nor `normalize_identifiers`, and `src/sqllens/safety/readonly.py` defines no catalog name prefix and no `_cte_reference_ids`.",
+    "claim_signature": "issue-acceptance-6",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "src/sqllens/safety/readonly.py",
+    "source_line": 262,
+    "verify_hint": "Check `is_introspection_query` and `is_catalog_table` in `src/sqllens/safety/readonly.py` and grep the file for `prefix`, `_cte_reference_ids`, `traverse_scope`, `normalize_identifiers`",
+    "id": "VC-106",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The tests that existed only to check one of the following are deleted, not renamed or re-pointed: - a catalog name prefix; - a catalog-prefixed CTE; - another engine's catalog name being data; - a SQLite catalog or function under the union fallback; - `is_introspection_query`'s scope-analysis failure path. This covers whole tests and parametrized rows. At minimum it covers these, under whatever dialect or name #382 and #381 left them: - `test_scope_failure_excludes_no_cte`; - `test_catalog_prefixed_cte_is_data`; - `test_other_engine_catalogs_are_data`; - `test_no_dialect_counts_pragma_functions`; - the prefix rows of `test_own_engine_catalogs_detected`, `test_no_dialect_counts_every_engine` and `test_unknown_sqlglot_dialect_counts_every_engine` in `tests/unit/test_safety.py`; - the catalog-prefix \"documented limit\" rows (`sqlite_stuff`, and any `pg_` row left) in `test_allowed_dialect_specific_shapes` in `tests/unit/test_safety_whole_row.py`; - `test_other_engine_catalog_name_data_query_shown_and_clears_error` in `tests/unit/test_format.py`.",
+    "claim_signature": "issue-acceptance-7",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "tests/unit/test_format.py",
+    "source_line": 1917,
+    "verify_hint": "Grep `tests/unit/test_format.py`, `tests/unit/test_safety.py` and `tests/unit/test_safety_whole_row.py` in the head view for the named test functions and prefix rows to confirm deletion rather than renaming",
+    "id": "VC-107",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`test_with_widgets_hides_introspection_result_under_configured_dialect` in `tests/unit/test_query_database.py` runs under a `mysql+pymysql://` URL. Its catalog statement is one only the `mysql` dialect classifies as introspection, for example `# note\\nSHOW TABLES`, which `is_introspection_query` classifies `True` under `\"mysql\"` and `False` under `None`. As a result, the test fails when the configured dialect does not reach the formatter.",
+    "claim_signature": "issue-acceptance-8",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "tests/unit/test_query_database.py",
+    "source_line": 1143,
+    "verify_hint": "Check the parametrization of test_with_widgets_hides_introspection_result_under_configured_dialect in tests/unit/test_query_database.py",
+    "id": "VC-108",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`verify_base_tables(connection, \"SELECT a FROM t\", dialect=\"sqlite\")` raises `RlsError` and issues no query on the connection's cursor. `DefaultSystemPromptBuilder(dialect=\"sqlite\")` raises `ValueError`.",
+    "claim_signature": "issue-acceptance-9",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "src/sqllens/safety/relations.py",
+    "source_line": 146,
+    "verify_hint": "Check the dialect dispatch in `_verify_relations` in `src/sqllens/safety/relations.py` and where `connection.cursor()` is first used in `verify_base_tables`",
+    "id": "VC-109",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`sqllens init` writes a config whose `database.url` is a `mysql+pymysql://` placeholder URL, and `sqllens validate` exits 0 on that file.",
+    "claim_signature": "issue-acceptance-10",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "src/sqllens/cli.py",
+    "source_line": 834,
+    "verify_hint": "Check `_SAMPLE_CONFIG` in `src/sqllens/cli.py` and the `validate` command's behaviour on the generated file (see `tests/unit/test_cli.py`)",
+    "id": "VC-110",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "A config with `database.url = mysql+pymysql://ci@127.0.0.1/ci` and at least one `[[rls]]` rule passes `sqllens validate -c <file>`, run without `--check-db` and with `SQLLENS_LLM__API_KEY` set: - It exits 0. - It opens no network connection. A test confirms this with every socket connect attempt made to fail. - The same config with an invalid `[[rls]]` rule still exits 2.",
+    "claim_signature": "issue-acceptance-11",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-410/46503692006-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: A config with `database.url = mysql+pymysql://ci@127.0.0.1/ci` and at least one `[[rls]]` rule passes `sqllens validate -c <file>`, run without `--check-db` and with `SQLLENS_LLM__API_KEY` set: - It exits 0. - It opens no network connection. A test confirms this with every socket connect attempt made to fail. - The same config with an invalid `[[rls]]` rule still exits 2.",
+    "id": "VC-111",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "For a MySQL URL whose database segment is a non-empty name, `derive_default_name` returns that name unchanged. The test cases include at minimum `Chinook`, `sales.db` and `x.sqlite3`. For a URL with no database segment, or one it cannot parse, it still returns `sqllens`.",
+    "claim_signature": "issue-acceptance-12",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "src/sqllens/installers/claude_desktop.py",
+    "source_line": 147,
+    "verify_hint": "Check `derive_default_name` in `src/sqllens/installers/claude_desktop.py` and its cases in `tests/unit/test_claude_desktop_installer.py`",
+    "id": "VC-112",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "Neither the empty root-level `demo.db` nor `examples/sqlite-demo/` is tracked.",
+    "claim_signature": "issue-acceptance-13",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "demo.db",
+    "verify_hint": "Confirm `demo.db` and `examples/sqlite-demo/` are absent from the head view tree.",
+    "id": "VC-113",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`examples/mysql-demo/` holds a `sqllens.toml`, a Docker Compose file, a `README.md`, the user-creation init script and `Chinook_MySql.sql`. `.gitattributes` exempts `Chinook_MySql.sql` from line-ending normalization. Both the committed blob (`git cat-file -p HEAD:examples/mysql-demo/Chinook_MySql.sql`) and the checked-out file have SHA-256 `02a1835417c3ea19bff64e1d1f22be738ce51b3f88b0473c24eebff9a3ccde4b` and are 616,450 bytes.",
+    "claim_signature": "issue-acceptance-14",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": ".gitattributes",
+    "source_line": 7,
+    "verify_hint": "List `examples/mysql-demo/` in the head view and compare the file set and the `.gitattributes` exemption line 7.",
+    "id": "VC-114",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The compose file runs the `mysql:8.0` image and loads `Chinook_MySql.sql` and the user-creation script on first start. It publishes MySQL to the host only by a port mapping bound to `127.0.0.1`, and it sets no `network_mode: host`.",
+    "claim_signature": "issue-acceptance-15",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "examples/mysql-demo/compose.yaml",
+    "source_line": 5,
+    "verify_hint": "Check `image`, `ports` and the initdb `volumes` entries in `examples/mysql-demo/compose.yaml`, and that no `network_mode` key appears",
+    "id": "VC-115",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "With `SQLLENS_LLM__API_KEY` set: 1. Start the demo container with `docker compose` from a fresh checkout and wait until it is ready. 2. Run `sqllens validate --check-db -c examples/mysql-demo/sqllens.toml`. It exits 0. 3. Query the demo database as the demo config's user for the number of albums whose artist is `AC/DC`. It returns 2. The demo config keeps `read_only = true`, and its ChromaDB `persist_dir` lies under `examples/mysql-demo/`. A run that cannot use Docker ends Blocked on this criterion.",
+    "claim_signature": "issue-acceptance-16",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "examples/mysql-demo/sqllens.toml",
+    "source_line": 16,
+    "verify_hint": "Check `read_only` and `memory.persist_dir` in `examples/mysql-demo/sqllens.toml` and the `validate --check-db` path in `src/sqllens/cli.py`",
+    "id": "VC-116",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`examples/mysql-demo/README.md` covers: - how to start and stop the container; - the sample questions; - how to change the published host port, with the matching edit to the demo config's URL, for when port 3306 is taken.",
+    "claim_signature": "issue-acceptance-17",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "examples/mysql-demo/README.md",
+    "source_line": 52,
+    "verify_hint": "Check the `## Stop it` and `## Port 3306 already in use` sections of `examples/mysql-demo/README.md` against the criterion",
+    "id": "VC-117",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`LICENSES/THIRD-PARTY.txt` has a section for `examples/mysql-demo/Chinook_MySql.sql`. The section names the upstream project, the v1.4.5 release and its URL, and it carries the upstream copyright line and permission notice verbatim.",
+    "claim_signature": "issue-acceptance-18",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "LICENSES/THIRD-PARTY.txt",
+    "source_line": 284,
+    "verify_hint": "Compare lines 284-300 of `LICENSES/THIRD-PARTY.txt` against the upstream chinook-database v1.4.5 LICENSE.md wording.",
+    "id": "VC-118",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The post-publish smoke job in `.github/workflows/release.yml` meets three conditions: - It reads no file under `examples/`. - It validates a config whose `database.url` is a MySQL URL. - It fails when `pymysql` cannot be imported in the smoke venv.",
+    "claim_signature": "issue-acceptance-19",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": ".github/workflows/release.yml",
+    "source_line": 127,
+    "verify_hint": "Check the `Exercise the published console script` step in `.github/workflows/release.yml` lines 115-134 against criterion 19's three conditions.",
+    "id": "VC-119",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`git grep -n -i -E 'sqlite|load_extension|pragma_'` over the tracked tree returns hits only in these 6 classes (complete by construction): 1. ChromaDB's `chroma.sqlite3` memory store, or the SQLite behavior of that file or of Python's stdlib `sqlite3` that ChromaDB relies on. 2. Text stating that SQLite is not supported or must not be added, such as the AGENTS.md engine rule. 3. Tests asserting either that a SQLite URL or the `\"sqlite\"` dialect is refused or unsupported, or that `derive_default_name` keeps a `.sqlite`/`.sqlite3` suffix. 4. Every `changelog.d` fragment, the removal PR's own `removed` fragment included. 5. `CHANGELOG.md` and `docs/external/release-notes.md`. 6. Dated historical records: `docs/internal/production-readiness-v0.1.0.md` and the README roadmap's completed Phase 1 line. Outside classes 4 to 6, no hit names a `sqlite-demo` path, `SqliteRunner`, `connect_sqlite`, `sqlite_path_from_url`, `_probe_sqlite` or `_readonly_uri`.",
+    "claim_signature": "issue-acceptance-20",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "docs/internal/setup/config-loading.md",
+    "source_line": 30,
+    "verify_hint": "Check the remaining `sqlite` mentions in `docs/internal/setup/config-loading.md` line 30 and `docs/internal/setup/preflight.md` line 54 against the allowed class 2 (text stating SQLite is unsupported or refused)",
+    "id": "VC-120",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "No README, `docs/external/` or `docs/internal/` page refers to a demo database or example file that the repository does not ship after the change. The Docker-started `examples/mysql-demo` database counts as the shipped demo database. The exceptions are `docs/external/release-notes.md` and the class 6 historical records.",
+    "claim_signature": "issue-acceptance-21",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "README.md",
+    "source_line": 119,
+    "verify_hint": "Check the README tree entry for `examples/mysql-demo/` at line 119 against the shipped `examples/` directories.",
+    "id": "VC-121",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "Each first-run walkthrough lists Docker with Compose and an Anthropic API key as prerequisites. It starts the `examples/mysql-demo` container and points SQL Lens at it through a `mysql+pymysql://` URL. It keeps the Chinook sample questions, and wherever it asks the AC/DC question it states the expected answer, 2 albums. The walkthroughs are, at minimum: - the README quick start; - step 2 of `docs/external/getting-started.md`; - the fast path and the manual install in `docs/external/install-claude-desktop-windows.md`. Where these pages explain connecting to the reader's own database, they say SQL Lens needs a MySQL 8.0+ server. The README quick-start heading, the getting-started introduction and `docs/external/index.md` no longer promise a 60-second or under-a-minute first run. Any first-run duration they state includes pulling the `mysql:8.0` image and loading the demo.",
+    "claim_signature": "issue-acceptance-22",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "README.md",
+    "source_line": 18,
+    "verify_hint": "Check the README `## Quick start` section (lines 18-33) for each element criterion 22 lists, including the heading's duration promise.",
+    "id": "VC-122",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "Database-URL examples show only MySQL URLs (`mysql://` or `mysql+<driver>://`). This holds at minimum in: - the README URL table; - `docs/external/configuration.md`; - `docs/external/getting-started.md`; - the Windows guide's URL table; - the `database_url` description in `mcpb/manifest.json`; - `mcpb/README.md`.",
+    "claim_signature": "issue-acceptance-23",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "README.md",
+    "source_line": 61,
+    "verify_hint": "Check the README `### Database URLs` table and any other README URL example for non-MySQL schemes.",
+    "id": "VC-123",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "These describe a system catalog only as a table in `information_schema`, `mysql`, `sys` or `performance_schema`, and none of them describes a catalog name prefix, a catalog table-valued function, or a CTE exclusion with its scope-analysis failure path: - the docstrings of `is_introspection_query` and `is_catalog_table`; - the catalog comment in `src/sqllens/safety/readonly.py`; - the `src/sqllens/safety/whole_row.py` module docstring; - `docs/internal/database-connectors/read-only-safety.md`; - the `refuse_whole_row_selects` row and the schema-introspection note in `docs/external/configuration.md`.",
+    "claim_signature": "issue-acceptance-24",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "docs/external/configuration.md",
+    "source_line": 32,
+    "verify_hint": "Check lines 32 and 38 of `docs/external/configuration.md` against criterion 24's prohibitions.",
+    "id": "VC-124",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "AGENTS.md meets these conditions: - It describes no SQLite query-engine code, demo or test as still present in the repository. - In its sqlglot rule, the `is_introspection_query` sentence describes no identifier-normalization or scope-analysis failure path. - Its debugging checklist step 1 directs reproduction against MySQL 8.0+ and names `examples/mysql-demo` as a ready local MySQL. - The rules forbidding new SQLite or other-engine support, and the ChromaDB bullet, keep their meaning.",
+    "claim_signature": "issue-acceptance-25",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "AGENTS.md",
+    "source_line": 14,
+    "verify_hint": "Check `AGENTS.md.src` lines 14-21, 120 and 221 against criterion 25's four conditions.",
+    "id": "VC-125",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`src/sqllens/agent/integrations/mysql/sql_runner.py` states in its own text why it uses the shared `effective_row_cap`/`rows_to_capped_df` helper: a per-request profile can narrow the row cap without rebuilding the agent. It no longer points to the SQLite runner for that rationale.",
+    "claim_signature": "issue-acceptance-26",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "src/sqllens/agent/integrations/mysql/sql_runner.py",
+    "source_line": 10,
+    "verify_hint": "Check the comment above the `from sqllens.safety.limits import ...` line in `src/sqllens/agent/integrations/mysql/sql_runner.py` and its `effective_row_cap` call site in the fetchmany path",
+    "id": "VC-126",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The removal PR leaves every `changelog.d` fragment on its base byte-for-byte unchanged and adds a `changelog.d/<PR>.removed.md` fragment. That fragment states: - that SQLite query-engine support and the SQLite demo were removed; - that a `sqlite` `database.url` is now refused at config load; - that operators should point `database.url` at a MySQL 8.0+ server with a `mysql://` or `mysql+<driver>://` URL (for example `mysql+pymysql://`); - that pipelines running `sqllens validate` without `--check-db` on a `sqlite:///…` stand-in should use a MySQL URL instead, for example `mysql+pymysql://ci@127.0.0.1/ci`, which needs no running server; - that the demo is now `examples/mysql-demo` and needs Docker; - that `SqliteRunner` is no longer exported; - that earlier entries in the same release describing SQLite as a query engine no longer apply; - that the ChromaDB memory store is unaffected.",
+    "claim_signature": "issue-acceptance-27",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "source_file": "changelog.d/410.removed.md",
+    "source_line": 1,
+    "verify_hint": "Check `changelog.d/410.removed.md` against criterion 27's list, and confirm the diff touches no other file under `changelog.d/`.",
+    "id": "VC-127",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The change leaves these surfaces unchanged, exactly these 4 (complete by construction): - ChromaDB; - its `chroma.sqlite3` store; - `probe_memory` and its writability check on that file; - Python's stdlib `sqlite3` in the Docker runtime image.",
+    "claim_signature": "issue-acceptance-28",
+    "criteria_file": ".prflow/tmp/review/pr-410/46503692006-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-410/46503692006-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: The change leaves these surfaces unchanged, exactly these 4 (complete by construction): - ChromaDB; - its `chroma.sqlite3` store; - `probe_memory` and its writability check on that file; - Python's stdlib `sqlite3` in the Docker runtime image.",
+    "id": "VC-128",
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-129",
+    "category": "api_contract",
+    "claim": "Every test that existed only to check a catalog name prefix, a catalog-prefixed CTE, another engine's catalog name being data, a SQLite catalog or function under the union fallback, or `is_introspection_query`'s scope-analysis failure path is deleted at the head — whole tests and parametrized rows alike, including `test_postgres_catalogs_are_not_classified` in `tests/unit/test_safety.py`, which the prior review found still present.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_format.py",
+    "verify_against": "Acceptance criterion 7 in the review brief, against the head test tree",
+    "verify_hint": "Search `tests/unit/test_safety.py` for `test_postgres_catalogs_are_not_classified` and any remaining other-engine catalog or catalog-prefix test or parametrized row; also check `tests/unit/test_format.py` and `tests/unit/test_safety_whole_row.py`",
+    "prior_ref": "VC-107",
+    "prior_evidence": "Graded with criteria.json (criterion 7 present, every element a {criterion,text} object). All listed minimum tests are gone at head: test_scope_failure_excludes_no_cte, test_catalog_prefixed_cte_is_data, test_other_engine_catalogs_are_data, test_no_dialect_counts_pragma_functions (base test_safety.py:999-1120) and test_other_engine_catalog_name_data_query_shown_and_clears_error (base test_format.py:1935) have no match in head tests. The sqlite_stuff row (base test_safety_whole_row.py:167) is absent from head test_allowed_dialect_specific_shapes (lines 156-174). Prefix rows in test_own_engine_catalogs_detected (790-818), test_no_dialect_counts_every_engine (839-849) and test_unknown_sqlglot_dialect_counts_every_engine (865-878) contain only mysql, sys, performance_schema, information_schema rows. Counterexample to the wider scope: test_postgres_catalogs_are_not_classified (head test_safety.py:1309-1316, same as base 1438-1445, not in the PR diff) is kept. It exists only to check that another engine's catalog names (pg_catalog.pg_class, and the pg_-prefixed pg_tables) are treated as data, which is the 'another engine's catalog name being data' and 'catalog name prefix' categories criterion 7 says to delete. It was neither deleted nor re-pointed. The named minimums are satisfied, so the failure is narrow.",
+    "claim_signature": "api_contract:test_format.py:other-engine-catalog-tests-deleted",
+    "verification_mode": "agent",
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-130",
+    "category": "absolute_claim",
+    "claim": "The smoke-step comment in `.github/workflows/release.yml` describes only what the step actually catches: it reads no repository file, and it scopes its claim about catching a broken `init` template to the url line shape and the live keys `validate` parses, rather than asserting a broken template generally is caught.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": ".github/workflows/release.yml",
+    "verify_against": "The run block of the `Exercise the published console script` step and the `init` template in `src/sqllens/cli.py`",
+    "verify_hint": "Compare the comment at `.github/workflows/release.yml` (Exercise the published console script step) with the commands in its `run:` block and the template written by `init` in `src/sqllens/cli.py` (commented-out `[[rls]]` examples, `api_key`, `model`, `persist_dir`)",
+    "prior_ref": "VC-4",
+    "prior_evidence": "First half holds: the run block (.github/workflows/release.yml:125-132) uses only the venv binaries, a mktemp dir, and `validate -c <tmp>/sqllens.toml`; no repo path is read (the job does check out the repo at line 82, but no command names a repo file). Second half is overbroad: the claim says a broken init template is caught, yet the step only greps the url line and runs `validate` (cli.py:253-330) without --check-* probes. Counterexamples in the template (cli.py:830-896) that pass: (1) the commented-out [[rls]] examples (cli.py:882-895) and commented optional keys (effort, allow_import, show_details, bearer_token) are never parsed, so wrong key names there are not caught; (2) `[llm] api_key = \"sk-ant-...\"` (cli.py:840) is overridden by the SQLLENS_LLM__API_KEY env the step sets (release.yml:124), so a defect in that value is masked; (3) semantically wrong values like model name or persist_dir are not probed. So a broken template is caught only for TOML/schema errors in the live keys and the url scheme, not generally as the comment asserts.",
+    "claim_signature": "absolute_claim:release.yml:smoke-step-template-coverage",
+    "verification_mode": "agent",
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-131",
+    "category": "absolute_claim",
+    "claim": "The `sqllens.agent.integrations` package docstring describes the package's actual contents: it does not claim the package holds only the Anthropic LLM service, the ChromaDB agent memory and the MySQL runner while `local/` and `sql_threads.py` are also present and used.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/integrations/__init__.py",
+    "verify_against": "The contents of `src/sqllens/agent/integrations/` and the modules importing them",
+    "verify_hint": "List `src/sqllens/agent/integrations/` and check the docstring in its `__init__.py` against `local/` (audit.py, file_system.py, storage.py) and `sql_threads.py`, used by `agent/factory.py`, `core/agent.py` and `mysql/sql_runner.py`",
+    "prior_ref": "VC-50",
+    "prior_evidence": "The integrations package at head holds more than the three named integrations. Besides anthropic/, chromadb/ and mysql/, it has a local/ sub-package (audit.py, file_system.py, storage.py) and sql_threads.py. __init__.py:7-15 exports only AnthropicLlmService, ChromaAgentMemory and MySQLRunner. The docstring at __init__.py:3-4 says v1 includes 'only' those three, so the 'exactly' claim is false. The extra modules are used: factory.py:26 imports LocalFileSystem, agent.py:122 imports MemoryConversationStore, and mysql/sql_runner.py:9 imports sql_threads. So the docstring is stale. It understates the package contents, and the package's runtime behaviour is unaffected.",
+    "claim_signature": "absolute_claim:integrations-__init__.py:docstring-package-contents",
+    "verification_mode": "agent",
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-132",
+    "category": "absolute_claim",
+    "claim": "The `TestSideEffectFunctionsRejected` class docstring in `tests/unit/test_safety.py` is a complete, non-truncated sentence that describes the surviving bypass corpus (SLEEP, load_file, benchmark, generate_series, all under the mysql dialect) with no dangling reference to the deleted `load_extension` case.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_safety.py",
+    "verify_against": "The `TestSideEffectFunctionsRejected` docstring and its parametrized rows in `tests/unit/test_safety.py`",
+    "verify_hint": "Read the `TestSideEffectFunctionsRejected` class docstring and its `parametrize` rows in `tests/unit/test_safety.py`, and grep the file for `load_extension`",
+    "prior_ref": "VC-98",
+    "prior_evidence": "Head tests/unit/test_safety.py:275-279: the TestSideEffectFunctionsRejected docstring ends mid-sentence: 'Each is a syntactically valid ``SELECT`` that the root-type/DML walk let' followed directly by the closing quotes. The excerpt's trailing 'through.' is gone, so the docstring is truncated. No 'load_extension' remains in the file (grep), so no dangling reference to the deleted case, but the docstring does not cleanly describe the corpus. The remaining rows (SLEEP, load_file, benchmark, generate_series; all mysql) are described only by the first line.",
+    "claim_signature": "absolute_claim:test_safety.py:side-effect-docstring-truncated",
+    "verification_mode": "agent",
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-133",
+    "category": "api_contract",
+    "claim": "This finding from the previous review no longer holds at the reviewed head: 1. `examples/mysql-demo/README.md` lines 31 to 45 do not say which directory the \"Run SQL Lens against it\" commands run from, and the block only works from the repository root. The earlier \"Start the database\" section says \"From the repository root\", but this is a separate recipe, and both the `-c examples/mysql-demo/sqllens.toml` path and the claim that the first question creates `./examples/mysql-demo/chroma/` are resolved against the current working directory. Run from inside `examples/mysql-demo/`, the config file is not found by that path; passed by another path, the memory store lands in a nested `examples/mysql-demo/examples/mysql-demo/chroma`. (raised by 1/5 agents)",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "examples/mysql-demo/README.md",
+    "verify_against": "The command block in `examples/mysql-demo/README.md` and the `persist_dir` in `examples/mysql-demo/sqllens.toml`",
+    "verify_hint": "Read the \"Run SQL Lens against it\" section of `examples/mysql-demo/README.md` and compare its relative paths with `persist_dir` in `examples/mysql-demo/sqllens.toml`",
+    "prior_ref": "finding 1 (suggestion)",
+    "prior_evidence": "1. `examples/mysql-demo/README.md` lines 31 to 45 do not say which directory the \"Run SQL Lens against it\" commands run from, and the block only works from the repository root. The earlier \"Start the database\" section says \"From the repository root\", but this is a separate recipe, and both the `-c examples/mysql-demo/sqllens.toml` path and the claim that the first question creates `./examples/mysql-demo/chroma/` are resolved against the current working directory. Run from inside `examples/mysql-demo/`, the config file is not found by that path; passed by another path, the memory store lands in a nested `examples/mysql-demo/examples/mysql-demo/chroma`. (raised by 1/5 agents) <!-- inertness: first-conjunct=held limb-one=held limb-two=not-held; evidence: no mechanism under discussion — the fix is a sentence naming the working directory, and no tool reads this README; it is published to readers outside the repository, so limb two fails and the cap is Important, weighed at the lower Suggestion -->",
+    "claim_signature": "api_contract:README.md:demo-recipe-working-directory",
+    "verification_mode": "agent",
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-134",
+    "category": "absolute_claim",
+    "claim": "This finding from the previous review no longer holds at the reviewed head: 2. Two comments in `tests/unit/test_safety.py` no longer match the code. Lines 812 to 813 explain a distinction the code no longer makes: with `_cte_reference_ids` removed, whether a reference is a common table expression plays no part in classification, so the comment implies an exclusion rule that `src/sqllens/safety/readonly.py` does not have. Line 1265 says the checks catch \"either name\", while the block below it asserts four names. (raised by 1/5 agents)",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_safety.py",
+    "verify_against": "`src/sqllens/safety/readonly.py` classification code and the assertions beneath each comment in `tests/unit/test_safety.py`",
+    "verify_hint": "Read the comments near `test_own_engine_catalogs_detected` (about lines 810-815) and the \"either name\" comment (about line 1265) in `tests/unit/test_safety.py`, then check `is_catalog_table`/`is_introspection_query` in `src/sqllens/safety/readonly.py` for any CTE handling",
+    "prior_ref": "finding 2 (suggestion)",
+    "prior_evidence": "2. Two comments in `tests/unit/test_safety.py` no longer match the code. Lines 812 to 813 explain a distinction the code no longer makes: with `_cte_reference_ids` removed, whether a reference is a common table expression plays no part in classification, so the comment implies an exclusion rule that `src/sqllens/safety/readonly.py` does not have. Line 1265 says the checks catch \"either name\", while the block below it asserts four names. (raised by 1/5 agents) <!-- inertness: first-conjunct=held limb-one=held limb-two=held; evidence: no mechanism under discussion — the comments describe a removed classification rule, no tool or agent reads this test file's comments, and nothing outside the repository renders them -->",
+    "claim_signature": "absolute_claim:test_safety.py:stale-cte-and-either-name-comments",
+    "verification_mode": "agent",
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-135",
+    "category": "data_format_assumption",
+    "claim": "This finding from the previous review no longer holds at the reviewed head: 3. `tests/unit/test_mysql_demo.py` lines 34 to 43 pin only part of what the first-run walkthrough depends on. The test compares the config's port with `compose.yaml`, but not the user name, password and database name with the `CREATE USER` and `GRANT` in `examples/mysql-demo/demo-user.sql` or with the compose health check. A change on either side leaves the unit suite green while the container never becomes healthy, and the Docker demo is outside CI's reach. Nothing asserts the vendored `Chinook_MySql.sql` still has the size and SHA-256 that `.gitattributes` exists to preserve. (raised by 1/5 agents)",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_mysql_demo.py",
+    "verify_against": "`examples/mysql-demo/sqllens.toml`, `examples/mysql-demo/compose.yaml`, `examples/mysql-demo/demo-user.sql` and `.gitattributes`",
+    "verify_hint": "Read `tests/unit/test_mysql_demo.py` and compare its assertions with the credentials and database name in `examples/mysql-demo/demo-user.sql`, the healthcheck and port in `examples/mysql-demo/compose.yaml`, and the `Chinook_MySql.sql` line in `.gitattributes`",
+    "prior_ref": "finding 3 (suggestion)",
+    "prior_evidence": "3. `tests/unit/test_mysql_demo.py` lines 34 to 43 pin only part of what the first-run walkthrough depends on. The test compares the config's port with `compose.yaml`, but not the user name, password and database name with the `CREATE USER` and `GRANT` in `examples/mysql-demo/demo-user.sql` or with the compose health check. A change on either side leaves the unit suite green while the container never becomes healthy, and the Docker demo is outside CI's reach. Nothing asserts the vendored `Chinook_MySql.sql` still has the size and SHA-256 that `.gitattributes` exists to preserve. (raised by 1/5 agents)",
+    "claim_signature": "data_format_assumption:test_mysql_demo.py:demo-asset-pins",
+    "verification_mode": "agent",
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-136",
+    "category": "api_contract",
+    "claim": "This finding from the previous review no longer holds at the reviewed head: 4. `tests/unit/test_cli.py` lines 125 to 126 check the parsed value of the generated config URL, while `.github/workflows/release.yml` line 130 greps for the literal anchored line `^url = \"mysql+pymysql://`. Reformatting the template in `src/sqllens/cli.py` in a way that keeps the value but changes the line passes the unit suite and fails the release smoke step only after the tag is pushed and the version is already published to PyPI, where versions cannot be replaced. (raised by 1/5 agents)",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_cli.py",
+    "verify_against": "The grep in the `Exercise the published console script` step of `.github/workflows/release.yml` and the `init` template in `src/sqllens/cli.py`",
+    "verify_hint": "Compare the generated-URL assertions in `tests/unit/test_cli.py` (around lines 120-130) with the `grep -q '^url = \"mysql+pymysql://'` line in `.github/workflows/release.yml` and the template text in `src/sqllens/cli.py`",
+    "prior_ref": "finding 4 (suggestion)",
+    "prior_evidence": "4. `tests/unit/test_cli.py` lines 125 to 126 check the parsed value of the generated config URL, while `.github/workflows/release.yml` line 130 greps for the literal anchored line `^url = \"mysql+pymysql://`. Reformatting the template in `src/sqllens/cli.py` in a way that keeps the value but changes the line passes the unit suite and fails the release smoke step only after the tag is pushed and the version is already published to PyPI, where versions cannot be replaced. (raised by 1/5 agents)",
+    "claim_signature": "api_contract:test_cli.py:init-url-line-shape-pin",
+    "verification_mode": "agent",
+    "reused_from_iter_prev": false
+  }
+]
