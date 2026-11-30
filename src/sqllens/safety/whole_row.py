@@ -18,8 +18,8 @@ A star is allowed when it cannot return a table's columns:
   star in that list is checked where it stands, so a CTE or derived table
   that itself selects a star from a table is refused at that inner star.
 * Over a ``VALUES`` list: its rows are written out in the query.
-* Over a system catalog table (``readonly.is_catalog_table``: a table in the
-  ``information_schema``, ``mysql``, ``sys`` or ``performance_schema``
+* Over a system catalog table (``readonly.is_catalog_table``: a named table
+  in the ``information_schema``, ``mysql``, ``sys`` or ``performance_schema``
   schema), for schema lookups.
 
 Every other star that expands a table or view is refused wherever it
@@ -27,7 +27,8 @@ appears: in the outer projection, a CTE, a derived table, an ``IN`` or scalar
 subquery, or a function argument such as ``f(t.*)``.
 A bare ``*`` is refused when any source it expands is not one of the above.
 A star over a table-valued function, such as ``generate_series(...)`` or
-``UNNEST(...)``, is refused, directly or through ``LATERAL``: the query
+``UNNEST(...)``, is refused, directly or through ``LATERAL``, even when a
+catalog schema qualifies its name (``sys.generate_series(...)``): the query
 does not name its columns, and a function can return a table's whole
 rows. So is a star over a parenthesized table or join, such as ``(t) x``:
 sqlglot gives it a scope of its own, as it does a derived table, but its
@@ -185,7 +186,8 @@ def _source_expands_table(source: exp.Expression | Scope, dialect: str | None) -
         # parenthesized table or join, such as ``(t) x``, whose columns the
         # query does not name.
         return not isinstance(expression, (exp.Query, exp.Values))
-    # A named table or view, or a table-valued function called in FROM.
+    # A named table or view, or a table-valued function called in FROM, which
+    # is_catalog_table never counts as a catalog, whatever schema qualifies it.
     return not (isinstance(source, exp.Table) and is_catalog_table(source, dialect=dialect))
 
 

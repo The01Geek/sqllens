@@ -213,9 +213,10 @@ def is_introspection_query(sql: str, *, dialect: str | None = None) -> bool:
     Schema introspection = a statement whose ``first_sql_keyword`` under
     ``dialect`` is ``SHOW``, or a statement that references any catalog table
     (:func:`is_catalog_table`), even alongside data tables. A catalog table is
-    a table in the ``information_schema``, ``mysql``, ``sys`` or
-    ``performance_schema`` schema. A dialect name sqlglot does not know is
-    parsed as no dialect.
+    a named table in the ``information_schema``, ``mysql``, ``sys`` or
+    ``performance_schema`` schema, not a table-valued function whose name such
+    a schema qualifies. A dialect name sqlglot does not know is parsed as no
+    dialect.
 
     The MCP formatter (``tools/_format.py``) uses this to withhold a catalog
     result from the user and to keep a catalog lookup's success from clearing
@@ -264,12 +265,18 @@ def is_introspection_query(sql: str, *, dialect: str | None = None) -> bool:
 
 
 def is_catalog_table(table: exp.Table, *, dialect: str | None) -> bool:
-    """True if ``table`` is in a system catalog schema.
+    """True if ``table`` names a table in a system catalog schema.
 
-    True only when the table's schema qualifier, lower-cased, is
-    ``information_schema``, ``mysql``, ``sys`` or ``performance_schema``;
-    every other table, unqualified ones included, is data.
+    True only when ``table`` names a table and its schema qualifier,
+    lower-cased, is ``information_schema``, ``mysql``, ``sys`` or
+    ``performance_schema``; every other table, unqualified ones included, is
+    data. A table-valued function called in ``FROM`` is never a catalog table,
+    even when a catalog schema qualifies its name (``sys.generate_series(1, 3)``):
+    sqlglot parses it as an ``exp.Table`` whose ``this`` is the function call,
+    not an identifier.
     """
+    if not isinstance(table.this, exp.Identifier):
+        return False
     return (table.db or "").lower() in _catalog_names(dialect)
 
 

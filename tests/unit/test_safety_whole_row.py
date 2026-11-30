@@ -88,6 +88,11 @@ REFUSED = [
     ("SELECT * FROM json_each('{}')", "*"),
     ("SELECT * FROM generate_series(1, 3) g", "*"),
     ("SELECT * FROM UNNEST(tags) u", "*"),
+    # A catalog schema qualifying a table-valued function's name does not make
+    # the function a catalog table.
+    ("SELECT * FROM sys.generate_series(1, 3)", "*"),
+    ("SELECT x.* FROM mysql.list_users() AS x", "x.*"),
+    ("SELECT * FROM INFORMATION_SCHEMA.list_users(1)", "*"),
     # A star over an expression, which can be a function's row.
     ("SELECT (list_users()).*", "(LIST_USERS()).*"),
     # A qualifier that names no source of its SELECT cannot be shown safe.

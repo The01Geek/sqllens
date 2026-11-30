@@ -425,7 +425,22 @@ def run_install(
     atomically (tempfile + rename) so a kill mid-write cannot truncate the
     user's config. The working-directory ``mkdir`` is intentionally *not*
     reverted — it is idempotent and harmless on its own.
+
+    A ``db_url`` whose scheme config loading refuses raises ``InstallError``
+    first, dry run included, before the working directory is created or any
+    file is read or written.
     """
+    # Checked here rather than left to validate_toml below, which loads the
+    # TOML under this process's environment: an exported SQLLENS_DATABASE__URL
+    # would override the url written to the file and hide a refused one from
+    # that check, while the server Claude Desktop starts reads the file's url
+    # unless its own environment sets the variable. The message is fixed text
+    # because the URL can carry a password.
+    from sqllens.config import UNSUPPORTED_DATABASE_URL_MESSAGE, is_supported_database_url
+
+    if not is_supported_database_url(options.db_url):
+        raise InstallError(f"--db: {UNSUPPORTED_DATABASE_URL_MESSAGE}.")
+
     now_fn = now or (lambda: datetime.now(tz=UTC))
 
     invocation = resolve_invocation(platform_name=platform_name, which=which)

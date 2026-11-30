@@ -28,7 +28,7 @@ $env:SQLLENS_LLM__API_KEY = "sk-ant-..."
 sqllens claude-desktop install --db "mysql+pymysql://chinook_reader:chinook_reader@127.0.0.1:3306/Chinook" --name chinook
 ```
 
-The `docker compose` command starts the demo database on `127.0.0.1:3306` and returns once it answers queries. The `chinook_reader` user can only read the `Chinook` database; its credentials are for the demo only. If port 3306 is taken, change the host port in `compose.yaml` and in the `--db` URL (see the `README.md` in [`examples/mysql-demo`](https://github.com/The01Geek/sqllens/tree/main/examples/mysql-demo)). To stop the database later, run `docker compose down` in the same folder.
+The `docker compose` command starts the demo database on `127.0.0.1:3306` and returns once it answers queries. The `chinook_reader` user's only privilege is `SELECT` on the `Chinook` database; its credentials are for the demo only. If port 3306 is taken, change the host port in `compose.yaml` and in the `--db` URL (see the `README.md` in [`examples/mysql-demo`](https://github.com/The01Geek/sqllens/tree/main/examples/mysql-demo)). To stop the database later, run `docker compose down` in the same folder.
 
 The `sqllens claude-desktop install` command does all of the following in one step:
 

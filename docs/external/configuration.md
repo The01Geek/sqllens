@@ -45,7 +45,7 @@ Both `statement_timeout_ms` and `max_rows` are safety bounds that protect SQL Le
 
 SQL Lens needs a MySQL 8.0+ server. Only a URL whose scheme is `mysql` or starts with `mysql+` (any driver) loads. Any other URL scheme, `mysqlx://` included, or a URL with no `://`, fails every `sqllens` command that loads the config, `validate` and `serve` included, with `unsupported database URL scheme; use a mysql:// or mysql+pymysql:// URL (MySQL 8.0+)`. The scheme is compared without regard to case.
 
-To check a configuration in CI without a database server, point `database.url` at a MySQL URL such as `mysql+pymysql://ci@127.0.0.1/ci` and run `sqllens validate` without `--check-db`: it checks the configuration and its `[[rls]]` rules and opens no connection.
+To check a configuration in CI without a database server, point `database.url` at a MySQL URL such as `mysql+pymysql://ci@127.0.0.1/ci` and run `sqllens validate` without `--check-db`: it checks the configuration and its `[[rls]]` rules and opens no connection. Set `SQLLENS_LLM__API_KEY` as well, or `validate` exits 1 because the server would not start without a key. Without `--check-llm` the key is never sent to Anthropic, so a placeholder value works.
 
 ## Section: `[llm]`
 

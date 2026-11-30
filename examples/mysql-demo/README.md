@@ -20,8 +20,10 @@ takes a minute or two; `--wait` returns once the database answers queries.
 Later starts reuse the loaded data and take a few seconds.
 
 The container publishes MySQL on `127.0.0.1:3306` only, with a demo user
-`chinook_reader` (password `chinook_reader`) that can read the `Chinook`
-database and nothing else. These credentials are for the demo only.
+`chinook_reader` (password `chinook_reader`) whose only privilege is `SELECT`
+on the `Chinook` database. Like every MySQL account, it can still read the
+metadata MySQL shows every user, such as `information_schema`. These
+credentials are for the demo only.
 
 ## Run SQL Lens against it
 

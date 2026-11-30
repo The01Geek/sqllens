@@ -1914,6 +1914,29 @@ def test_mysql_database_function_introspection_does_not_clear_error() -> None:
     assert blocks == []
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        # A table whose name merely starts with a catalog schema's name.
+        "SELECT amount FROM sys_payments",
+        "SELECT amount FROM information_schema_payments",
+        # A schema whose name merely starts with a catalog schema's name.
+        "SELECT amount FROM mysql_archive.payments",
+        # A table-valued function, whatever schema qualifies its name.
+        "SELECT amount FROM sys.payments_between(1, 2)",
+    ],
+)
+def test_catalog_like_data_query_shown_and_clears_error(sql: str) -> None:
+    stream = [
+        *_sql_call("SELECT amount FROM payments", ok=False),
+        *_sql_call(sql),
+        _ui(DataFrameComponent(rows=[{"amount": 1}, {"amount": 2}], columns=["amount"])),
+    ]
+    _markdown, is_error, blocks, _qi, _mi = components_to_blocks(stream, dialect="mysql")
+    assert is_error is False
+    assert [b["type"] for b in blocks] == ["table"]
+
+
 @pytest.mark.parametrize("dialect", ["mysql"])
 def test_unparseable_sql_result_still_shown_with_dialect(dialect: str) -> None:
     stream = [*_sql_call("SELECT FROM WHERE ;;;"), _catalog_df()]

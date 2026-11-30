@@ -71,7 +71,7 @@ The formatter also uses it to keep catalog results internal: a DataFrame that fo
 Classification rules (returns `True` for introspection):
 
 - A statement whose leading keyword, as `first_sql_keyword` finds it with sqlglot's tokenizer for the dialect (skipping comments, so `/* c */ SHOW TABLES` and `SHOW/**/TABLES` count), is `SHOW` (the structural schema-discovery `SHOW` variants the guard allowlists — `SHOW TABLES`/`COLUMNS`/...).
-- A statement referencing any table in a system catalog (`is_catalog_table`), even alongside data tables or inside a CTE. A table is a catalog only through its schema qualifier: one whose schema, lower-cased, is `information_schema`, `mysql`, `sys` or `performance_schema`. An unqualified table, a table-valued function and a table whose name merely starts with some prefix are data.
+- A statement referencing any table in a system catalog (`is_catalog_table`), even alongside data tables or inside a CTE. A table is a catalog only through its schema qualifier: a named table whose schema, lower-cased, is `information_schema`, `mysql`, `sys` or `performance_schema`. An unqualified table, a table-valued function (even one whose name a catalog schema qualifies, such as `sys.generate_series(1, 3)`, which sqlglot parses as an `exp.Table` whose `this` is the call) and a table whose name merely starts with some prefix are data.
 
 `_CATALOGS_BY_DIALECT` has one entry, `mysql`; with `dialect=None`, or a dialect with no entry, the union of every entry applies, which is the same four schemas. A dialect name sqlglot does not know is logged at `WARNING` and parsed as no dialect. Everything else — including a normal `SELECT` over user tables — classifies as a data query (`False`).
 
@@ -206,11 +206,11 @@ Without a rule-set file, `build_agent` composes `WholeRowSelectGuardRunner` dire
 | The argument of `COUNT` (`COUNT(*)`, `COUNT(t.*)`) | allowed |
 | Anywhere under an `exp.Exists` (`EXISTS`, `NOT EXISTS`) | allowed |
 | `t.*` where `t` resolves (sqlglot scope analysis, after `normalize_identifiers`) to a CTE or derived table that is a query, directly or through `LATERAL`, or to a `VALUES` list | allowed |
-| `t.*` where `t` is a system catalog table (`is_catalog_table`, the rule `is_introspection_query` uses: a table in `information_schema`, `mysql`, `sys` or `performance_schema`) | allowed |
+| `t.*` where `t` is a system catalog table (`is_catalog_table`, the rule `is_introspection_query` uses: a named table in `information_schema`, `mysql`, `sys` or `performance_schema`) | allowed |
 | Bare `*` whose `FROM`/`JOIN` sources are all of the two kinds above | allowed |
 | `t.*` where `t` is a named table or view, or names no source of its `SELECT` | refused |
 | Bare `*` whose sources include anything else, such as a named table or view outside the catalogs | refused |
-| A star over a table-valued function, such as `generate_series(…)`, `UNNEST(…)`, or `json_each(…)`, directly or through `LATERAL`: the query does not name its columns, and a function can return a table's whole rows | refused |
+| A star over a table-valued function, such as `generate_series(…)`, `UNNEST(…)`, or MySQL's `JSON_TABLE(…)`, directly or through `LATERAL`, even when a catalog schema qualifies its name (`sys.generate_series(…)`): the query does not name its columns, and a function can return a table's whole rows | refused |
 | A star over a parenthesized table or join, such as `(t) x` or `(a JOIN b ON …) x`, which sqlglot scopes like a derived table but whose columns are the table's | refused |
 | A star over an expression, such as `(f()).*`, which can be a function's row | refused |
 | Any other star that expands a table: in a CTE, a derived table, an `IN` or scalar subquery, a set operation, or a function argument such as `row_to_json(t.*)` | refused |

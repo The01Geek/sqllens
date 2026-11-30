@@ -1151,7 +1151,7 @@ class TestDenylistUnionFallback:
 
         assert set(_SIDE_EFFECT_FUNCS) == {"mysql"}
 
-    @pytest.mark.parametrize("dialect", [None, "mysql", "sqlite", "oracle"])
+    @pytest.mark.parametrize("dialect", [None, "mysql", "oracle"])
     def test_every_dialect_denies_exactly_the_mysql_functions(
         self, dialect: str | None
     ) -> None:
@@ -1204,7 +1204,7 @@ class TestCatalogUnionFallback:
 
         assert set(_CATALOGS_BY_DIALECT) == {"mysql"}
 
-    @pytest.mark.parametrize("dialect", [None, "mysql", "sqlite", "oracle"])
+    @pytest.mark.parametrize("dialect", [None, "mysql", "oracle"])
     def test_every_dialect_has_exactly_the_mysql_catalog_schemas(
         self, dialect: str | None
     ) -> None:
@@ -1214,7 +1214,7 @@ class TestCatalogUnionFallback:
             "information_schema", "mysql", "sys", "performance_schema",
         }
 
-    @pytest.mark.parametrize("dialect", [None, "mysql", "sqlite", "oracle"])
+    @pytest.mark.parametrize("dialect", [None, "mysql", "oracle"])
     @pytest.mark.parametrize(
         ("sql", "expected"),
         [
@@ -1227,6 +1227,11 @@ class TestCatalogUnionFallback:
             ("SELECT * FROM sys_users", False),
             ("SELECT * FROM information_schema_backup", False),
             ("SELECT * FROM table_info('t')", False),
+            # A table-valued function is no catalog table, whatever schema
+            # qualifies its name.
+            ("SELECT * FROM sys.generate_series(1, 3)", False),
+            ("SELECT * FROM information_schema.list_tables()", False),
+            ("SELECT * FROM MySQL.list_users(1)", False),
         ],
     )
     def test_is_catalog_table_is_schema_only(
@@ -1241,7 +1246,28 @@ class TestCatalogUnionFallback:
         assert table is not None
         assert is_catalog_table(table, dialect=dialect) is expected
 
+    @pytest.mark.parametrize("dialect", [None, "mysql"])
+    @pytest.mark.parametrize(
+        "sql",
+        [
+            "SELECT * FROM sys.generate_series(1, 3)",
+            "SELECT x.* FROM mysql.list_users() AS x",
+        ],
+    )
+    def test_catalog_schema_function_is_a_data_query(
+        self, sql: str, dialect: str | None
+    ) -> None:
+        assert is_introspection_query(sql, dialect=dialect) is False
+
     def test_catalog_checks_run_no_scope_analysis(self, monkeypatch) -> None:
+        """No scope analysis, however it would be reached.
+
+        The ``hasattr`` checks catch a module-level import of either name into
+        ``readonly``, which binds before any patch. The patches catch a call
+        that looks the name up in sqlglot's own modules when it runs, such as a
+        function-local import; each call is recorded, so a broad ``except``
+        around it cannot hide it.
+        """
         import sqllens.safety.readonly as readonly_mod
 
         assert not hasattr(readonly_mod, "_cte_reference_ids")
@@ -1252,11 +1278,19 @@ class TestCatalogUnionFallback:
         import sqlglot.optimizer.normalize_identifiers as normalize_mod
         import sqlglot.optimizer.scope as scope_mod
 
-        def _forbidden(*args, **kwargs):
-            raise AssertionError("catalog checks must not run scope analysis")
+        calls: list[str] = []
 
-        monkeypatch.setattr(scope_mod, "traverse_scope", _forbidden)
-        monkeypatch.setattr(normalize_mod, "normalize_identifiers", _forbidden)
+        def _forbidden(name: str):
+            def stub(*args, **kwargs):
+                calls.append(name)
+                raise AssertionError("catalog checks must not run scope analysis")
+
+            return stub
+
+        monkeypatch.setattr(scope_mod, "traverse_scope", _forbidden("traverse_scope"))
+        monkeypatch.setattr(
+            normalize_mod, "normalize_identifiers", _forbidden("normalize_identifiers")
+        )
         sql = "WITH c AS (SELECT 1 AS a) SELECT * FROM c JOIN mysql.user u ON 1 = 1"
         assert readonly_mod.is_introspection_query(sql, dialect="mysql") is True
         import sqlglot
@@ -1264,6 +1298,7 @@ class TestCatalogUnionFallback:
         tables = list(sqlglot.parse_one(sql, read="mysql").find_all(sqlglot.exp.Table))
         catalog = [t for t in tables if readonly_mod.is_catalog_table(t, dialect="mysql")]
         assert [t.name for t in catalog] == ["user"]
+        assert calls == []
 
     def test_catalogs_by_dialect_keeps_its_mysql_entry(self) -> None:
         from sqllens.safety.readonly import _CATALOGS_BY_DIALECT

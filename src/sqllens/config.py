@@ -61,6 +61,18 @@ UNSUPPORTED_DATABASE_URL_MESSAGE = (
 )
 
 
+def is_supported_database_url(value: str) -> bool:
+    """True if ``value``'s URL scheme, ignoring case, is ``mysql`` or starts with ``mysql+``.
+
+    The rule ``DatabaseConfig.url`` applies at load. A value with no ``://``
+    has no scheme and is not supported.
+    """
+    if "://" not in value:
+        return False
+    scheme = value.split("://", 1)[0].lower()
+    return scheme == "mysql" or scheme.startswith("mysql+")
+
+
 class DatabaseConfig(BaseModel):
     """Single-database connection settings."""
 
@@ -112,10 +124,8 @@ class DatabaseConfig(BaseModel):
     @field_validator("url")
     @classmethod
     def _supported_url_scheme(cls, value: str) -> str:
-        if "://" in value:
-            scheme = value.split("://", 1)[0].lower()
-            if scheme == "mysql" or scheme.startswith("mysql+"):
-                return value
+        if is_supported_database_url(value):
+            return value
         raise ValueError(UNSUPPORTED_DATABASE_URL_MESSAGE)
 
     @property
