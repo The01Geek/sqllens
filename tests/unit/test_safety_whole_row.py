@@ -88,6 +88,9 @@ REFUSED = [
     ("SELECT * FROM json_each('{}')", "*"),
     ("SELECT * FROM generate_series(1, 3) g", "*"),
     ("SELECT * FROM UNNEST(tags) u", "*"),
+    # MySQL's own table-valued function.
+    ("SELECT * FROM JSON_TABLE('[1, 2]', '$[*]' COLUMNS (a INT PATH '$')) AS jt", "*"),
+    ("SELECT jt.* FROM JSON_TABLE('[1, 2]', '$[*]' COLUMNS (a INT PATH '$')) AS jt", "jt.*"),
     # A catalog schema qualifying a table-valued function's name does not make
     # the function a catalog table.
     ("SELECT * FROM sys.generate_series(1, 3)", "*"),

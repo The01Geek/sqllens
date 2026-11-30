@@ -1914,29 +1914,6 @@ def test_mysql_database_function_introspection_does_not_clear_error() -> None:
     assert blocks == []
 
 
-@pytest.mark.parametrize(
-    "sql",
-    [
-        # A table whose name merely starts with a catalog schema's name.
-        "SELECT amount FROM sys_payments",
-        "SELECT amount FROM information_schema_payments",
-        # A schema whose name merely starts with a catalog schema's name.
-        "SELECT amount FROM mysql_archive.payments",
-        # A table-valued function, whatever schema qualifies its name.
-        "SELECT amount FROM sys.payments_between(1, 2)",
-    ],
-)
-def test_catalog_like_data_query_shown_and_clears_error(sql: str) -> None:
-    stream = [
-        *_sql_call("SELECT amount FROM payments", ok=False),
-        *_sql_call(sql),
-        _ui(DataFrameComponent(rows=[{"amount": 1}, {"amount": 2}], columns=["amount"])),
-    ]
-    _markdown, is_error, blocks, _qi, _mi = components_to_blocks(stream, dialect="mysql")
-    assert is_error is False
-    assert [b["type"] for b in blocks] == ["table"]
-
-
 @pytest.mark.parametrize("dialect", ["mysql"])
 def test_unparseable_sql_result_still_shown_with_dialect(dialect: str) -> None:
     stream = [*_sql_call("SELECT FROM WHERE ;;;"), _catalog_df()]
@@ -2016,6 +1993,29 @@ def test_mysql_show_tables_result_is_withheld() -> None:
     stream = [*_sql_call("SHOW TABLES"), _widgets_df()]
     _md, _err, blocks, _qi, _mi = components_to_blocks(stream, dialect="mysql")
     assert blocks == []
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT n FROM shop.user",
+        "SELECT n FROM user",
+        "SELECT n FROM shop.tables",
+        "SELECT n FROM sys.widgets_between(1, 2)",
+    ],
+)
+def test_mysql_query_outside_the_catalog_schemas_is_shown_and_clears_error(sql: str) -> None:
+    """Only a named table in a MySQL catalog schema makes a catalog read.
+
+    A data table that shares a catalog table's name (``mysql.user``,
+    ``information_schema.tables``), qualified by a data schema or by none, and
+    a table-valued function in a catalog schema are data: the result is shown
+    and clears the earlier failure.
+    """
+    stream = [*_sql_call("SELECT n FROM widgets", ok=False), *_sql_call(sql), _widgets_df()]
+    _md, is_error, blocks, _qi, _mi = components_to_blocks(stream, dialect="mysql")
+    assert is_error is False
+    assert [b["type"] for b in blocks] == ["table"]
 
 
 # ─────────────── cut-table notices (issue #337) ───────────────

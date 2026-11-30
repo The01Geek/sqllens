@@ -22,7 +22,7 @@ pip install "sqllens[all]"
 mkdir $env:USERPROFILE\sqllens\mysql-demo
 cd $env:USERPROFILE\sqllens\mysql-demo
 $demo = "https://github.com/The01Geek/sqllens/raw/main/examples/mysql-demo"
-foreach ($f in "compose.yaml", "Chinook_MySql.sql", "demo-user.sql") { curl.exe -L -o $f "$demo/$f" }
+foreach ($f in "compose.yaml", "Chinook_MySql.sql", "demo-user.sql") { curl.exe -fL -o $f "$demo/$f"; if ($LASTEXITCODE) { throw "Download of $f failed" } }
 docker compose up -d --wait
 $env:SQLLENS_LLM__API_KEY = "sk-ant-..."
 sqllens claude-desktop install --db "mysql+pymysql://chinook_reader:chinook_reader@127.0.0.1:3306/Chinook" --name chinook
@@ -122,7 +122,7 @@ With Docker Desktop running:
 mkdir $env:USERPROFILE\sqllens\mysql-demo
 cd $env:USERPROFILE\sqllens\mysql-demo
 $demo = "https://github.com/The01Geek/sqllens/raw/main/examples/mysql-demo"
-foreach ($f in "compose.yaml", "Chinook_MySql.sql", "demo-user.sql") { curl.exe -L -o $f "$demo/$f" }
+foreach ($f in "compose.yaml", "Chinook_MySql.sql", "demo-user.sql") { curl.exe -fL -o $f "$demo/$f"; if ($LASTEXITCODE) { throw "Download of $f failed" } }
 docker compose up -d --wait
 ```
 

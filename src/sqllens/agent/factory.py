@@ -283,14 +283,16 @@ def build_sql_runner(
     read_only: bool = True,
     remove_sql_modes: frozenset[str] = frozenset(),
 ) -> SqlRunner:
-    """Pick the right SQL runner from the database URL prefix.
+    """Build the MySQL runner for ``url``.
 
+    A URL scheme that does not start with ``mysql`` raises ``ValueError``.
     ``statement_timeout_ms`` and ``max_rows`` are threaded through so the
-    MySQL timeout (MAX_EXECUTION_TIME) and
-    ``fetchmany(max_rows + 1)`` stream cap run inside the runner.
+    MySQL timeout (``MAX_EXECUTION_TIME``) and the ``fetchmany(max_rows + 1)``
+    stream cap run inside the runner.
 
     ``read_only`` is threaded through so the connector enforces read-only at
-    the driver/session layer (a MySQL read-only transaction) — defence-in-depth so a parser-guard miss still cannot mutate.
+    the driver/session layer (a MySQL read-only transaction): defence in depth,
+    so a parser-guard miss still cannot mutate.
     """
     scheme = url.split("://", 1)[0].lower()
     if scheme.startswith("mysql"):
