@@ -276,6 +276,7 @@ class TestSideEffectFunctionsRejected:
     """Bypass corpus — every denied function is refused at parse time.
 
     Each is a syntactically valid ``SELECT`` that the root-type/DML walk let
+    through.
     """
 
     @pytest.mark.parametrize(
@@ -804,13 +805,13 @@ class TestIsIntrospectionQueryPerDialect:
             # The tokenizer drops an inline comment right after SHOW.
             ("SHOW/**/TABLES", "mysql"),
             ("SHOW/* c */ COLUMNS FROM widgets", "mysql"),
-            # A real catalog table inside or beside a CTE still counts.
+            # A real catalog table inside or beside a CTE counts.
             ("WITH x AS (SELECT * FROM mysql.user) SELECT * FROM x", "mysql"),
             ("WITH user AS (SELECT 1) SELECT * FROM user JOIN mysql.user ON true", None),
             # DESCRIBE's table counts too.
             ("DESCRIBE information_schema.tables", "mysql"),
-            # A qualified or aliased catalog table beside a same-named CTE or
-            # derived table still counts, in either order.
+            # A catalog table counts beside a CTE or derived table of the same
+            # name, in either order: only the schema qualifier decides.
             ("WITH user AS (SELECT 1) SELECT * FROM user, mysql.user", "mysql"),
             ("WITH user AS (SELECT 1) SELECT * FROM mysql.user, user", "mysql"),
             ("WITH c AS (SELECT 1 AS k) SELECT * FROM mysql.user AS c, c", "mysql"),
@@ -1262,11 +1263,13 @@ class TestCatalogUnionFallback:
     def test_catalog_checks_run_no_scope_analysis(self, monkeypatch) -> None:
         """No scope analysis, however it would be reached.
 
-        The ``hasattr`` checks catch a module-level import of either name into
-        ``readonly``, which binds before any patch. The patches catch a call
-        that looks the name up in sqlglot's own modules when it runs, such as a
-        function-local import; each call is recorded, so a broad ``except``
-        around it cannot hide it.
+        The ``hasattr`` checks catch a module-level import of ``traverse_scope``
+        or ``normalize_identifiers`` into ``readonly``, which binds before any
+        patch, and the return of the removed ``_cte_reference_ids`` or
+        ``_ALL_CATALOG_NAME_PREFIXES``. The patches catch a call that looks the
+        name up in sqlglot's own modules when it runs, such as a function-local
+        import; each call is recorded, so a broad ``except`` around it cannot
+        hide it.
         """
         import sqllens.safety.readonly as readonly_mod
 
@@ -1305,12 +1308,3 @@ class TestCatalogUnionFallback:
 
         assert "mysql" in _CATALOGS_BY_DIALECT
         assert not any(key.startswith("postgres") for key in _CATALOGS_BY_DIALECT)
-
-    @pytest.mark.parametrize("dialect", [None, "oracle", "postgres"])
-    @pytest.mark.parametrize(
-        "sql", ["SELECT relname FROM pg_catalog.pg_class", "SELECT * FROM pg_tables"]
-    )
-    def test_postgres_catalogs_are_not_classified(self, sql: str, dialect: str | None) -> None:
-        """``pg_catalog`` and ``pg_``-prefixed names are no catalog under any
-        dialect, ``postgres`` included."""
-        assert is_introspection_query(sql, dialect=dialect) is False

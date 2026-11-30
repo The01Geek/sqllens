@@ -122,7 +122,10 @@ def test_init_writes_a_mysql_placeholder_that_validates(
     monkeypatch.setenv("SQLLENS_LLM__API_KEY", "sk-ant-test")
     path = tmp_path / "sqllens.toml"
     assert runner.invoke(app, ["init", "--path", str(path)]).exit_code == 0
-    url = tomllib.loads(path.read_text(encoding="utf-8"))["database"]["url"]
+    text = path.read_text(encoding="utf-8")
+    # The release workflow's smoke step greps the template for this line start.
+    assert any(line.startswith('url = "mysql+pymysql://') for line in text.splitlines())
+    url = tomllib.loads(text)["database"]["url"]
     assert url.startswith("mysql+pymysql://")
     result = runner.invoke(app, ["validate", "-c", str(path)])
     assert result.exit_code == 0, result.output

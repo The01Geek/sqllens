@@ -27,6 +27,10 @@ credentials are for the demo only.
 
 ## Run SQL Lens against it
 
+Also from the repository root, as are the commands further down: the `-c`
+path and the config's `memory.persist_dir` (`./examples/mysql-demo/chroma`)
+are relative to the directory you start `sqllens` in.
+
 ```bash
 pip install sqllens            # or, from a checkout: pip install -e ".[dev,all]"
 export SQLLENS_LLM__API_KEY=sk-ant-...
