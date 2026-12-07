@@ -112,13 +112,14 @@ _CLIENT_ERROR_NUMBERS: frozenset[int] = frozenset(range(2000, 3000))
 # with text SQL Lens wrote for the model. The only other exception text a
 # refusal carries is sqlglot's error for a statement it cannot parse, which
 # quotes the statement, or for a dialect name it cannot resolve; a guard that
-# fails on an unexpected exception names only its type and logs the rest. ``UnsafeSqlError`` covers the
-# read-only guard, the function denylist, the whole-row guard and the rule-set
-# guard (``RuleSetRefusal``); ``RlsError`` covers row-level security and the
-# relation check. When a rule-set file is configured, ``RefusalRedactingRunner``
-# has already replaced an ``UnsafeSqlError`` or ``RlsError`` refusal's text with
-# its kind. It leaves ``ResultMaskingError`` and ``SqlWorkersBusyError`` alone;
-# neither's text includes another exception's message.
+# fails on an unexpected exception names only its type and logs the rest.
+# ``UnsafeSqlError`` covers the read-only guard, the function denylist, the
+# whole-row guard and the rule-set guard (``RuleSetRefusal``); ``RlsError``
+# covers row-level security and the relation check. When a rule-set file is
+# configured, ``RefusalRedactingRunner`` has already replaced an
+# ``UnsafeSqlError`` or ``RlsError`` refusal's text with its kind. It leaves
+# ``ResultMaskingError`` and ``SqlWorkersBusyError`` alone; neither's text
+# includes another exception's message.
 _OWN_REFUSALS = (UnsafeSqlError, RlsError, ResultMaskingError, SqlWorkersBusyError)
 
 
