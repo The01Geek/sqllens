@@ -1,0 +1,613 @@
+[
+  {
+    "id": "VC-1",
+    "category": "absolute_claim",
+    "claim": "SQL Lens writes no query results to disk at all, and every query that returned rows used to leave its full result in a query_results_*.csv file created with default permissions and never read or deleted.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "SQL Lens no longer writes query results to disk. Each query that returned rows\nused to leave its full result in a `query_results_*.csv` file, created with\ndefault permissions and never read or deleted, so on a host shared by several\naccounts other local accounts could read query results.",
+    "source_file": "changelog.d/428.security.md",
+    "source_line": 1,
+    "source_line_end": 4,
+    "verify_against": "RunSqlTool.execute and any other result-persisting path at head",
+    "verify_hint": "Check `execute()` in `src/sqllens/agent/tools/run_sql.py` at head for any remaining `write_file`/`to_csv(path)` call, and grep the repo for `query_results_` to confirm no writer remains; falsify with a read query returning rows that still produces a file (e.g. an export or memory path).",
+    "claim_signature": "absolute_claim:428.security.md:no-query-results-written",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-2",
+    "category": "data_format_assumption",
+    "claim": "Files written by earlier versions are named `query_results_*.csv` and live in a 16-hex-character folder under the server's working directory for releases 0.0.1 and 0.0.2, and under `sqllens` in the system temp directory (`/tmp/sqllens` on Linux, `%LOCALAPPDATA%\\Temp\\sqllens` on Windows) for later builds from `main` including the `edge` image.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Releases 0.0.1 and 0.0.2\nwrote them to a folder named with 16 hex characters under the server's working\ndirectory. Later builds from `main`, including the `edge` container image,\nwrote them to such a folder under `sqllens` in the system temp directory\n(`/tmp/sqllens` on Linux, `%LOCALAPPDATA%\\Temp\\sqllens` on Windows).",
+    "source_file": "changelog.d/428.security.md",
+    "source_line": 5,
+    "source_line_end": 9,
+    "verify_against": "The 0.0.1/0.0.2 tags' factory wiring, the base revision's factory.py, and tempfile.gettempdir() behavior per platform",
+    "verify_hint": "Check `build_agent` in `src/sqllens/agent/factory.py` at the base revision and at tags v0.0.1/v0.0.2 for the `LocalFileSystem(...)` working directory, and `_get_user_directory` in `src/sqllens/agent/integrations/local/file_system.py` for the 16-hex subfolder; note `tempfile.gettempdir()` on Windows need not be `%LOCALAPPDATA%\\Temp` (TMP/TEMP env override).",
+    "claim_signature": "data_format_assumption:428.security.md:legacy-file-locations",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-3",
+    "category": "absolute_claim",
+    "claim": "A query writes no result files, and any `C:\\Users\\USERNAME\\sqllens\\<16-hex-chars>\\` or `%LOCALAPPDATA%\\Temp\\sqllens\\<16-hex-chars>\\` directory containing `query_results_*.csv` files was written by an earlier version of SQL Lens.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "A query writes no result files. If you find a `C:\\Users\\USERNAME\\sqllens\\<16-hex-chars>\\` or `%LOCALAPPDATA%\\Temp\\sqllens\\<16-hex-chars>\\` directory with `query_results_*.csv` files, an earlier version of SQL Lens wrote them. You can delete them.",
+    "source_file": "docs/external/install-claude-desktop-windows.md",
+    "source_line": 64,
+    "verify_against": "RunSqlTool at head plus the Windows installer's generated working directory",
+    "verify_hint": "Check `execute()` in `src/sqllens/agent/tools/run_sql.py` for any file write, and `src/sqllens/installers/claude_desktop.py` for the `C:\\Users\\USERNAME\\sqllens` working directory it configures on Windows.",
+    "claim_signature": "absolute_claim:install-claude-desktop-windows.md:query-writes-no-files:64",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-4",
+    "category": "absolute_claim",
+    "claim": "Current builds write no scratch files, so upgrading resolves the `[WinError 5] Access is denied` symptom on every query.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "A `[WinError 5] Access is denied` line on older SQL Lens versions meant per-query scratch files were being written under a non-writable directory; current builds write no scratch files, so upgrade SQL Lens if you still see this.",
+    "source_file": "docs/external/install-claude-desktop-windows.md",
+    "source_line": 93,
+    "verify_against": "Head-revision write paths reachable from a query (run_sql, ChromaDB persist dir, logs)",
+    "verify_hint": "Check `src/sqllens/agent/tools/run_sql.py` and `build_agent` in `src/sqllens/agent/factory.py` at head; falsify with a non-writable CWD/persist_dir where ChromaDB or preflight still raises WinError 5 on a query.",
+    "claim_signature": "absolute_claim:install-claude-desktop-windows.md:no-scratch-files-winerror:93",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-5",
+    "category": "absolute_claim",
+    "claim": "SQL Lens no longer writes per-query scratch files, so the `.cmd` wrapper step is not needed for the access-denied error.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "That underlying issue has been fixed in recent releases. SQL Lens no longer writes per-query scratch files.",
+    "source_file": "docs/external/install-claude-desktop-windows.md",
+    "source_line": 194,
+    "verify_against": "Head-revision RunSqlTool and installer launcher logic",
+    "verify_hint": "Locate this note in `docs/external/install-claude-desktop-windows.md` (step 6 area) and check `src/sqllens/agent/tools/run_sql.py` at head plus the Windows branch of `src/sqllens/installers/claude_desktop.py`.",
+    "claim_signature": "absolute_claim:install-claude-desktop-windows.md:no-per-query-scratch-files:194",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-6",
+    "category": "dependency_interaction",
+    "claim": "The factory wiring diagram's claim that `build_agent` constructs no `LocalFileSystem` and registers `RunSqlTool` as writing no files matches the head factory code.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/agent/factory.md",
+    "source_line": 34,
+    "source_line_end": 35,
+    "verify_against": "build_agent in src/sqllens/agent/factory.py at head",
+    "verify_hint": "Check `build_agent` in `src/sqllens/agent/factory.py` for `register_local_tool(RunSqlTool(...))` arguments and for any remaining `LocalFileSystem` / `tempfile` import.",
+    "claim_signature": "dependency_interaction:factory.md:no-localfilesystem-wiring:34",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-7",
+    "category": "api_contract",
+    "claim": "`build_agent` passes `RunSqlTool` no `FileSystem` at all, and `RunSqlTool` with no file system writes no files (its constructor does not fall through to a default `LocalFileSystem` that writes).",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "`build_agent` gives `RunSqlTool` no `FileSystem`, and the tool writes no files. It used to be handed a `LocalFileSystem` anchored at `tempfile.gettempdir() / \"sqllens\"` (issue #10), where the tool saved each query result as a CSV that nothing read or deleted.",
+    "source_file": "docs/internal/agent/factory.md",
+    "source_line": 103,
+    "verify_against": "RunSqlTool.__init__ and build_agent at head",
+    "verify_hint": "Check `RunSqlTool.__init__` in `src/sqllens/agent/tools/run_sql.py` (does it still default `file_system` to `LocalFileSystem()`?) and the `RunSqlTool(...)` call in `src/sqllens/agent/factory.py`.",
+    "claim_signature": "api_contract:factory.md:runsqltool-no-filesystem-arg:103",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-8",
+    "category": "absolute_claim",
+    "claim": "`RunSqlTool` writes no files.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "`RunSqlTool` writes no files. This page records what it returns instead, the per-query scratch CSV it used to write and why that was removed, and what is left of the `LocalFileSystem` capability it wrote through.",
+    "source_file": "docs/internal/agent/tool-scratch-storage.md",
+    "source_line": 3,
+    "verify_against": "src/sqllens/agent/tools/run_sql.py at head",
+    "verify_hint": "Check every branch of `execute()` in `src/sqllens/agent/tools/run_sql.py` (read-shaped with rows, no rows, non-read-shaped, error path) for a `write_file` or `to_csv(<path>)` call.",
+    "claim_signature": "absolute_claim:tool-scratch-storage.md:runsqltool-writes-no-files:3",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-9",
+    "category": "data_format_assumption",
+    "claim": "On a read-shaped statement returning rows, `result_for_llm` starts with the in-memory CSV text cut to its first 1,000 characters followed by `(Results truncated to 1000 characters for preview.)` when longer, then the row-cap note when the cap was hit, then the #337 display line, then the masking note.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Returns a `result_for_llm` string that starts with that CSV text, cut to its first 1,000 characters and followed by `(Results truncated to 1000 characters for preview.)` when it is longer. The row-cap note follows when the cap was hit.",
+    "source_file": "docs/internal/agent/tool-scratch-storage.md",
+    "source_line": 11,
+    "verify_against": "The result_for_llm assembly in src/sqllens/agent/tools/run_sql.py",
+    "verify_hint": "Check the preview/truncation and note-appending order in `execute()` in `src/sqllens/agent/tools/run_sql.py`, including the exact literal `(Results truncated to 1000 characters for preview.)`.",
+    "claim_signature": "data_format_assumption:tool-scratch-storage.md:result-for-llm-order:11",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-10",
+    "category": "data_format_assumption",
+    "claim": "The full rows leave the tool only in the returned `DataFrameComponent` and in the result's `metadata[\"results\"]`.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The full rows leave the tool in memory only: in the `DataFrameComponent` it returns and in the result's `metadata[\"results\"]`.",
+    "source_file": "docs/internal/agent/tool-scratch-storage.md",
+    "source_line": 13,
+    "verify_against": "The ToolResult construction in src/sqllens/agent/tools/run_sql.py",
+    "verify_hint": "Check the metadata keys and components returned by `execute()` in `src/sqllens/agent/tools/run_sql.py` (is the key `results`? are there other row-carrying keys?).",
+    "claim_signature": "data_format_assumption:tool-scratch-storage.md:metadata-results-key:13",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-10"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-11",
+    "category": "api_contract",
+    "claim": "The `Results saved to file: <name>` line and the `metadata[\"output_file\"]` key are gone from `RunSqlTool`, and nothing else in the repo reads `output_file` or that line.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "`RunSqlTool` used to write every read result that had rows to `query_results_<id>.csv` through its `FileSystem`, end `result_for_llm` with `Results saved to file: <name>`, and record the name as `metadata[\"output_file\"]`.",
+    "source_file": "docs/internal/agent/tool-scratch-storage.md",
+    "source_line": 19,
+    "verify_against": "Consumers of the output_file metadata key across src/ and tests/",
+    "verify_hint": "Grep `src/` and `tests/` for `output_file` and `Results saved to file` to confirm no remaining producer or consumer, including `src/sqllens/tools/_format.py` and the system prompt under `src/sqllens/agent/core/system_prompt/`.",
+    "claim_signature": "api_contract:tool-scratch-storage.md:output-file-key-removed:19",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-11"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-12",
+    "category": "absolute_claim",
+    "claim": "The `FileSystem` capability and `LocalFileSystem` are both still in the tree and have no consumer outside the tests; `RunSqlTool` accepts a `file_system` argument for existing callers and ignores it.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Both are still in the tree and have no consumer outside the tests. `RunSqlTool` accepts a `file_system` argument for existing callers and ignores it, and `build_agent` ([src/sqllens/agent/factory.py](../../../src/sqllens/agent/factory.py)) passes none.",
+    "source_file": "docs/internal/agent/tool-scratch-storage.md",
+    "source_line": 27,
+    "verify_against": "All references to LocalFileSystem / file_system in src/",
+    "verify_hint": "Grep `src/` for `LocalFileSystem` and `file_system=` and check `RunSqlTool.__init__` in `src/sqllens/agent/tools/run_sql.py` stores-but-ignores the argument.",
+    "claim_signature": "absolute_claim:tool-scratch-storage.md:filesystem-no-consumers:27",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-12"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-13",
+    "category": "dependency_interaction",
+    "claim": "`LocalFileSystem` still has the described shape: constructor `LocalFileSystem(working_directory: str = \".\")`, a `_get_user_directory(context)` deriving a 16-hex subfolder from `sha256(context.user.id)[:16]` with `mkdir(parents=True, exist_ok=True)`, `_resolve_path()` traversal rejection via `Path.resolve().relative_to()`, a base interface of six async methods (`list_files`, `read_file`, `write_file`, `exists`, `is_directory`, `search_files`), and no permission setting on what it creates.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "- For every operation, `_get_user_directory(context)` derives a subfolder from `sha256(context.user.id)[:16]` (16 hex chars), creates it via `mkdir(parents=True, exist_ok=True)`, and returns it. All read/write paths are sandboxed beneath that folder via `_resolve_path()`, which uses `Path.resolve().relative_to()` to reject directory-traversal attempts.",
+    "source_file": "docs/internal/agent/tool-scratch-storage.md",
+    "source_line": 29,
+    "source_line_end": 32,
+    "verify_against": "src/sqllens/agent/integrations/local/file_system.py and capabilities/file_system/base.py",
+    "verify_hint": "Check `class LocalFileSystem` in `src/sqllens/agent/integrations/local/file_system.py` (constructor default, `_get_user_directory`, `_resolve_path`, any `chmod`/`mode=`) and the method count in `src/sqllens/agent/capabilities/file_system/base.py`.",
+    "claim_signature": "dependency_interaction:tool-scratch-storage.md:localfilesystem-semantics:29",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-13"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-14",
+    "category": "data_format_assumption",
+    "claim": "`RunSqlTool` applies its described behavior to exactly those statements `is_read_shaped` classifies as read-shaped — leading keyword `SELECT`, `WITH`, `UNION`, `INTERSECT`, `EXCEPT`, `SHOW` or `TABLE` after comments and opening parentheses — a read-shaped statement with no rows reports `No rows returned`, non-read-shaped statements get the row-count summary, and empty/whitespace SQL fails before the runner.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "A read-shaped statement that returns no rows reports `No rows returned`. Only statements that are not read-shaped get the row-count summary. Empty or whitespace-only SQL is a failed call before the runner is reached.",
+    "source_file": "docs/internal/agent/tool-scratch-storage.md",
+    "source_line": 15,
+    "verify_against": "is_read_shaped in src/sqllens/safety/readonly.py and the branch structure of RunSqlTool.execute",
+    "verify_hint": "Check the keyword set in `is_read_shaped` in `src/sqllens/safety/readonly.py` and the empty-SQL / no-rows branches in `execute()` in `src/sqllens/agent/tools/run_sql.py`.",
+    "claim_signature": "data_format_assumption:tool-scratch-storage.md:read-shaped-branches:7",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-14"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-15",
+    "category": "absolute_claim",
+    "claim": "`RunSqlTool` no longer writes the scratch CSVs the pruned upstream `visualize_data` tool read.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "`RunSqlTool` no longer writes the scratch CSVs that tool read; see [agent/tool-scratch-storage.md](../agent/tool-scratch-storage.md).",
+    "source_file": "docs/internal/architecture/overview.md",
+    "source_line": 146,
+    "verify_against": "src/sqllens/agent/tools/run_sql.py at head",
+    "verify_hint": "Locate the \"What was dropped\" bullet in `docs/internal/architecture/overview.md` and check `execute()` in `src/sqllens/agent/tools/run_sql.py` for any remaining CSV write.",
+    "claim_signature": "absolute_claim:overview.md:no-scratch-csv-written:146",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-15"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-16",
+    "category": "absolute_claim",
+    "claim": "The glossary's \"Scratch storage\" entry asserts `RunSqlTool` no longer writes any file.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "**Scratch storage** — The temporary directory where `RunSqlTool` used to write one CSV per query. It no longer writes any file.",
+    "source_file": "docs/internal/glossary.md",
+    "source_line": 32,
+    "verify_against": "src/sqllens/agent/tools/run_sql.py at head",
+    "verify_hint": "Check `execute()` in `src/sqllens/agent/tools/run_sql.py`; also confirm no other glossary/doc surface still defines scratch storage as live (grep docs/ for `scratch`).",
+    "claim_signature": "absolute_claim:glossary.md:scratch-storage-no-file:32",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-16"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-17",
+    "category": "api_contract",
+    "claim": "The internal index's description of `agent/tool-scratch-storage.md` matches that page's current content and the page's referenced links resolve (including `../installation/claude-desktop-windows-install.md` and `../installation/claude-desktop-installer.md` from the rewritten historical section).",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/index.md",
+    "source_line": 38,
+    "verify_against": "docs/internal/agent/tool-scratch-storage.md and the docs/internal/installation/ directory",
+    "verify_hint": "Check that `docs/internal/installation/claude-desktop-windows-install.md` and `docs/internal/installation/claude-desktop-installer.md` exist, and that the in-page anchor `#known-rough-edges` still resolves after the rough-edge list was reduced to one unnumbered heading.",
+    "claim_signature": "api_contract:index.md:scratch-doc-links:38",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-17"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-18",
+    "category": "dependency_interaction",
+    "claim": "`build_agent` constructs `RunSqlTool(sql_runner=..., dialect=...)` with no `file_system` argument, which the tool's signature must accept.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/factory.py",
+    "source_line": 185,
+    "verify_against": "RunSqlTool.__init__ signature",
+    "verify_hint": "Check `RunSqlTool.__init__` in `src/sqllens/agent/tools/run_sql.py` (file_system is Optional with default None)",
+    "claim_signature": "dependency_interaction:factory.py:run-sql-no-file-system:185",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-19",
+    "category": "api_contract",
+    "claim": "No code outside `RunSqlTool` reads the removed `self.file_system` attribute on a `RunSqlTool` instance.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/tools/run_sql.py",
+    "source_line": 44,
+    "verify_against": "All readers/writers of `.file_system` on RunSqlTool across src and tests",
+    "verify_hint": "Grep for `file_system` in `src/sqllens/` and `tests/` — especially any `run_sql_tool.file_system` assignment or read (e.g. other tests in tests/unit) now that `__init__` no longer sets the attribute",
+    "claim_signature": "api_contract:run_sql.py:file-system-attribute-removed",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-20",
+    "category": "api_contract",
+    "claim": "No consumer of `run_sql`'s tool-result metadata reads the removed `output_file` key.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/tools/run_sql.py",
+    "source_line": 171,
+    "source_line_end": 178,
+    "verify_against": "Readers of RunSqlTool metadata (agent loop, tools/_format.py, widgets, docs, tests)",
+    "verify_hint": "Grep for `output_file` across `src/sqllens/`, `tests/`, `docs/` and `src/sqllens/ui/`",
+    "claim_signature": "api_contract:run_sql.py:output-file-metadata-key",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-21",
+    "category": "api_contract",
+    "claim": "No prompt, formatter, widget or other surface depends on the `Results saved to file: <name>` line that `result_for_llm` no longer contains.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/tools/run_sql.py",
+    "source_line": 161,
+    "source_line_end": 164,
+    "verify_against": "System prompt text, tool descriptions and result consumers",
+    "verify_hint": "Grep for `saved to file` and `query_results_` across `src/sqllens/` (notably `agent/core/system_prompt/`), `tests/` and `docs/`",
+    "claim_signature": "api_contract:run_sql.py:results-saved-to-file-line",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-22",
+    "category": "data_format_assumption",
+    "claim": "With the row-cap/masking attrs absent, a two-row frame's `result_for_llm` is exactly `pandas.DataFrame.to_csv(index=False)` output with no trailing note, i.e. \"id,label\\n1,red widget\\n2,blue widget\\n\".",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_run_sql_writes_no_files.py",
+    "source_line": 66,
+    "verify_against": "The result assembly in RunSqlTool.execute and run_sql_display_line",
+    "verify_hint": "Check the read-shaped branch of `RunSqlTool.execute` in `src/sqllens/agent/tools/run_sql.py` and `run_sql_display_line` in `src/sqllens/_table_payload.py` for any appended note on an uncut 2-row result",
+    "claim_signature": "data_format_assumption:test_run_sql_writes_no_files.py:exact-csv-result-string:66",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-23",
+    "category": "test_mock_alignment",
+    "claim": "`_FrameRunner` subclasses `SqlRunner` with a `run_sql(self, args, context)` signature matching the real capability that `RunSqlTool.execute` awaits.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_run_sql_writes_no_files.py",
+    "source_line": 27,
+    "source_line_end": 32,
+    "verify_against": "The SqlRunner capability definition",
+    "verify_hint": "Check `SqlRunner` in `src/sqllens/agent/capabilities/sql_runner.py` for the abstract `run_sql` signature and any keyword-only params (e.g. `require_base_tables`)",
+    "claim_signature": "test_mock_alignment:test_run_sql_writes_no_files.py:frame-runner-signature",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-24",
+    "category": "test_mock_alignment",
+    "claim": "Constructing `LocalFileSystem(str(scratch))` and executing the tool leaves the scratch directory with no entries at all (no directory creation on construction).",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_run_sql_writes_no_files.py",
+    "source_line": 64,
+    "verify_against": "LocalFileSystem construction behavior",
+    "verify_hint": "Check `LocalFileSystem.__init__` and `write_file` in `src/sqllens/agent/integrations/local/` for any `mkdir` performed at construction time",
+    "claim_signature": "test_mock_alignment:test_run_sql_writes_no_files.py:scratch-dir-stays-empty:64",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-25",
+    "category": "test_mock_alignment",
+    "claim": "After a masked `run_sql` execution with `LocalFileSystem(str(tmp_path))`, `tmp_path` contains no entries of any kind.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_safety_masking.py",
+    "source_line": 323,
+    "verify_against": "Everything in this test that may write under tmp_path (LocalFileSystem, fixtures)",
+    "verify_hint": "Check `test_no_secret_value_reaches_any_run_sql_sink` in `tests/unit/test_safety_masking.py` plus `LocalFileSystem.__init__` for construction-time directory creation",
+    "claim_signature": "test_mock_alignment:test_safety_masking.py:tmp-path-empty:323",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-26",
+    "category": "test_mock_alignment",
+    "claim": "Monkeypatching `tempfile.tempdir` makes `tempfile.gettempdir()` return that path for `build_agent` and everything it constructs, and `build_agent` with a `tmp_path/chroma` persist dir writes nothing under the redirected temp dir or CWD.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_factory_wiring.py",
+    "source_line": 59,
+    "source_line_end": 87,
+    "verify_against": "build_agent and the components it constructs (Chroma memory, runners)",
+    "verify_hint": "Check `build_agent` in `src/sqllens/agent/factory.py` and `build_test_config` in `tests/unit/_config_builders.py` for any other temp-dir or CWD-relative path use",
+    "claim_signature": "test_mock_alignment:test_factory_wiring.py:tempdir-redirect-empty:59",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-27",
+    "category": "test_mock_alignment",
+    "claim": "The `_Rows` stub replacing `run_sql_tool.sql_runner` returns a plain DataFrame whose missing `df.attrs` row-cap/masking keys the tool tolerates, yielding `metadata[\"row_count\"] == 2`.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_factory_wiring.py",
+    "source_line": 71,
+    "source_line_end": 85,
+    "verify_against": "RunSqlTool.execute's df.attrs reads",
+    "verify_hint": "Check the `TRUNCATED_ATTR` / `MAX_ROWS_ATTR` / `MASKED_COLUMNS_ATTR` reads in `RunSqlTool.execute` in `src/sqllens/agent/tools/run_sql.py`",
+    "claim_signature": "test_mock_alignment:test_factory_wiring.py:rows-stub-attrs:71",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-10"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-28",
+    "category": "test_mock_alignment",
+    "claim": "For every parametrized read-shaped case, `result_for_llm` starts with the comma-joined keys of the first row followed by a newline (the pandas CSV header line).",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_safety_limits.py",
+    "source_line": 533,
+    "verify_against": "The CSV preview construction in RunSqlTool.execute and the rows used by the parametrization",
+    "verify_hint": "Check `_assert_table` callers in `TestRunSqlToolReadShapedResults` in `tests/unit/test_safety_limits.py` against `df.to_csv(index=False)` header formatting (quoting of column names)",
+    "claim_signature": "test_mock_alignment:test_safety_limits.py:csv-header-prefix:533",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-11"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-29",
+    "category": "data_format_assumption",
+    "claim": "In `test_run_sql_display_line`, with `run_sql_display_line` raising, the result equals the baseline result truncated at the display line exactly — no per-call random component remains in `result_for_llm`.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_run_sql_display_line.py",
+    "source_line": 142,
+    "verify_against": "RunSqlTool.execute's result string assembly",
+    "verify_hint": "Check the read-shaped result assembly in `RunSqlTool.execute` in `src/sqllens/agent/tools/run_sql.py` for any remaining per-call identifier",
+    "claim_signature": "data_format_assumption:test_run_sql_display_line.py:no-random-suffix:142",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-12"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-30",
+    "category": "absolute_claim",
+    "claim": "The docstring asserts `RunSqlTool` writes no files at all and that query results stay in memory, for every argument and code path.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "file_system: Accepted for existing callers and ignored. The tool\n                writes no files: query results stay in memory.",
+    "source_file": "src/sqllens/agent/tools/run_sql.py",
+    "source_line": 36,
+    "source_line_end": 37,
+    "verify_against": "All file-writing paths reachable from RunSqlTool.execute",
+    "verify_hint": "Check `RunSqlTool.execute` in `src/sqllens/agent/tools/run_sql.py` and anything it calls (`run_sql_display_line`, `DataFrameComponent.from_records`) for any write; an input that still triggers a file write would falsify it",
+    "claim_signature": "absolute_claim:run_sql.py:tool-writes-no-files:36",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-13"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-31",
+    "category": "absolute_claim",
+    "claim": "The inline comment asserts the CSV text is only the model's preview and is never written to disk.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# The CSV text is only the model's preview. It is built in\n                    # memory and never written to disk.",
+    "source_file": "src/sqllens/agent/tools/run_sql.py",
+    "source_line": 135,
+    "source_line_end": 136,
+    "verify_against": "Uses of the CSV string downstream of this line",
+    "verify_hint": "Trace `results_preview` and `df.to_csv` uses in `RunSqlTool.execute`; also confirm the UI component/metadata path in `src/sqllens/tools/_format.py` does not persist it",
+    "claim_signature": "absolute_claim:run_sql.py:csv-never-written:135",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-14"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-32",
+    "category": "absolute_claim",
+    "claim": "The runbook asserts that a query writes no result files, and that any `query_results_*.csv` directory present is left over from an earlier version.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "- A query writes no result files. A `C:\\Users\\USERNAME\\sqllens\\<16-hex-chars>\\` or `%LOCALAPPDATA%\\Temp\\sqllens\\<16-hex-chars>\\` directory holding `query_results_*.csv` is left over from an earlier version and can be deleted.",
+    "source_file": "docs/internal/installation/claude-desktop-windows-install.md",
+    "source_line": 31,
+    "verify_against": "RunSqlTool and any other code that writes files during a query",
+    "verify_hint": "Check `src/sqllens/agent/tools/run_sql.py` and grep `write_file` across `src/sqllens/agent/` for another query-path writer that would falsify \"no result files\"",
+    "claim_signature": "absolute_claim:claude-desktop-windows-install.md:query-writes-no-files:31",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-15"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-33",
+    "category": "absolute_claim",
+    "claim": "The tools doc asserts the agent's `run_sql` result is the CSV preview plus the row-cap note, the display line and the masking note — with the scratch-file line removed and nothing else added.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "its `run_sql` tool result is a CSV preview of at most 1,000 characters of the (already row-capped, already masked) DataFrame plus the row-cap note when the cap was hit",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 63,
+    "verify_against": "The result string assembled in RunSqlTool.execute",
+    "verify_hint": "Compare the `result = f\"{results_preview}{truncation_note}{display_line}{masking_note}\"` assembly in `src/sqllens/agent/tools/run_sql.py` against this sentence",
+    "claim_signature": "absolute_claim:tools.md:run-sql-result-parts:63",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-17"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-34",
+    "category": "absolute_claim",
+    "claim": "The installer docstring asserts the agent's `run_sql` tool no longer writes scratch files, so the `.cmd` `cd /d` is not required for correctness.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "even though the agent's ``run_sql`` tool no longer writes\n    scratch files.",
+    "source_file": "src/sqllens/installers/claude_desktop.py",
+    "source_line": 206,
+    "source_line_end": 207,
+    "verify_against": "RunSqlTool's write paths and any other CWD-relative writes on the serve path",
+    "verify_hint": "Check `src/sqllens/agent/tools/run_sql.py` and `generate_cmd_launcher` in `src/sqllens/installers/claude_desktop.py`",
+    "claim_signature": "absolute_claim:claude_desktop.py:run-sql-no-scratch:206",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-18"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-35",
+    "category": "absolute_claim",
+    "claim": "The test module docstring asserts `RunSqlTool` used to save every read query's full result as `query_results_<id>.csv` and that nothing read or deleted the file.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "It used to save every read query's full result as ``query_results_<id>.csv``\nthrough its file system and name that file to the model. Nothing read the file\nand nothing deleted it.",
+    "source_file": "tests/unit/test_run_sql_writes_no_files.py",
+    "source_line": 6,
+    "source_line_end": 8,
+    "verify_against": "The base revision's RunSqlTool write path and any reader/cleanup of the CSV",
+    "verify_hint": "Compare against `src/sqllens/agent/tools/run_sql.py` in the base view and grep `query_results_` across the repo for a reader or cleanup step",
+    "claim_signature": "absolute_claim:test_run_sql_writes_no_files.py:nothing-read-or-deleted:6",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-19"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-36",
+    "category": "test_mock_alignment",
+    "claim": "The `_NoopFileSystem` stub's docstring and its retained `write_file` method are consistent with `RunSqlTool` ignoring the injected file system.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "\"\"\"Test stub — RunSqlTool accepts a file system and ignores it; it writes no file.\"\"\"",
+    "source_file": "tests/unit/test_safety_limits.py",
+    "source_line": 420,
+    "verify_against": "RunSqlTool.__init__ and execute",
+    "verify_hint": "Check that `RunSqlTool` in `src/sqllens/agent/tools/run_sql.py` never calls `write_file`, so the stub's method is unused",
+    "claim_signature": "test_mock_alignment:test_safety_limits.py:noop-filesystem-stub:420",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-20"
+    ],
+    "reused_from_iter_prev": false
+  }
+]
