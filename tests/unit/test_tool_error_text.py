@@ -711,13 +711,22 @@ async def test_memory_command_store_failure_reaches_no_one_but_the_log(
     # the admin group; a programmatic caller's resolver can.
     agent.user_resolver = _AdminUserResolver()
 
-    with caplog.at_level(logging.ERROR, logger=_WORKFLOW_LOGGER):
-        result = await query_database_impl_with_widgets(
+    # The failure is an error result (``AgentRunError`` becomes ``isError``),
+    # not an answer.
+    with (
+        caplog.at_level(logging.ERROR, logger=_WORKFLOW_LOGGER),
+        pytest.raises(AgentRunError) as excinfo,
+    ):
+        await query_database_impl_with_widgets(
             cfg, command, conversation_id=_CONVERSATION, agent=agent
         )
 
-    client_text = json.dumps(result, default=str)
-    assert expected in client_text
+    error = excinfo.value
+    assert str(error).endswith(expected)
+    client_text = json.dumps(
+        {"message": str(error), "trace": error.agent_trace, "query": error.query_info},
+        default=str,
+    )
     # The command is answered without the model.
     assert messages.requests == []
     for term in (_STORE_PATH, "chroma.sqlite3", "unable to open"):

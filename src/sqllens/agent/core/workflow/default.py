@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, List, Optional, Dict, Any
 import logging
 import uuid
 from .base import WorkflowHandler, WorkflowResult
+from sqllens.agent.tools._errors import INTERNAL_ERROR_TEXT
 
 if TYPE_CHECKING:
     from ..agent.agent import Agent
@@ -31,16 +32,28 @@ from sqllens.agent.components import (
 logger = logging.getLogger(__name__)
 
 
-def _memory_command_error_text() -> str:
-    """The fixed text a failed /memories or /delete shows the client.
+def _memory_command_failure(title: str, text: str) -> WorkflowResult:
+    """The answer to a /memories or /delete whose memory store raised.
 
-    A memory-store exception's text can name the persist directory, so it goes
-    to the server log only, as for the memory tools. Imported here, not at
-    module level: ``sqllens.agent.tools`` imports ``sqllens.agent.core``.
+    A store exception's text can name the persist directory, so the caller logs
+    it and the client gets ``text``, fixed text, as for the memory tools. The
+    error status card is what ``query_database`` reports to the MCP client as an
+    error result rather than an answer.
     """
-    from sqllens.agent.tools._errors import INTERNAL_ERROR_TEXT
-
-    return INTERNAL_ERROR_TEXT
+    return WorkflowResult(
+        should_skip_llm=True,
+        components=[
+            UiComponent(
+                rich_component=StatusCardComponent(
+                    title=title,
+                    status="error",
+                    description=text,
+                    icon="❌",
+                ),
+                simple_component=SimpleTextComponent(text=text),
+            )
+        ],
+    )
 
 
 class DefaultWorkflowHandler(WorkflowHandler):
@@ -679,19 +692,9 @@ class DefaultWorkflowHandler(WorkflowHandler):
 
         except Exception:
             logger.exception("/memories failed")
-            return WorkflowResult(
-                should_skip_llm=True,
-                components=[
-                    UiComponent(
-                        rich_component=RichTextComponent(
-                            content=f"# ❌ Error Retrieving Memories\n\n"
-                            f"Failed to get recent memories: {_memory_command_error_text()}\n\n"
-                            f"This may indicate an issue with the agent memory configuration.",
-                            markdown=True,
-                        ),
-                        simple_component=None,
-                    )
-                ],
+            return _memory_command_failure(
+                "Error Retrieving Memories",
+                f"Failed to get recent memories: {INTERNAL_ERROR_TEXT}",
             )
 
     async def _delete_memory(
@@ -787,17 +790,7 @@ class DefaultWorkflowHandler(WorkflowHandler):
 
         except Exception:
             logger.exception("/delete failed")
-            return WorkflowResult(
-                should_skip_llm=True,
-                components=[
-                    UiComponent(
-                        rich_component=RichTextComponent(
-                            content=f"# ❌ Error Deleting Memory\n\n"
-                            f"Failed to delete memory: {_memory_command_error_text()}\n\n"
-                            f"This may indicate an issue with the agent memory configuration.",
-                            markdown=True,
-                        ),
-                        simple_component=None,
-                    )
-                ],
+            return _memory_command_failure(
+                "Error Deleting Memory",
+                f"Failed to delete memory: {INTERNAL_ERROR_TEXT}",
             )
