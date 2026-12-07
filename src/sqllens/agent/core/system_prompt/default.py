@@ -20,13 +20,10 @@ if TYPE_CHECKING:
     from ..user.models import User
 
 # Keyed by the dialects sqlglot_dialect_for_url (sqllens.safety.readonly) returns.
-_ENGINE_NAMES = {"mysql": "MySQL", "sqlite": "SQLite"}
-_CATALOG_EXAMPLES = {
-    "mysql": "(e.g. information_schema.columns)",
-    "sqlite": "(e.g. sqlite_master)",
-}
-_NEUTRAL_CATALOG_EXAMPLE = "(e.g. information_schema.columns or sqlite_master)"
-_NO_ILIKE_DIALECTS = frozenset({"mysql", "sqlite"})
+_ENGINE_NAMES = {"mysql": "MySQL"}
+# The same with or without a dialect: MySQL is the only engine.
+_CATALOG_EXAMPLE = "(e.g. information_schema.columns)"
+_NO_ILIKE_DIALECTS = frozenset({"mysql"})
 
 
 class DefaultSystemPromptBuilder(SystemPromptBuilder):
@@ -50,7 +47,7 @@ class DefaultSystemPromptBuilder(SystemPromptBuilder):
         Args:
             base_prompt: Optional base system prompt. If not provided, uses a default.
             dialect: The sqlglot dialect key of the connected database
-                (``"mysql"`` or ``"sqlite"``, as returned by
+                (``"mysql"``, as returned by
                 ``sqlglot_dialect_for_url``). With one, the prompt names the
                 engine and shows only its catalog; ``None`` keeps the
                 engine-neutral prompt.
@@ -163,7 +160,6 @@ class DefaultSystemPromptBuilder(SystemPromptBuilder):
         today_date = datetime.now().strftime("%Y-%m-%d")
 
         engine = _ENGINE_NAMES.get(self.dialect)
-        catalog_example = _CATALOG_EXAMPLES.get(self.dialect, _NEUTRAL_CATALOG_EXAMPLE)
         database_section: List[str] = []
         if engine:
             database_section = [
@@ -191,7 +187,7 @@ class DefaultSystemPromptBuilder(SystemPromptBuilder):
             # every other catalog read and every SHOW statement.
             introspection_how = "Look up tables, columns and keys only with a SELECT against INFORMATION_SCHEMA.TABLES, INFORMATION_SCHEMA.COLUMNS or INFORMATION_SCHEMA.KEY_COLUMN_USAGE. Fields such as row counts, sizes, defaults, comments and constraint names are withheld there and read as NULL, so such a NULL says nothing about the database. No SHOW statement, DESCRIBE or other catalog lookup is permitted."
         else:
-            introspection_how = f"Express introspection as a SELECT against the catalog {catalog_example}; on MySQL the structural SHOW variants (SHOW TABLES, SHOW COLUMNS, SHOW DATABASES, SHOW INDEX, SHOW CREATE TABLE/VIEW) are also permitted. DESCRIBE and the information-disclosing SHOW variants (SHOW GRANTS, SHOW PROCESSLIST, SHOW VARIABLES, SHOW STATUS, replication-status) are not permitted."
+            introspection_how = f"Express introspection as a SELECT against the catalog {_CATALOG_EXAMPLE}; on MySQL the structural SHOW variants (SHOW TABLES, SHOW COLUMNS, SHOW DATABASES, SHOW INDEX, SHOW CREATE TABLE/VIEW) are also permitted. DESCRIBE and the information-disclosing SHOW variants (SHOW GRANTS, SHOW PROCESSLIST, SHOW VARIABLES, SHOW STATUS, replication-status) are not permitted."
 
         # Added only with instructions, so an unconfigured prompt is unchanged.
         standing_ambiguity_rule: List[str] = []

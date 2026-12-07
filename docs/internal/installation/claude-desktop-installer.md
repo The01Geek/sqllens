@@ -16,6 +16,8 @@ End-to-end, one invocation:
 4. Merges an entry into `mcpServers` inside `claude_desktop_config.json`, preserving the existing `preferences` block and every sibling server.
 5. Writes a timestamped `.bak` of the JSON before mutating it.
 
+Before step 1, on a dry run too, `run_install` raises `InstallError` (exit code 1) for a `--db` whose scheme config loading refuses: anything other than `mysql` or `mysql+<driver>`, checked by `is_supported_database_url` in `config.py`, the predicate behind the `DatabaseConfig.url` validator. No working directory or file is created, and the message is fixed text that does not echo the URL. Step 3 cannot be relied on for this: `Config.load()` applies the installer's own environment, so an exported `SQLLENS_DATABASE__URL` would override the URL in the generated TOML and hide a refused one.
+
 If TOML validation fails the TOML write is reverted and the JSON is left untouched. If the JSON write fails the JSON backup is kept alongside the original file.
 
 `run_install` catches **any** exception from `validate_toml` (a broad `except Exception`, not the former narrow `(ValueError, OSError, ImportError)` tuple) before reverting. The generated TOML embeds the user's `--api-key` / `--db` secret, so a non-`(ValueError/OSError/ImportError)` failure escaping to `cli.py`'s generic backstop would (a) print raw `f"{exc}"` — an unscrubbed leak — and (b) skip the revert, leaving orphaned secret-bearing files. The broad catch reverts in all cases and routes the message through `cli._format_config_error` (lazily imported to keep the `cli → installers` direction acyclic), which fails closed for unknown types, so the `InstallError` cause line cannot echo the secret. The original exception is preserved via `__cause__` for debugging.
@@ -36,7 +38,7 @@ The installer file is structured as **pure helpers → orchestrator → formatte
 | `InstallResult` | Frozen dataclass — captures every decision plus what actually changed. |
 | `InstallError` | Surfaces installer-level failures to the CLI as exit code 1. |
 | `default_working_dir` / `default_memory_dir` / `default_config_path` | OS-specific path defaults. |
-| `derive_default_name` | Picks a friendly entry name from the DSN (sqlite file stem, otherwise database segment). |
+| `derive_default_name` | Picks a friendly entry name from the DSN: its database segment as written, or `sqllens` when there is none or the DSN does not parse. |
 | `resolve_invocation` | Decides whether to launch via absolute `sqllens` path or `<python> -m sqllens` fallback. |
 | `generate_toml` | Renders the TOML body, with TOML *literal strings* for paths so Windows backslashes aren't interpreted. |
 | `generate_cmd_launcher` | Renders the Windows `.cmd` body. CRLF line endings, cmd.exe-safe quoting. |
