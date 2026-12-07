@@ -106,6 +106,12 @@ _LOGIN_ERROR = pymysql.err.OperationalError(
 _TABLE_DENIED_ERROR = pymysql.err.OperationalError(
     1142, f"SELECT command denied to user '{_DB_USER}'@'{_CLIENT_ADDRESS}' for table 'payroll'"
 )
+# MySQL publishes 1105 as the fixed text "Unknown error" and sends it with text
+# of its own: an XPATH function's error repeats its argument, here the session
+# user, and can as easily repeat a value read from a row.
+_XPATH_ERROR = pymysql.err.OperationalError(
+    1105, f"XPATH syntax error: '~{_DB_USER}@{_CLIENT_ADDRESS}'"
+)
 _SYNTAX_ERROR = pymysql.err.ProgrammingError(
     1064,
     "You have an error in your SQL syntax; check the manual that corresponds to your "
@@ -283,13 +289,30 @@ def _run_sql_log(caplog: pytest.LogCaptureFixture) -> list[BaseException | None]
 @pytest.mark.parametrize(
     ("raised", "fixed_text", "private"),
     [
-        (_CONNECT_ERROR, CONNECTION_ERROR_TEXT, [_HOST, "Errno 111"]),
-        (_LOGIN_ERROR, ACCESS_ERROR_TEXT, [_DB_USER, _CLIENT_ADDRESS]),
-        (_TABLE_DENIED_ERROR, ACCESS_ERROR_TEXT, [_DB_USER, _CLIENT_ADDRESS, "payroll"]),
+        (
+            _CONNECT_ERROR,
+            "the database could not be reached; see server logs (MySQL error 2003)",
+            [_HOST, "Errno 111"],
+        ),
+        (
+            _LOGIN_ERROR,
+            "the database denied access; see server logs (MySQL error 1045)",
+            [_DB_USER, _CLIENT_ADDRESS],
+        ),
+        (
+            _TABLE_DENIED_ERROR,
+            "the database denied access; see server logs (MySQL error 1142)",
+            [_DB_USER, _CLIENT_ADDRESS, "payroll"],
+        ),
+        (
+            _XPATH_ERROR,
+            "the database reported an error; see server logs (MySQL error 1105)",
+            [_DB_USER, _CLIENT_ADDRESS, "XPATH"],
+        ),
     ],
-    ids=["connection", "login", "table-privilege"],
+    ids=["connection", "login", "table-privilege", "reused-number"],
 )
-async def test_connection_and_access_errors_reach_no_one_but_the_log(
+async def test_withheld_driver_errors_reach_no_one_but_the_log(
     cfg: Any,
     caplog: pytest.LogCaptureFixture,
     raised: Exception,
@@ -500,7 +523,7 @@ async def test_rule_set_redaction_is_what_the_tool_returns() -> None:
     # A database error the redactor lets through is still classified by the tool.
     tool = _sql_tool(RefusalRedactingRunner(_ScriptedRunner(_TABLE_DENIED_ERROR)))
     result = await tool.execute(context, RunSqlToolArgs(sql="SELECT id FROM payroll"))
-    assert result.error == ACCESS_ERROR_TEXT
+    assert result.error == f"{ACCESS_ERROR_TEXT} (MySQL error 1142)"
 
 
 _RUN_SQL_LOGGER = "sqllens.agent.tools.run_sql"
@@ -578,8 +601,9 @@ async def test_every_field_of_a_failed_run_sql_result_is_sanitized() -> None:
     result = await tool.execute(ToolContext.model_construct(), RunSqlToolArgs(sql="SELECT 1"))
 
     assert result.success is False
-    assert result.error == CONNECTION_ERROR_TEXT
-    assert result.result_for_llm == f"Error executing query: {CONNECTION_ERROR_TEXT}"
+    expected = f"{CONNECTION_ERROR_TEXT} (MySQL error 2003)"
+    assert result.error == expected
+    assert result.result_for_llm == f"Error executing query: {expected}"
     assert result.metadata["error_type"] == "sql_error"
     assert _HOST not in result.model_dump_json()
 
@@ -969,8 +993,9 @@ def test_listed_query_text_errors_pass_through_unchanged(number: int) -> None:
 def test_the_query_text_list_is_the_reviewed_one() -> None:
     """Adding a number is a security decision: it must show up as a diff here."""
     assert QUERY_TEXT_ERROR_NUMBERS == {
-        1051, 1052, 1054, 1055, 1056, 1060, 1064, 1066, 1111, 1140, 1146,
-        1222, 1235, 1241, 1242, 1248, 1305, 1582, 3024, 3065, 3579, 3593,
+        1051, 1052, 1054, 1055, 1056, 1060, 1064, 1066, 1111, 1115, 1140, 1146,
+        1191, 1222, 1235, 1241, 1242, 1248, 1267, 1271, 1273, 1305, 1582, 1630,
+        3024, 3065, 3573, 3575, 3579, 3593, 3636,
     }  # fmt: skip
     assert not QUERY_TEXT_ERROR_NUMBERS & ACCESS_ERROR_NUMBERS
     # 2000-2999 are the client library's own errors; the connect failure's
@@ -978,45 +1003,99 @@ def test_the_query_text_list_is_the_reviewed_one() -> None:
     assert not any(2000 <= number < 3000 for number in QUERY_TEXT_ERROR_NUMBERS)
 
 
+def test_a_number_mysql_sends_with_its_own_text_is_not_listed() -> None:
+    """A fixed published message does not make a number safe to list.
+
+    MySQL publishes 1105 as "Unknown error" and sends it with other text, such
+    as an XPATH function's error, which repeats the function's argument: the
+    session user, or a value read from a row.
+    """
+    assert 1105 not in QUERY_TEXT_ERROR_NUMBERS
+    text, withheld = run_sql_error_text(_XPATH_ERROR)
+    assert withheld is True
+    assert _DB_USER not in text
+    assert _CLIENT_ADDRESS not in text
+
+
 @pytest.mark.parametrize("number", sorted(ACCESS_ERROR_NUMBERS))
-def test_access_errors_get_the_access_text(number: int) -> None:
+def test_access_errors_get_the_access_text_and_their_number(number: int) -> None:
     exc = pymysql.err.OperationalError(number, f"denied to user '{_DB_USER}'@'{_CLIENT_ADDRESS}'")
-    assert run_sql_error_text(exc) == (ACCESS_ERROR_TEXT, True)
+    assert run_sql_error_text(exc) == (f"{ACCESS_ERROR_TEXT} (MySQL error {number})", True)
 
 
 @pytest.mark.parametrize(
-    "exc",
+    ("exc", "expected"),
     [
-        _CONNECT_ERROR,
-        pymysql.err.OperationalError(2013, "Lost connection to MySQL server during query"),
-        pymysql.err.OperationalError(2006, f"MySQL server has gone away ({_HOST})"),
-        pymysql.err.InterfaceError(0, ""),
-        pymysql.err.InterfaceError(f"connection to {_HOST} already closed"),
+        (_CONNECT_ERROR, f"{CONNECTION_ERROR_TEXT} (MySQL error 2003)"),
+        (
+            pymysql.err.OperationalError(2013, "Lost connection to MySQL server during query"),
+            f"{CONNECTION_ERROR_TEXT} (MySQL error 2013)",
+        ),
+        (
+            pymysql.err.OperationalError(2006, f"MySQL server has gone away ({_HOST})"),
+            f"{CONNECTION_ERROR_TEXT} (MySQL error 2006)",
+        ),
+        # PyMySQL's own 0 is not a MySQL error number, and neither is text.
+        (pymysql.err.InterfaceError(0, ""), CONNECTION_ERROR_TEXT),
+        (
+            pymysql.err.InterfaceError(f"connection to {_HOST} already closed"),
+            CONNECTION_ERROR_TEXT,
+        ),
     ],
     ids=["2003", "2013", "2006", "interface-0", "interface-text"],
 )
-def test_client_side_errors_get_the_connection_text(exc: Exception) -> None:
-    assert run_sql_error_text(exc) == (CONNECTION_ERROR_TEXT, True)
+def test_client_side_errors_get_the_connection_text(exc: Exception, expected: str) -> None:
+    assert run_sql_error_text(exc) == (expected, True)
 
 
 @pytest.mark.parametrize(
-    "exc",
+    ("exc", "expected"),
     [
         # Unknown database: at connect time it names the configured database.
-        pymysql.err.OperationalError(1049, "Unknown database 'shop_internal'"),
+        (
+            pymysql.err.OperationalError(1049, "Unknown database 'shop_internal'"),
+            f"{DATABASE_ERROR_TEXT} (MySQL error 1049)",
+        ),
         # A value from a row can appear in a data error's message.
-        pymysql.err.DataError(1292, "Truncated incorrect DOUBLE value: 'cell value'"),
-        pymysql.err.OperationalError(1205, "Lock wait timeout exceeded"),
-        # No error number at all, or one that is not an int.
-        pymysql.err.OperationalError(f"received unknown auth switch request from {_HOST}"),
-        pymysql.err.ProgrammingError("1064", "number given as text"),
-        pymysql.err.OperationalError(True, "bool is not an error number"),
-        pymysql.err.Error(),
+        (
+            pymysql.err.DataError(1292, "Truncated incorrect DOUBLE value: 'cell value'"),
+            f"{DATABASE_ERROR_TEXT} (MySQL error 1292)",
+        ),
+        (
+            pymysql.err.OperationalError(1205, "Lock wait timeout exceeded"),
+            f"{DATABASE_ERROR_TEXT} (MySQL error 1205)",
+        ),
+        (
+            pymysql.err.DataError(1690, "BIGINT UNSIGNED value is out of range in '(a.n - a.m)'"),
+            "the database reported an error; see server logs (MySQL error 1690)",
+        ),
+        # No error number at all, one that is not an int, or one below MySQL's
+        # first error number: the text carries no number.
+        (
+            pymysql.err.OperationalError(f"received unknown auth switch request from {_HOST}"),
+            DATABASE_ERROR_TEXT,
+        ),
+        (pymysql.err.ProgrammingError("1064", "number given as text"), DATABASE_ERROR_TEXT),
+        (pymysql.err.OperationalError(True, "bool is not an error number"), DATABASE_ERROR_TEXT),
+        (pymysql.err.OperationalError(999, "below MySQL's first number"), DATABASE_ERROR_TEXT),
+        (pymysql.err.OperationalError(-1, "negative"), DATABASE_ERROR_TEXT),
+        (pymysql.err.Error(), DATABASE_ERROR_TEXT),
     ],
-    ids=["1049", "1292", "1205", "text-only", "text-number", "bool-number", "no-args"],
+    ids=[
+        "1049",
+        "1292",
+        "1205",
+        "1690",
+        "text-only",
+        "text-number",
+        "bool-number",
+        "below-1000",
+        "negative",
+        "no-args",
+    ],
 )
-def test_any_other_mysql_error_gets_the_database_text(exc: Exception) -> None:
-    assert run_sql_error_text(exc) == (DATABASE_ERROR_TEXT, True)
+def test_any_other_mysql_error_gets_the_database_text(exc: Exception, expected: str) -> None:
+    assert run_sql_error_text(exc) == (expected, True)
 
 
 @pytest.mark.parametrize(

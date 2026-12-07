@@ -24,7 +24,8 @@ Three helpers keep the producers on one policy:
   and returns the exception's own text only for SQL Lens's own refusals and
   the listed query-text errors the model corrects itself from. Everything
   else, including any exception type it does not recognize, becomes fixed
-  text.
+  text; for a PyMySQL error that text ends with the MySQL error number, the
+  one part of the error the model is still told.
 """
 
 from __future__ import annotations
@@ -55,10 +56,15 @@ DATABASE_ERROR_TEXT = "the database reported an error; see server logs"
 # MySQL server errors about the text of the statement, which the model needs
 # to correct its query. Each message is fixed text, or repeats only a name or
 # fragment of the statement the server ran (some qualify a column, table or
-# function with the database name). None names a host, a user or a client
-# address, and none repeats a value read from a row. The comment beside each
-# number gives the shape of its MySQL 8.0 message. Add a number only after
-# reading its message for the same properties.
+# function with the database name), a collation's name or a count. None names
+# a host, a user or a client address, and none repeats a value read from a
+# row. The comment beside each number gives the shape of its MySQL 8.0
+# message. Add a number only after reading its message on a server for the
+# same properties. The message MySQL publishes for a number is not enough to
+# go by: the server sends some numbers with other text. It publishes 1105 as
+# "Unknown error" and sends it with, for one, an XPATH function's error, which
+# repeats the function's argument (the session user, or a value from a row);
+# it publishes 1140 as fixed text and sends the message below.
 QUERY_TEXT_ERROR_NUMBERS: frozenset[int] = frozenset(
     {
         1051,  # ER_BAD_TABLE_ERROR: Unknown table '<alias>'
@@ -70,19 +76,28 @@ QUERY_TEXT_ERROR_NUMBERS: frozenset[int] = frozenset(
         1064,  # ER_PARSE_ERROR: syntax error near '<statement text>' at line <n>
         1066,  # ER_NONUNIQ_TABLE: Not unique table/alias: '<alias>'
         1111,  # ER_INVALID_GROUP_FUNC_USE: Invalid use of group function
+        1115,  # ER_UNKNOWN_CHARACTER_SET: Unknown character set: '<name>'
         1140,  # ER_MIX_OF_GROUP_FUNC_AND_FIELDS: ... nonaggregated column '<db.table.column>'
         1146,  # ER_NO_SUCH_TABLE: Table '<db.table>' doesn't exist
+        1191,  # ER_FT_MATCHING_KEY_NOT_FOUND: Can't find FULLTEXT index matching the column list
         1222,  # ER_WRONG_NUMBER_OF_COLUMNS_IN_SELECT: different number of columns
         1235,  # ER_NOT_SUPPORTED_YET: This version of MySQL doesn't yet support '<feature>'
         1241,  # ER_OPERAND_COLUMNS: Operand should contain <n> column(s)
         1242,  # ER_SUBQUERY_NO_1_ROW: Subquery returns more than 1 row
         1248,  # ER_DERIVED_MUST_HAVE_ALIAS: Every derived table must have its own alias
+        1267,  # ER_CANT_AGGREGATE_2COLLATIONS: Illegal mix of collations (<collation>,<derivation>) ...
+        1271,  # ER_CANT_AGGREGATE_NCOLLATIONS: Illegal mix of collations for operation '<operator>'
+        1273,  # ER_UNKNOWN_COLLATION: Unknown collation: '<name>'
         1305,  # ER_SP_DOES_NOT_EXIST: FUNCTION <db.name> does not exist
         1582,  # ER_WRONG_PARAMCOUNT_TO_NATIVE_FCT: Incorrect parameter count ... '<function>'
+        1630,  # ER_FUNC_INEXISTENT_NAME_COLLISION: FUNCTION <db.name> does not exist. Check ...
         3024,  # ER_QUERY_TIMEOUT: maximum statement execution time exceeded
         3065,  # ER_FIELD_IN_ORDER_NOT_SELECT: ORDER BY ... column '<db.table.column>' ... DISTINCT
+        3573,  # ER_CTE_RECURSIVE_REQUIRES_UNION: Recursive Common Table Expression '<name>' should ...
+        3575,  # ER_CTE_RECURSIVE_FORBIDS_AGGREGATION: Recursive Common Table Expression '<name>' can ...
         3579,  # ER_WINDOW_NO_SUCH_WINDOW: Window name '<name>' is not defined.
         3593,  # ER_WINDOW_INVALID_WINDOW_FUNC_USE: You cannot use the window function '<name>' ...
+        3636,  # ER_CTE_MAX_RECURSION_DEPTH: Recursive query aborted after <n> iterations. ...
     }
 )
 
@@ -160,11 +175,27 @@ def run_sql_error_summary(exc: Exception) -> str:
     return type(exc).__name__
 
 
+def _with_error_number(text: str, number: int | None) -> str:
+    """``text`` followed by the MySQL error number, when the error has one.
+
+    The number tells the model what kind of error the database reported (1690
+    is a value out of range) while the message is withheld. It names no host,
+    user, client address or value.
+    MySQL numbers its errors from 1000; anything lower (PyMySQL's own ``0``)
+    is not a MySQL error number and is left out.
+    """
+    if number is None or number < 1000:
+        return text
+    return f"{text} (MySQL error {number})"
+
+
 def run_sql_error_text(exc: Exception) -> RunSqlErrorText:
     """Choose the text for an exception ``RunSqlTool`` caught.
 
     ``withheld`` is False when ``text`` is ``str(exc)`` unchanged, and True
-    when ``text`` is one of the fixed ``*_ERROR_TEXT`` constants.
+    when ``text`` is fixed: ``INTERNAL_ERROR_TEXT``, or one of the other
+    ``*_ERROR_TEXT`` constants followed by the MySQL error number when the
+    PyMySQL error has one (``_with_error_number``).
 
     Only PyMySQL's exception classes are read for an error number, MySQL being
     the only supported engine. Any other exception that is not one of SQL
@@ -177,10 +208,12 @@ def run_sql_error_text(exc: Exception) -> RunSqlErrorText:
         if number in QUERY_TEXT_ERROR_NUMBERS:
             return RunSqlErrorText(str(exc), withheld=False)
         if number in ACCESS_ERROR_NUMBERS:
-            return RunSqlErrorText(ACCESS_ERROR_TEXT, withheld=True)
-        if isinstance(exc, pymysql.err.InterfaceError) or number in _CLIENT_ERROR_NUMBERS:
-            return RunSqlErrorText(CONNECTION_ERROR_TEXT, withheld=True)
-        return RunSqlErrorText(DATABASE_ERROR_TEXT, withheld=True)
+            fixed = ACCESS_ERROR_TEXT
+        elif isinstance(exc, pymysql.err.InterfaceError) or number in _CLIENT_ERROR_NUMBERS:
+            fixed = CONNECTION_ERROR_TEXT
+        else:
+            fixed = DATABASE_ERROR_TEXT
+        return RunSqlErrorText(_with_error_number(fixed, number), withheld=True)
     return RunSqlErrorText(INTERNAL_ERROR_TEXT, withheld=True)
 
 
