@@ -539,7 +539,9 @@ async def test_passed_through_run_sql_failure_is_logged_at_info(
     assert f"conversation {_CONVERSATION!r}" in record.getMessage()
     # Neither the statement nor the error's message is logged.
     assert "orders" not in record.getMessage()
-    assert str(raised) not in record.getMessage()
+    message_parts = [str(raised), *(arg for arg in raised.args if isinstance(arg, str))]
+    for part in message_parts:
+        assert part not in record.getMessage()
 
 
 async def test_refusal_the_redactor_logged_is_not_logged_again(
