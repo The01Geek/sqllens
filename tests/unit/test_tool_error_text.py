@@ -19,23 +19,36 @@ from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 import pandas as pd
 import pymysql.err
 import pytest
 from anthropic.types import Message as AnthropicMessage
+from pydantic import BaseModel
 
+from sqllens.agent.capabilities.agent_memory import AgentMemory
 from sqllens.agent.capabilities.sql_runner import RunSqlToolArgs, SqlRunner
+from sqllens.agent.components import StatusBarUpdateComponent
 from sqllens.agent.core import AgentConfig
 from sqllens.agent.core.agent.agent import Agent
 from sqllens.agent.core.agent.config import UiFeature, UiFeatures
-from sqllens.agent.core.registry import ToolRegistry
-from sqllens.agent.core.tool import Tool, ToolContext
+from sqllens.agent.core.registry import TOOL_EXECUTION_FAILED_MESSAGE, ToolRegistry
+from sqllens.agent.core.tool import Tool, ToolCall, ToolContext, ToolResult
+from sqllens.agent.core.user import User
 from sqllens.agent.factory import DEFAULT_USER_GROUP, _StaticUserResolver
 from sqllens.agent.integrations.anthropic.llm import AnthropicLlmService
+from sqllens.agent.integrations.chromadb.agent_memory import ChromaAgentMemory
 from sqllens.agent.integrations.local import LocalFileSystem
 from sqllens.agent.integrations.sql_threads import SqlWorkersBusyError
-from sqllens.agent.tools import EmitChartTool, EmitTextTool, RunSqlTool
+from sqllens.agent.tools import (
+    EmitChartTool,
+    EmitTextTool,
+    RunSqlTool,
+    SaveQuestionToolArgsTool,
+    SaveTextMemoryTool,
+    SearchSavedCorrectToolUsesTool,
+)
 from sqllens.agent.tools import emit_chart as emit_chart_module
 from sqllens.agent.tools import emit_text as emit_text_module
 from sqllens.agent.tools._errors import (
@@ -47,6 +60,11 @@ from sqllens.agent.tools._errors import (
     QUERY_TEXT_ERROR_NUMBERS,
     run_sql_error_text,
 )
+from sqllens.agent.tools.agent_memory import (
+    SaveQuestionToolArgsParams,
+    SaveTextMemoryParams,
+    SearchSavedCorrectToolUsesParams,
+)
 from sqllens.config import AgentRuntimeConfig
 from sqllens.conversation_store import BoundedConversationStore
 from sqllens.safety import ResultMaskingError, RlsError, UnsafeSqlError, WholeRowSelectError
@@ -57,7 +75,11 @@ from sqllens.safety.rule_sets import (
     RuleSetRefusal,
 )
 from sqllens.tools import query_database as query_database_module
-from sqllens.tools.query_database import AgentRunError, query_database_impl_with_widgets
+from sqllens.tools.query_database import (
+    _MEMORY_UNAVAILABLE_MESSAGE,
+    AgentRunError,
+    query_database_impl_with_widgets,
+)
 
 from ._agent_stubs import StubAgentMemory
 from ._config_builders import build_test_config
@@ -125,16 +147,18 @@ _REPLY = [{"type": "text", "text": "The query could not be run."}]
 
 
 class _ScriptedRunner(SqlRunner):
-    """Raises or returns each outcome in turn; records the SQL it was given."""
+    """Raises or returns each outcome in turn; records the SQL and context it was given."""
 
     def __init__(self, *outcomes: Exception | pd.DataFrame) -> None:
         self._outcomes = list(outcomes)
         self.statements: list[str] = []
+        self.contexts: list[ToolContext] = []
 
     async def run_sql(
         self, args: RunSqlToolArgs, context: ToolContext, *, require_base_tables: bool = False
     ) -> pd.DataFrame:
         self.statements.append(args.sql)
+        self.contexts.append(context)
         outcome = self._outcomes.pop(0)
         if isinstance(outcome, Exception):
             raise outcome
@@ -142,7 +166,9 @@ class _ScriptedRunner(SqlRunner):
 
 
 def _agent(
-    tools: list[Tool[Any]], script: list[list[dict[str, Any]]]
+    tools: list[Tool[Any]],
+    script: list[list[dict[str, Any]]],
+    memory: AgentMemory | None = None,
 ) -> tuple[Agent, _Messages, BoundedConversationStore]:
     service = AnthropicLlmService(api_key="test-key")
     messages = _Messages(script)
@@ -165,7 +191,7 @@ def _agent(
         llm_service=service,
         tool_registry=registry,
         user_resolver=_StaticUserResolver(),
-        agent_memory=StubAgentMemory(),
+        agent_memory=memory or StubAgentMemory(),
         conversation_store=store,
         config=AgentConfig(
             max_tool_iterations=5,
@@ -278,6 +304,16 @@ async def test_connection_and_access_errors_reach_no_one_but_the_log(
         assert term not in history
     # The raw exception is kept, in the server log only.
     assert _run_sql_log(caplog) == [raised]
+    # The log line says which request and conversation it belongs to, and
+    # leaves the statement out.
+    (record,) = [r for r in caplog.records if r.name == "sqllens.agent.tools.run_sql"]
+    (context,) = runner.contexts
+    assert context.conversation_id == _CONVERSATION
+    assert context.request_id
+    assert f"request {context.request_id!r}, conversation {_CONVERSATION!r}" in (
+        record.getMessage()
+    )
+    assert "SELECT" not in record.getMessage()
 
 
 async def test_syntax_error_reaches_the_model_unchanged_and_it_corrects(
@@ -470,6 +506,223 @@ async def test_emit_tool_failure_text_is_fixed_for_model_and_client(
         and "kaboom" in str(record.exc_info[1])
         for record in caplog.records
     )
+
+
+# ---------------------------------------------------------------------------
+# The memory tools through the real Agent
+# ---------------------------------------------------------------------------
+
+_STORE_PATH = "/srv/sqllens-data/chroma"
+_STORE_ERROR_TEXT = (
+    f"error returned from database: (code: 14) unable to open database file "
+    f"{_STORE_PATH}/chroma.sqlite3"
+)
+_MEMORY_LOGGER = "sqllens.agent.tools.agent_memory"
+
+
+class _FailingStoreMemory(StubAgentMemory):
+    """A memory whose store raises on every tool-facing call, naming its path."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.raised: list[Exception] = []
+
+    def _fail(self) -> Exception:
+        exc = RuntimeError(_STORE_ERROR_TEXT)
+        self.raised.append(exc)
+        return exc
+
+    async def save_tool_usage(self, *args: Any, **kwargs: Any) -> None:
+        raise self._fail()
+
+    async def save_text_memory(self, *args: Any, **kwargs: Any) -> Any:
+        raise self._fail()
+
+    async def search_similar_usage(self, *args: Any, **kwargs: Any) -> list[Any]:
+        raise self._fail()
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "expected"),
+    [
+        (
+            SearchSavedCorrectToolUsesTool,
+            {"question": "orders by month"},
+            f"Failed to search memories: {INTERNAL_ERROR_TEXT}",
+        ),
+        (
+            SaveQuestionToolArgsTool,
+            {"question": "orders by month", "tool_name": "run_sql", "args": {"sql": "SELECT 1"}},
+            f"Failed to save memory: {INTERNAL_ERROR_TEXT}",
+        ),
+        (
+            SaveTextMemoryTool,
+            {"content": "An order belongs to one customer."},
+            f"Failed to save text memory: {INTERNAL_ERROR_TEXT}",
+        ),
+    ],
+    ids=["search", "save-question", "save-text"],
+)
+async def test_memory_tool_store_failure_reaches_no_one_but_the_log(
+    cfg: Any,
+    caplog: pytest.LogCaptureFixture,
+    tool: type[Tool[Any]],
+    arguments: dict[str, Any],
+    expected: str,
+) -> None:
+    memory = _FailingStoreMemory()
+    instance = tool()
+    agent, messages, store = _agent(
+        [instance], [_call(instance.name, arguments), _REPLY], memory=memory
+    )
+
+    with caplog.at_level(logging.ERROR, logger=_MEMORY_LOGGER):
+        client_text = await _failed_turn(cfg, agent)
+
+    assert _tool_results(messages) == [expected]
+    assert f"Tool failed: {expected}" in client_text
+    everything_sent_to_the_model = json.dumps(messages.requests, default=str)
+    history = await _stored_history(store)
+    for term in (_STORE_PATH, "chroma.sqlite3", "unable to open"):
+        assert term not in client_text
+        assert term not in everything_sent_to_the_model
+        assert term not in history
+    # The store's exception is kept, in the server log only.
+    logged = [
+        record.exc_info[1]
+        for record in caplog.records
+        if record.name == _MEMORY_LOGGER and record.exc_info
+    ]
+    assert logged == memory.raised
+    assert len(logged) == 1
+
+
+@pytest.mark.parametrize(
+    ("tool", "params"),
+    [
+        (SearchSavedCorrectToolUsesTool, SearchSavedCorrectToolUsesParams(question="q")),
+        (SaveQuestionToolArgsTool, SaveQuestionToolArgsParams(question="q", tool_name="run_sql")),
+        (SaveTextMemoryTool, SaveTextMemoryParams(content="note")),
+    ],
+    ids=["search", "save-question", "save-text"],
+)
+async def test_every_field_of_a_failed_memory_tool_result_is_fixed_text(
+    tool: type[Tool[Any]], params: Any
+) -> None:
+    context = ToolContext(
+        user=User(id="u", group_memberships=[DEFAULT_USER_GROUP]),
+        conversation_id="c",
+        request_id="r",
+        agent_memory=_FailingStoreMemory(),
+    )
+    result = await tool().execute(context, params)
+
+    assert result.success is False
+    assert result.error == result.result_for_llm
+    assert result.error.endswith(f": {INTERNAL_ERROR_TEXT}")
+    assert result.metadata["error_type"] == "memory_error"
+    # The failure is still shown as a status-bar update, now with fixed detail.
+    rich = result.ui_component.rich_component
+    assert isinstance(rich, StatusBarUpdateComponent)
+    assert (rich.status, rich.detail) == ("error", INTERNAL_ERROR_TEXT)
+    assert _STORE_PATH not in result.model_dump_json()
+
+
+async def test_store_that_cannot_be_opened_is_still_the_memory_unavailable_error(
+    cfg: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The ``open_error`` path is unchanged; the model no longer reads the store's text."""
+    memory = ChromaAgentMemory(persist_directory=str(tmp_path / "chroma"))
+    tool = SearchSavedCorrectToolUsesTool()
+    agent, messages, _ = _agent(
+        [tool], [_call(tool.name, {"question": "orders by month"}), _REPLY], memory=memory
+    )
+
+    with (
+        patch("chromadb.PersistentClient", side_effect=RuntimeError(_STORE_ERROR_TEXT)),
+        caplog.at_level(logging.ERROR, logger=_MEMORY_LOGGER),
+    ):
+        client_text = await _failed_turn(cfg, agent)
+
+    assert isinstance(memory.open_error, RuntimeError)
+    # The client still gets query_database's fixed memory-unavailable message.
+    assert json.loads(client_text)["message"] == _MEMORY_UNAVAILABLE_MESSAGE
+    assert _tool_results(messages) == [f"Failed to search memories: {INTERNAL_ERROR_TEXT}"]
+    for term in (_STORE_PATH, "chroma.sqlite3", "unable to open"):
+        assert term not in client_text
+        assert term not in json.dumps(messages.requests, default=str)
+    assert any(
+        record.name == _MEMORY_LOGGER
+        and record.exc_info
+        and _STORE_PATH in str(record.exc_info[1])
+        for record in caplog.records
+    )
+
+
+# ---------------------------------------------------------------------------
+# A tool that raises: the registry's backstop
+# ---------------------------------------------------------------------------
+
+
+class _NoArgs(BaseModel):
+    pass
+
+
+class _RaisingTool(Tool[_NoArgs]):
+    """A tool that lets an exception escape ``execute``."""
+
+    @property
+    def name(self) -> str:
+        return "raising_tool"
+
+    @property
+    def description(self) -> str:
+        return "Raises"
+
+    def get_args_schema(self) -> type[_NoArgs]:
+        return _NoArgs
+
+    async def execute(self, context: ToolContext, args: _NoArgs) -> ToolResult:
+        raise RuntimeError(f"could not read {_STORE_PATH}/settings.json")
+
+
+async def test_tool_that_raises_gets_the_fixed_execution_failed_text(
+    cfg: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    tool = _RaisingTool()
+    agent, messages, _ = _agent([tool], [_call(tool.name, {}), _REPLY])
+
+    with caplog.at_level(logging.ERROR, logger="sqllens.agent.core.registry"):
+        client_text = await _failed_turn(cfg, agent)
+
+    assert _tool_results(messages) == [TOOL_EXECUTION_FAILED_MESSAGE]
+    assert f"Tool failed: {TOOL_EXECUTION_FAILED_MESSAGE}" in client_text
+    assert _STORE_PATH not in client_text
+    assert _STORE_PATH not in json.dumps(messages.requests, default=str)
+    assert any(
+        record.name == "sqllens.agent.core.registry"
+        and record.exc_info
+        and _STORE_PATH in str(record.exc_info[1])
+        for record in caplog.records
+    )
+
+
+async def test_registry_refusals_read_as_before() -> None:
+    """The backstop change leaves the registry's own refusals alone."""
+    registry = ToolRegistry()
+    registry.register_local_tool(_RaisingTool(), access_groups=["admin"])
+    context = ToolContext(
+        user=User(id="u", group_memberships=[DEFAULT_USER_GROUP]),
+        conversation_id="c",
+        request_id="r",
+        agent_memory=StubAgentMemory(),
+    )
+
+    missing = await registry.execute(ToolCall(id="a", name="no_such_tool", arguments={}), context)
+    assert missing.error == "Tool 'no_such_tool' not found"
+
+    denied = await registry.execute(ToolCall(id="b", name="raising_tool", arguments={}), context)
+    assert denied.error == "Insufficient group access for tool 'raising_tool'"
 
 
 # ---------------------------------------------------------------------------

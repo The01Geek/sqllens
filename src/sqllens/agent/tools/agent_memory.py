@@ -19,6 +19,7 @@ from sqllens.agent.components import (
     StatusBarUpdateComponent,
     StatusCardComponent,
 )
+from sqllens.agent.tools._errors import INTERNAL_ERROR_TEXT, structured_tool_error
 # Minimal documented dependency on sqllens.runtime so a named per-request
 # profile can shift the similarity threshold fallback when the agent omits
 # it from its call. The per-call agent-supplied threshold always wins; only
@@ -111,18 +112,20 @@ class SaveQuestionToolArgsTool(Tool[SaveQuestionToolArgsParams]):
                 ),
             )
 
-        except Exception as e:
-            error_message = f"Failed to save memory: {str(e)}"
-            return ToolResult(
-                success=False,
-                result_for_llm=error_message,
-                ui_component=UiComponent(
-                    rich_component=StatusBarUpdateComponent(
-                        status="error", message="Failed to save memory", detail=str(e)
-                    ),
-                    simple_component=None,
+        except Exception:
+            # A store exception can name the persist directory. Its text goes
+            # to the server log only: ``error`` reaches the model and the
+            # status card the MCP client can receive.
+            return structured_tool_error(
+                logger=logger,
+                where="save_question_tool_args execute failed",
+                error_type="memory_error",
+                sanitized=f"Failed to save memory: {INTERNAL_ERROR_TEXT}",
+                rich_component=StatusBarUpdateComponent(
+                    status="error",
+                    message="Failed to save memory",
+                    detail=INTERNAL_ERROR_TEXT,
                 ),
-                error=str(e),
             )
 
 
@@ -249,23 +252,23 @@ class SearchSavedCorrectToolUsesTool(Tool[SearchSavedCorrectToolUsesParams]):
                 ),
             )
 
-        except Exception as e:
-            error_message = f"Failed to search memories: {str(e)}"
+        except Exception:
             # A search that errors emits no memory_search card, so the MCP
-            # client sees no hit/miss signal for this turn — log it server-side
-            # so the failure is not wholly silent (the hit and miss paths above
-            # both log at INFO; an error is the louder case).
-            logger.warning("Agent memory search failed: %s", e)
-            return ToolResult(
-                success=False,
-                result_for_llm=error_message,
-                ui_component=UiComponent(
-                    rich_component=StatusBarUpdateComponent(
-                        status="error", message="Failed to search memory", detail=str(e)
-                    ),
-                    simple_component=None,
+            # client sees no hit/miss signal for this turn. The helper logs
+            # the exception at ERROR, so the failure is not silent (the hit
+            # and miss paths above both log at INFO). The exception's text can
+            # name the persist directory, so it stays in that log: ``error``
+            # reaches the model and the status card the MCP client can receive.
+            return structured_tool_error(
+                logger=logger,
+                where="search_saved_correct_tool_uses execute failed",
+                error_type="memory_error",
+                sanitized=f"Failed to search memories: {INTERNAL_ERROR_TEXT}",
+                rich_component=StatusBarUpdateComponent(
+                    status="error",
+                    message="Failed to search memory",
+                    detail=INTERNAL_ERROR_TEXT,
                 ),
-                error=str(e),
             )
 
 
@@ -308,18 +311,17 @@ class SaveTextMemoryTool(Tool[SaveTextMemoryParams]):
                 ),
             )
 
-        except Exception as e:
-            error_message = f"Failed to save text memory: {str(e)}"
-            return ToolResult(
-                success=False,
-                result_for_llm=error_message,
-                ui_component=UiComponent(
-                    rich_component=StatusBarUpdateComponent(
-                        status="error",
-                        message="Failed to save text memory",
-                        detail=str(e),
-                    ),
-                    simple_component=None,
+        except Exception:
+            # Same rule as the other memory tools: the exception's text goes to
+            # the server log only.
+            return structured_tool_error(
+                logger=logger,
+                where="save_text_memory execute failed",
+                error_type="memory_error",
+                sanitized=f"Failed to save text memory: {INTERNAL_ERROR_TEXT}",
+                rich_component=StatusBarUpdateComponent(
+                    status="error",
+                    message="Failed to save text memory",
+                    detail=INTERNAL_ERROR_TEXT,
                 ),
-                error=str(e),
             )

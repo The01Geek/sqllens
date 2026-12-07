@@ -224,12 +224,20 @@ class RunSqlTool(Tool[RunSqlToolArgs]):
         except Exception as e:
             # The result's ``error`` goes to the model and into the status card
             # the MCP client can receive, so it carries the exception's own
-            # text only for a guard refusal or a listed query-text error.
-            # Driver text for a connection or login failure names the database
-            # host, user and client address; it stays in the server log.
-            text, withheld = run_sql_error_text(e)
-            if withheld:
+            # text only for one of SQL Lens's own refusals or a listed
+            # query-text error. Driver text for a connection or login failure
+            # names the database host, user and client address; it stays in
+            # the server log, with the request and conversation it belongs to.
+            # The statement is left out of that line: it can hold values from
+            # the user's question.
+            chosen = run_sql_error_text(e)
+            if chosen.withheld:
                 logger.error(
-                    "run_sql failed; the model and client were told %r", text, exc_info=e
+                    "run_sql failed (request %r, conversation %r); the model and "
+                    "client were told %r",
+                    getattr(context, "request_id", None),
+                    getattr(context, "conversation_id", None),
+                    chosen.text,
+                    exc_info=e,
                 )
-            return _sql_error_result(text)
+            return _sql_error_result(chosen.text)
