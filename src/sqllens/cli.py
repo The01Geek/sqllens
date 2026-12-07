@@ -246,7 +246,7 @@ def serve(
         except PreflightError as e:
             err_console.print(f"[red]Preflight failed:[/red] {escape(str(e))}")
             raise typer.Exit(code=2) from e
-        for warning in warnings or []:
+        for warning in warnings:
             logging.getLogger("sqllens.preflight").warning(warning)
     run(cfg)
 

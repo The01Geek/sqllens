@@ -11,6 +11,7 @@ the sqlglot version ``requirements.txt`` locks.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 import pandas as pd
@@ -853,7 +854,8 @@ class _Raises(SqlRunner):
             RlsError,
             guard.REDACTED_ROUTINE,
         ),
-        (_loadable_refusal(), RlsError, guard.REDACTED_ROUTINE),
+        # Built when the case runs, so a broken refusal fails this case alone.
+        (_loadable_refusal, RlsError, guard.REDACTED_ROUTINE),
         (
             RlsError("could not prove row-level-security scoping for protected table 'orders'"),
             RlsError,
@@ -863,8 +865,13 @@ class _Raises(SqlRunner):
 )
 @pytest.mark.asyncio
 async def test_redaction_keeps_type_and_kind_and_logs_the_reason(
-    caplog, error: Exception, expected_type: type, expected_text: str
+    caplog,
+    error: Exception | Callable[[], Exception],
+    expected_type: type,
+    expected_text: str,
 ) -> None:
+    if not isinstance(error, Exception):
+        error = error()
     with caplog.at_level(logging.WARNING, logger="sqllens.safety.rule_sets"):
         with pytest.raises(expected_type) as info:
             await _run(RefusalRedactingRunner(_Raises(error)), "SELECT 1")

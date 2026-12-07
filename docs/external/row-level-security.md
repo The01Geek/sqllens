@@ -175,7 +175,7 @@ If any `[[rls]]` block is malformed, validation fails with a clear message namin
   - Run the server with `performance_schema` on and grant the SQL Lens database user the privilege: `GRANT SELECT ON performance_schema.user_defined_functions TO 'sqllens_user'@'host';` (use your own account name).
   - Make sure no loadable function installed on the server returns data that your rules protect.
 
-  SQL Lens blocks the query when this lookup fails for any other reason.
+  SQL Lens blocks the query when this lookup fails for any other reason. When it fails that way at startup, `sqllens serve` (unless started with `--no-preflight`) and `sqllens validate --check-db` show a different warning, saying the startup check failed and naming the error; while that error lasts, queries that call a function are blocked.
 - **One process, one database, one configuration.** The rules in `sqllens.toml` apply to every request handled by that SQL Lens process. If you need per-database rules, run one SQL Lens process per database.
 - **No schema-qualified table names.** `table = "orders"` is supported; `table = "public.orders"` is not.
 - **Dynamic rules require caller-supplied metadata.** Both HTTP and stdio carry MCP metadata, but the calling application must supply the required keys.

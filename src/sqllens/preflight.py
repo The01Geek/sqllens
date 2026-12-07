@@ -38,7 +38,6 @@ from sqllens.rule_sets import (
     check_catalog,
     mysql_connect_kwargs,
 )
-from sqllens.safety.relations import loadable_function_check_warning
 
 Subsystem = Literal["database", "llm", "memory", "auth"]
 
@@ -140,6 +139,9 @@ def _loadable_function_warnings(connection: object) -> list[str]:
     other exception means the check itself did not work, so it is a failed
     probe rather than a quiet warning.
     """
+    # Imported here: the ``sqllens.safety`` package pulls in pandas and the agent.
+    from sqllens.safety.relations import loadable_function_check_warning
+
     try:
         warning = loadable_function_check_warning(connection)
     except Exception as exc:

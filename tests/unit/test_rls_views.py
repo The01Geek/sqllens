@@ -747,12 +747,21 @@ def test_performance_schema_off_is_allowed_with_one_warning(caplog, loadable_war
 
 
 def test_each_skip_reason_gets_its_own_warning(caplog, loadable_warnings) -> None:
-    denied = _FakeCatalog(loadable_error=_DriverError(1142, "synthetic"))
-    disabled = _FakeCatalog(performance_schema=0)
-    with caplog.at_level(logging.WARNING, logger="sqllens.safety.relations"):
-        for cursor in (denied, disabled, denied, disabled):
-            verify_base_tables(_catalog_connection(cursor), "SELECT upper('a')", dialect="mysql")
-    assert len(_loadable_records(caplog)) == 2
+    """One WARNING per reason per process, whichever connection meets it later."""
+
+    def denied() -> _FakeCatalog:
+        return _FakeCatalog(loadable_error=_DriverError(1142, "synthetic"))
+
+    def disabled() -> _FakeCatalog:
+        return _FakeCatalog(performance_schema=0)
+
+    with caplog.at_level(logging.DEBUG, logger="sqllens.safety.relations"):
+        # A fresh connection for every statement, as a second role would have.
+        for make in (denied, disabled, denied, disabled):
+            verify_base_tables(_catalog_connection(make()), "SELECT upper('a')", dialect="mysql")
+    assert [r.levelno for r in _loadable_records(caplog)] == [
+        logging.WARNING, logging.WARNING, logging.DEBUG, logging.DEBUG,
+    ]
     assert loadable_warnings == {"denied", "disabled"}
 
 

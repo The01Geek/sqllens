@@ -57,7 +57,8 @@ LOADABLE_FUNCTION_REFUSAL = (
 # in this process; a repeat is logged at DEBUG. No lookup result is kept.
 # Process-wide on purpose: one process serves one database, and the startup
 # check (``loadable_function_check_warning``) is the operator's main signal.
-_loadable_check_warned: set[str] = set()
+_SkipReason = Literal["denied", "disabled"]
+_loadable_check_warned: set[_SkipReason] = set()
 
 
 def _relations(sql: str, dialect: str) -> list[exp.Table]:
@@ -116,8 +117,7 @@ def verify_base_tables(connection: Any, sql: str, *, dialect: str) -> None:
     schema introspection keeps working; every other view is refused. Under
     dialect ``mysql`` a name in call position that matches, ignoring case, a
     MySQL stored function is refused, whether or not the statement references
-    a relation, and so is one that matches a MySQL loadable function when the
-    connection's role can read the server's list of them. That second lookup
+    a relation, and so is one that matches a MySQL loadable function. That second lookup
     is the one that does not fail closed in every case: see
     ``_refuse_loadable_functions``. A dialect with no entry here refuses, for
     example, any statement that references a relation, before querying the
@@ -229,7 +229,7 @@ def _refuse_database_routines(cursor: Any, names: list[str]) -> None:
 class _LoadableCheckSkip(NamedTuple):
     """Why the loadable-function check could not run on a connection."""
 
-    reason: Literal["denied", "disabled"]
+    reason: _SkipReason
     """The key the per-query log level is kept under."""
     detail: str
     remedy: str
@@ -327,7 +327,7 @@ def _driver_error_number(exc: BaseException) -> int | None:
     """The MySQL error number a PyMySQL error carries, else ``None``.
 
     PyMySQL puts the server's error number first in ``args``; it is read only
-    when it is an integer. The message text is never read.
+    when it is an ``int`` that is not a ``bool``. The message text is never read.
     """
     if not _is_driver_error(exc):
         return None

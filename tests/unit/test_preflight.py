@@ -200,7 +200,7 @@ def test_probe_database_warns_and_passes_when_the_lookup_fails_with_a_database_e
     ],
 )
 def test_probe_database_fails_when_the_loadable_check_itself_breaks(answer: object) -> None:
-    """Only a database error from the lookup is a warning; nothing else passes quietly."""
+    """A lookup that breaks without a database error fails the probe, not a warning."""
     with pytest.raises(PreflightError) as exc_info:
         _probe_with_lookup(answer)
 
