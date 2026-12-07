@@ -47,6 +47,16 @@ _SQLITE_SCHEMA_TABLES = frozenset(
     {"sqlite_master", "sqlite_schema", "sqlite_temp_master", "sqlite_temp_schema"}
 )
 
+# MySQL error numbers a role gets when it may not read
+# ``performance_schema.user_defined_functions``: ER_TABLEACCESS_DENIED_ERROR
+# (no SELECT privilege that covers the table) and ER_COLUMNACCESS_DENIED_ERROR
+# (a column-level grant on the table that leaves out ``UDF_NAME``).
+LOADABLE_CATALOG_DENIED_ERRNOS = frozenset({1142, 1143})
+
+# Reasons the loadable-function check has already reported at WARNING in this
+# process; a repeat is logged at DEBUG. No lookup result is kept.
+_loadable_check_warned: set[str] = set()
+
 
 def _relations(sql: str, dialect: str) -> list[exp.Table]:
     tree = sqlglot.parse_one(sql, dialect=dialect)
@@ -104,8 +114,12 @@ def verify_base_tables(connection: Any, sql: str, *, dialect: str) -> None:
     schema introspection keeps working; every other view is refused. Under
     dialect ``mysql`` a name in call position that matches, ignoring case, a
     MySQL stored function is refused, whether or not the statement references
-    a relation. A dialect with no entry here refuses, for example, any
-    statement that references a relation, before querying the connection.
+    a relation, and so is one that matches a MySQL loadable function when the
+    connection's role can read the server's list of them. That second lookup
+    is the one that does not fail closed in every case: see
+    ``_refuse_loadable_functions``. A dialect with no entry here refuses, for
+    example, any statement that references a relation, before querying the
+    connection.
     """
     try:
         relations = _relations(sql, dialect)
@@ -118,6 +132,7 @@ def verify_base_tables(connection: Any, sql: str, *, dialect: str) -> None:
                 _verify_relations(cursor, relations, dialect)
             if called:
                 _refuse_database_routines(cursor, called)
+                _refuse_loadable_functions(cursor, called)
         finally:
             cursor.close()
     except RlsError:
@@ -210,6 +225,95 @@ def _refuse_database_routines(cursor: Any, names: list[str]) -> None:
             "row-level security is active; a call in this query matches the database "
             f"function {str(row[0])!r} (names are compared ignoring case)"
         )
+
+
+def _refuse_loadable_functions(cursor: Any, names: list[str]) -> None:
+    """Refuse a call whose name matches a MySQL loadable function.
+
+    MySQL only, run after ``_refuse_database_routines`` with the same names.
+    Loadable functions (installed with ``CREATE FUNCTION ... SONAME`` or
+    registered by the server, a plugin or a component) are not in
+    ``information_schema.ROUTINES``; one statement reads them from
+    ``performance_schema.user_defined_functions`` together with
+    ``@@performance_schema``. Matching is by name alone, ignoring case.
+
+    Two outcomes let the statement through unchecked, each reported by
+    ``_report_loadable_check_skipped``: the role may not read the table (a
+    driver error whose number is in ``LOADABLE_CATALOG_DENIED_ERRNOS``), or
+    the lookup matched nothing while the server runs with the Performance
+    Schema off, where the table reads as empty. Any other error, a missing
+    row and an unexpected ``@@performance_schema`` value propagate as another
+    exception, which the caller, ``verify_base_tables``, logs before refusing
+    the query.
+    """
+    placeholders = ", ".join(["%s"] * len(names))
+    try:
+        cursor.execute(
+            "SELECT @@performance_schema, (SELECT UDF_NAME FROM "
+            "performance_schema.user_defined_functions "
+            f"WHERE LOWER(UDF_NAME) IN ({placeholders}) LIMIT 1)",
+            tuple(names),
+        )
+    except Exception as exc:
+        number = _mysql_error_number(exc)
+        if number not in LOADABLE_CATALOG_DENIED_ERRNOS:
+            raise
+        _report_loadable_check_skipped(
+            "denied",
+            "the database role may not read performance_schema.user_defined_functions "
+            f"(MySQL error {number})",
+            "grant the role SELECT on that table",
+        )
+        return
+    row = cursor.fetchone()
+    if row is None:
+        raise RuntimeError("the loadable-function lookup returned no row")
+    enabled, matched = row[0], row[1]
+    if matched is not None:
+        raise RlsError(
+            "loadable functions installed on the database server are not supported while "
+            "row-level security is active; a call in this query matches the loadable "
+            f"function {str(matched)!r} (names are compared ignoring case)"
+        )
+    if enabled == 1:
+        return
+    if enabled != 0:
+        raise RuntimeError("the loadable-function lookup returned an unexpected server setting")
+    _report_loadable_check_skipped(
+        "disabled",
+        "the server runs with performance_schema off, so "
+        "performance_schema.user_defined_functions reads as empty",
+        "start the server with performance_schema on",
+    )
+
+
+def _mysql_error_number(exc: Exception) -> int | None:
+    """The MySQL error number a driver exception carries, or ``None``.
+
+    PyMySQL puts the server's error number first in ``args``. The message
+    text is never read.
+    """
+    first = exc.args[0] if exc.args else None
+    return first if isinstance(first, int) and not isinstance(first, bool) else None
+
+
+def _report_loadable_check_skipped(reason: str, detail: str, remedy: str) -> None:
+    """Log that the loadable-function check did not run and the query continues.
+
+    WARNING the first time each ``reason`` is seen in this process, DEBUG after
+    that, so a role without the privilege does not add a warning to every query.
+    """
+    level = logging.DEBUG if reason in _loadable_check_warned else logging.WARNING
+    _loadable_check_warned.add(reason)
+    logger.log(
+        level,
+        "row-level-security check of MySQL loadable functions did not run: %s. A call to "
+        "a loadable function is not refused. To have it refused, %s; otherwise make sure "
+        "no loadable function on the server returns protected data. This is logged at "
+        "WARNING once per process and at DEBUG after that.",
+        detail,
+        remedy,
+    )
 
 
 def _sqlite_kind(cursor: Any, relation: exp.Table) -> str | None:

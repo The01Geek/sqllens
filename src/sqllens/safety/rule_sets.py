@@ -948,7 +948,10 @@ def redacted_refusal_text(exc: Exception) -> str:
     if isinstance(exc, RlsError):
         if "database views are not supported" in message:
             return REDACTED_VIEW
-        if "functions defined in the database" in message:
+        if (
+            "functions defined in the database" in message
+            or "loadable functions installed on the database server" in message
+        ):
             return REDACTED_ROUTINE
         if "could not verify" in message or "cannot verify" in message:
             return REDACTED_RELATION

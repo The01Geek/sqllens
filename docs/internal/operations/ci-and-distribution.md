@@ -31,7 +31,7 @@ The `unit` job runs once per Python version in a matrix of 3.11, 3.12, 3.13 and 
 5. On Python 3.12 only, runs the Node tests in `.github/tests/security-audit`.
 6. Runs `pytest -q`. `tests/conftest.py` leaves out `tests/connectors/`.
 
-Two more jobs run the connector tests against a real MySQL service container: `connectors` (check name `Connector tests (MySQL)`, image `mysql:8.0`) and `connectors-mysql84` (check name `Connector tests (MySQL 8.4)`, image `mysql:8.4`). Each sets `SQLLENS_TEST_MYSQL_URL`, turns on `log_bin_trust_function_creators` so the RLS test can create a stored function, creates a second database `sqllens_other` for the rule-set catalog tests, and runs `pytest -q tests/connectors -v`.
+Two more jobs run the connector tests against a real MySQL service container: `connectors` (check name `Connector tests (MySQL)`, image `mysql:8.0`) and `connectors-mysql84` (check name `Connector tests (MySQL 8.4)`, image `mysql:8.4`). Each sets `SQLLENS_TEST_MYSQL_URL`, turns on `log_bin_trust_function_creators` so the RLS test can create a stored function, creates a second database `sqllens_other` for the rule-set catalog tests, sets `SQLLENS_TEST_MYSQL_ADMIN_URL` to the service container's root account so the loadable-function tests can create and drop their own roles, and runs `pytest -q tests/connectors -v`.
 
 The `request-review` job posts a PRFlow review request after all three jobs pass. It runs only on a `pull_request` event, and only when all of these hold: the pull request is not a draft, its head branch is in this repository, the actor is not `dependabot[bot]`, and the `DEVFLOW_APP_ID` variable is set.
 

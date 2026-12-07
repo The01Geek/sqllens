@@ -19,6 +19,7 @@ from sqllens.safety import (
     RlsGuardRunner,
     RowCapRunner,
     UnsafeSqlError,
+    relations,
 )
 from sqllens.safety.relations import verify_base_tables
 from sqllens.safety.rls import apply_rls
@@ -457,16 +458,27 @@ def test_mysql_value_bearing_or_unqualified_views_stay_blocked(sql) -> None:
 
 
 class _FakeCatalog:
-    """Fake MySQL cursor answering the relation and routine lookups.
+    """Fake MySQL cursor answering the relation, routine and loadable-function lookups.
 
-    Every relation is a base table; ``routines`` holds routine names as stored,
-    matched against the lookup's parameters ignoring case, as the lookup's SQL
-    does. A match returns the stored name.
+    Every relation is a base table; ``routines`` holds stored-function names as
+    stored and ``loadable`` loadable-function names as registered, each matched
+    against its lookup's parameters ignoring case, as the lookup's SQL does. A
+    match returns the stored name. The loadable-function lookup raises
+    ``loadable_error`` when one is given, and otherwise answers
+    ``loadable_row`` when that is not ``...`` (``None`` for no row), else
+    ``(performance_schema, matched name or None)``.
     """
 
-    def __init__(self, routines=(), *, fail_on=None) -> None:
+    def __init__(
+        self, routines=(), *, fail_on=None, loadable=(), performance_schema=1,
+        loadable_error=None, loadable_row=...,
+    ) -> None:
         self.routines = set(routines)
         self.fail_on = fail_on
+        self.loadable = set(loadable)
+        self.performance_schema = performance_schema
+        self.loadable_error = loadable_error
+        self.loadable_row = loadable_row
         self.queries: list[tuple[str, tuple]] = []
         self._row = None
         self.closed = False
@@ -485,6 +497,15 @@ class _FakeCatalog:
             called = {n.lower() for n in params}
             matched = sorted(r for r in self.routines if r.lower() in called)
             self._row = (matched[0],) if matched else None
+        elif "performance_schema.user_defined_functions" in sql:
+            if self.loadable_error is not None:
+                raise self.loadable_error
+            called = {n.lower() for n in params}
+            matched = sorted(f for f in self.loadable if f.lower() in called)
+            self._row = (
+                (self.performance_schema, matched[0] if matched else None)
+                if self.loadable_row is ... else self.loadable_row
+            )
         else:
             raise AssertionError(f"unexpected catalog query: {sql}")
 
@@ -572,7 +593,9 @@ def test_quoted_database_routine_is_refused_after_rewrite() -> None:
         verify_base_tables(_catalog_connection(cursor), rewritten, dialect="mysql")
 
 
-@pytest.mark.parametrize("fail_on", ["information_schema.TABLES", "ROUTINES"])
+@pytest.mark.parametrize("fail_on", [
+    "information_schema.TABLES", "ROUTINES", "performance_schema.user_defined_functions",
+])
 def test_raising_relation_or_routine_lookup_fails_closed(fail_on, caplog) -> None:
     cursor = _FakeCatalog(fail_on=fail_on)
     with caplog.at_level(logging.WARNING, logger="sqllens.safety.relations"):
@@ -653,6 +676,216 @@ async def test_mysql_runner_refuses_database_routine_before_executing(monkeypatc
         RunSqlToolArgs(sql="SELECT count(*) FROM orders"), MagicMock(), require_base_tables=True
     )
     conns[-1].query_cursor.execute.assert_called_once_with("SELECT count(*) FROM orders")
+
+
+# ───────────────────────── MySQL loadable functions ─────────────────────────
+
+_LOADABLE_TABLE = "performance_schema.user_defined_functions"
+_LOADABLE_REFUSAL = "loadable functions installed on the database server"
+_FAILED_LOOKUP = "could not verify relation types or function calls"
+
+
+class _DriverError(Exception):
+    """Shaped like a PyMySQL error: ``args`` is ``(error number, message)``."""
+
+
+@pytest.fixture
+def loadable_warnings(monkeypatch):
+    """Start each test with no loadable-function warning logged yet in this process."""
+    warned: set[str] = set()
+    monkeypatch.setattr(relations, "_loadable_check_warned", warned)
+    return warned
+
+
+def _loadable_records(caplog) -> list[logging.LogRecord]:
+    return [r for r in caplog.records if "loadable functions did not run" in r.getMessage()]
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT tenant_dump()",
+    "SELECT TENANT_DUMP()",
+    "SELECT `Tenant_Dump` (1)",
+    "SELECT id FROM orders WHERE tenant_dump(id) > 0",
+    "SELECT count(*) FROM orders GROUP BY tenant_dump(id)",
+])
+def test_loadable_function_calls_are_refused_ignoring_case(sql) -> None:
+    cursor = _FakeCatalog(loadable={"Tenant_Dump"})
+    with pytest.raises(RlsError, match=_LOADABLE_REFUSAL) as error:
+        verify_base_tables(_catalog_connection(cursor), sql, dialect="mysql")
+    # The refusal names the function as registered, not as called.
+    assert "loadable function 'Tenant_Dump'" in str(error.value)
+    assert cursor.closed
+
+
+def test_loadable_function_lookup_is_one_parameterized_statement(loadable_warnings) -> None:
+    cursor = _FakeCatalog(loadable={"tenant_dump"})
+    verify_base_tables(
+        _catalog_connection(cursor), "SELECT upper(tenant_id) FROM orders", dialect="mysql"
+    )
+    lookups = [(sql, params) for sql, params in cursor.queries if _LOADABLE_TABLE in sql]
+    [(sql, params)] = lookups
+    assert "@@performance_schema" in sql
+    assert "upper" in params and "upper" not in sql.lower()
+    # It follows the stored-function lookup and takes the same names.
+    routine_sql, routine_params = cursor.queries[-2]
+    assert "ROUTINES" in routine_sql and routine_params == params
+    assert not loadable_warnings
+
+
+def test_statement_without_a_call_runs_no_loadable_function_lookup() -> None:
+    cursor = _FakeCatalog(loadable={"tenant_dump"})
+    verify_base_tables(_catalog_connection(cursor), "SELECT id FROM orders", dialect="mysql")
+    assert not any(_LOADABLE_TABLE in sql or "ROUTINES" in sql for sql, _ in cursor.queries)
+
+
+def test_stored_function_match_is_refused_before_the_loadable_lookup() -> None:
+    cursor = _FakeCatalog(routines={"tenant_dump"}, loadable={"tenant_dump"})
+    with pytest.raises(RlsError, match="functions defined in the database"):
+        verify_base_tables(_catalog_connection(cursor), "SELECT tenant_dump()", dialect="mysql")
+    assert not any(_LOADABLE_TABLE in sql for sql, _ in cursor.queries)
+
+
+@pytest.mark.parametrize("number", sorted(relations.LOADABLE_CATALOG_DENIED_ERRNOS))
+def test_role_that_may_not_read_the_loadable_catalog_is_allowed_with_one_warning(
+    number, caplog, loadable_warnings
+) -> None:
+    def check() -> _FakeCatalog:
+        cursor = _FakeCatalog(
+            loadable={"tenant_dump"},
+            loadable_error=_DriverError(number, "synthetic-private-driver-detail"),
+        )
+        verify_base_tables(_catalog_connection(cursor), "SELECT tenant_dump()", dialect="mysql")
+        return cursor
+
+    with caplog.at_level(logging.DEBUG, logger="sqllens.safety.relations"):
+        assert check().closed
+        check()
+    first, second = _loadable_records(caplog)
+    assert (first.levelno, second.levelno) == (logging.WARNING, logging.DEBUG)
+    message = first.getMessage()
+    assert f"MySQL error {number}" in message
+    assert "grant the role SELECT" in message and _LOADABLE_TABLE in message
+    assert "synthetic-private-driver-detail" not in message
+    assert first.exc_info is None
+
+
+@pytest.mark.parametrize("error", [
+    # ER_NO_SUCH_TABLE, and a lost connection.
+    _DriverError(1146, "synthetic-private-driver-detail"),
+    _DriverError(2013, "synthetic-private-driver-detail"),
+    # A privilege error is recognized by its number alone: neither its message
+    # text, a number given as text, a later argument nor ``True`` counts.
+    _DriverError(1045, "SELECT command denied to user; synthetic-private-driver-detail"),
+    _DriverError("1142", "synthetic-private-driver-detail"),
+    _DriverError("synthetic-private-driver-detail", 1142),
+    _DriverError(True, "synthetic-private-driver-detail"),
+    _DriverError(),
+])
+def test_any_other_loadable_lookup_error_fails_closed(error, caplog, loadable_warnings) -> None:
+    cursor = _FakeCatalog(loadable_error=error)
+    with caplog.at_level(logging.DEBUG, logger="sqllens.safety.relations"):
+        with pytest.raises(RlsError, match=_FAILED_LOOKUP) as refusal:
+            verify_base_tables(
+                _catalog_connection(cursor), "SELECT upper(tenant_id) FROM orders",
+                dialect="mysql",
+            )
+    assert "synthetic-private-driver-detail" not in str(refusal.value)
+    assert caplog.records[-1].exc_info is not None
+    assert not _loadable_records(caplog) and not loadable_warnings
+    assert cursor.closed
+
+
+def test_performance_schema_off_is_allowed_with_one_warning(caplog, loadable_warnings) -> None:
+    # With the Performance Schema off the table reads as empty, so "no match"
+    # does not mean "no such function".
+    with caplog.at_level(logging.DEBUG, logger="sqllens.safety.relations"):
+        for _ in range(2):
+            cursor = _FakeCatalog(performance_schema=0)
+            verify_base_tables(
+                _catalog_connection(cursor), "SELECT tenant_dump()", dialect="mysql"
+            )
+    first, second = _loadable_records(caplog)
+    assert (first.levelno, second.levelno) == (logging.WARNING, logging.DEBUG)
+    assert "performance_schema off" in first.getMessage()
+    assert "start the server with performance_schema on" in first.getMessage()
+
+
+def test_each_skip_reason_gets_its_own_warning(caplog, loadable_warnings) -> None:
+    denied = _FakeCatalog(loadable_error=_DriverError(1142, "synthetic"))
+    disabled = _FakeCatalog(performance_schema=0)
+    with caplog.at_level(logging.WARNING, logger="sqllens.safety.relations"):
+        for cursor in (denied, disabled, denied, disabled):
+            verify_base_tables(_catalog_connection(cursor), "SELECT upper('a')", dialect="mysql")
+    assert len(_loadable_records(caplog)) == 2
+    assert loadable_warnings == {"denied", "disabled"}
+
+
+def test_loadable_match_is_refused_even_with_performance_schema_off(loadable_warnings) -> None:
+    cursor = _FakeCatalog(loadable={"tenant_dump"}, performance_schema=0)
+    with pytest.raises(RlsError, match=_LOADABLE_REFUSAL):
+        verify_base_tables(_catalog_connection(cursor), "SELECT tenant_dump()", dialect="mysql")
+    assert not loadable_warnings
+
+
+@pytest.mark.parametrize("row", [None, (None, None), ("ON", None), (2, None)])
+def test_unreadable_loadable_lookup_answer_fails_closed(row, caplog, loadable_warnings) -> None:
+    cursor = _FakeCatalog(loadable_row=row)
+    with caplog.at_level(logging.WARNING, logger="sqllens.safety.relations"):
+        with pytest.raises(RlsError, match=_FAILED_LOOKUP):
+            verify_base_tables(
+                _catalog_connection(cursor), "SELECT upper('a')", dialect="mysql"
+            )
+    assert caplog.records[-1].exc_info is not None
+    assert not loadable_warnings
+
+
+async def test_flat_rls_refuses_a_loadable_function_before_executing(monkeypatch) -> None:
+    server = FakeMySQL(kinds={"orders": "BASE TABLE"}, loadable={"Tenant_Dump"})
+    server.install(monkeypatch)
+    guard = RlsGuardRunner(
+        ReadOnlyGuardRunner(RowCapRunner(mysql_runner(), max_rows=10), dialect="mysql"),
+        [_RULE],
+        dialect="mysql",
+    )
+    with pytest.raises(RlsError, match="loadable function 'Tenant_Dump'"):
+        await guard.run_sql(
+            RunSqlToolArgs(sql="SELECT tenant_dump(id) FROM orders"),
+            ToolContext.model_construct(metadata={}),
+        )
+    assert server.only_connection.query_cursors == []
+
+    server.loadable.clear()
+    await guard.run_sql(
+        RunSqlToolArgs(sql="SELECT tenant_dump(id) FROM orders"),
+        ToolContext.model_construct(metadata={}),
+    )
+    [query] = server.connections[-1].query_cursors
+    assert query.fetchmany_sizes
+
+
+async def test_flat_rls_runs_the_query_when_the_loadable_catalog_is_denied(
+    monkeypatch, caplog, loadable_warnings
+) -> None:
+    server = FakeMySQL(
+        kinds={"orders": "BASE TABLE"},
+        loadable={"tenant_dump"},
+        loadable_error=_DriverError(1142, "synthetic-private-driver-detail"),
+    )
+    server.install(monkeypatch)
+    guard = RlsGuardRunner(
+        ReadOnlyGuardRunner(RowCapRunner(mysql_runner(), max_rows=10), dialect="mysql"),
+        [_RULE],
+        dialect="mysql",
+    )
+    with caplog.at_level(logging.WARNING, logger="sqllens.safety.relations"):
+        await guard.run_sql(
+            RunSqlToolArgs(sql="SELECT upper(tenant_id) FROM orders"),
+            ToolContext.model_construct(metadata={}),
+        )
+    [query] = server.only_connection.query_cursors
+    assert query.fetchmany_sizes
+    [record] = _loadable_records(caplog)
+    assert record.levelno == logging.WARNING
 
 
 # ─────────────────── function denylist while rules are active ───────────────

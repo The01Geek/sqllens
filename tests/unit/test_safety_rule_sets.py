@@ -839,6 +839,15 @@ class _Raises(SqlRunner):
             guard.REDACTED_ROUTINE,
         ),
         (
+            RlsError(
+                "loadable functions installed on the database server are not supported while"
+                " row-level security is active; a call in this query matches the loadable"
+                " function 'leak'"
+            ),
+            RlsError,
+            guard.REDACTED_ROUTINE,
+        ),
+        (
             RlsError("could not prove row-level-security scoping for protected table 'orders'"),
             RlsError,
             guard.REDACTED_RLS,
@@ -869,6 +878,34 @@ async def test_redaction_passes_rule_set_refusals_and_database_errors_unchanged(
     with pytest.raises(RuntimeError) as info2:
         await _run(RefusalRedactingRunner(_Raises(db_error)), "SELECT 1")
     assert info2.value is db_error
+
+
+@pytest.mark.asyncio
+async def test_rule_set_mode_refuses_a_loadable_function_without_naming_it(
+    tmp_path, selected, monkeypatch, caplog
+) -> None:
+    """The MySQL runner's relation check refuses it; the redactor keeps its name out."""
+    from ._fake_pymysql import FakeMySQL, mysql_runner
+
+    server = FakeMySQL(kinds={"customers": "BASE TABLE"}, loadable={"Tenant_Dump"})
+    server.install(monkeypatch)
+    loaded = load_rule_sets(write_rule_set_file(tmp_path), database_url=MYSQL_URL)
+    chain = RefusalRedactingRunner(
+        RuleSetGuardRunner(ReadOnlyGuardRunner(mysql_runner(), dialect="mysql"), loaded)
+    )
+    sql = "SELECT tenant_dump(c.name) FROM customers c"
+    with caplog.at_level(logging.WARNING, logger="sqllens.safety.rule_sets"):
+        with pytest.raises(RlsError) as info:
+            await _run(chain, sql)
+    assert str(info.value) == guard.REDACTED_ROUTINE
+    assert server.only_connection.query_cursors == []
+    assert any("loadable function 'Tenant_Dump'" in r.getMessage() for r in caplog.records)
+
+    # The same statement runs once no loadable function has that name.
+    server.loadable.clear()
+    await _run(chain, sql)
+    [query] = server.connections[-1].query_cursors
+    assert query.fetchmany_sizes
 
 
 @pytest.mark.asyncio
