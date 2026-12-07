@@ -39,7 +39,6 @@ from sqllens.agent.core.user import User
 from sqllens.agent.factory import DEFAULT_USER_GROUP, _StaticUserResolver
 from sqllens.agent.integrations.anthropic.llm import AnthropicLlmService
 from sqllens.agent.integrations.chromadb.agent_memory import ChromaAgentMemory
-from sqllens.agent.integrations.local import LocalFileSystem
 from sqllens.agent.integrations.sql_threads import SqlWorkersBusyError
 from sqllens.agent.tools import (
     EmitChartTool,
@@ -203,10 +202,8 @@ def _agent(
     return agent, messages, store
 
 
-def _sql_tool(runner: SqlRunner, tmp_path: Path) -> RunSqlTool:
-    return RunSqlTool(
-        sql_runner=runner, file_system=LocalFileSystem(str(tmp_path / "scratch")), dialect="mysql"
-    )
+def _sql_tool(runner: SqlRunner) -> RunSqlTool:
+    return RunSqlTool(sql_runner=runner, dialect="mysql")
 
 
 @pytest.fixture
@@ -278,7 +275,6 @@ def _run_sql_log(caplog: pytest.LogCaptureFixture) -> list[BaseException | None]
 )
 async def test_connection_and_access_errors_reach_no_one_but_the_log(
     cfg: Any,
-    tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
     raised: Exception,
     fixed_text: str,
@@ -286,7 +282,7 @@ async def test_connection_and_access_errors_reach_no_one_but_the_log(
 ) -> None:
     runner = _ScriptedRunner(raised)
     agent, messages, store = _agent(
-        [_sql_tool(runner, tmp_path)], [_run_sql("SELECT id FROM orders"), _REPLY]
+        [_sql_tool(runner)], [_run_sql("SELECT id FROM orders"), _REPLY]
     )
 
     with caplog.at_level(logging.ERROR, logger="sqllens.agent.tools.run_sql"):
@@ -317,11 +313,11 @@ async def test_connection_and_access_errors_reach_no_one_but_the_log(
 
 
 async def test_syntax_error_reaches_the_model_unchanged_and_it_corrects(
-    cfg: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    cfg: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
     runner = _ScriptedRunner(_SYNTAX_ERROR, pd.DataFrame({"id": [1, 2]}))
     agent, messages, _ = _agent(
-        [_sql_tool(runner, tmp_path)],
+        [_sql_tool(runner)],
         [
             _run_sql("SELECT id FORM orders", "toolu_1"),
             _run_sql("SELECT id FROM orders", "toolu_2"),
@@ -355,18 +351,18 @@ class _VendorDriverError(Exception):
     "raised",
     [
         _VendorDriverError(f"could not open socket to {_HOST}:3306"),
-        OSError(13, "Permission denied", "/srv/sqllens-data/scratch/query_results.csv"),
+        OSError(13, "Permission denied", "/srv/sqllens-data/tls/client-key.pem"),
         # Classified by type, never by text: a look-alike message earns nothing.
         RuntimeError(str(_SYNTAX_ERROR)),
     ],
     ids=["unknown-type", "os-error", "look-alike-text"],
 )
 async def test_unrecognized_exception_gives_the_internal_error_text(
-    cfg: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture, raised: Exception
+    cfg: Any, caplog: pytest.LogCaptureFixture, raised: Exception
 ) -> None:
     runner = _ScriptedRunner(raised)
     agent, messages, _ = _agent(
-        [_sql_tool(runner, tmp_path)], [_run_sql("SELECT id FROM orders"), _REPLY]
+        [_sql_tool(runner)], [_run_sql("SELECT id FROM orders"), _REPLY]
     )
 
     with caplog.at_level(logging.ERROR, logger="sqllens.agent.tools.run_sql"):
@@ -380,13 +376,11 @@ async def test_unrecognized_exception_gives_the_internal_error_text(
     assert _run_sql_log(caplog) == [raised]
 
 
-async def test_guard_refusal_reaches_the_model_and_client_unchanged(
-    cfg: Any, tmp_path: Path
-) -> None:
+async def test_guard_refusal_reaches_the_model_and_client_unchanged(cfg: Any) -> None:
     refusal = "refusing to execute non-SELECT SQL: only SELECT statements are allowed (got Delete)"
     runner = _ScriptedRunner(UnsafeSqlError(refusal))
     agent, messages, _ = _agent(
-        [_sql_tool(runner, tmp_path)], [_run_sql("DELETE FROM orders"), _REPLY]
+        [_sql_tool(runner)], [_run_sql("DELETE FROM orders"), _REPLY]
     )
 
     client_text = await _failed_turn(cfg, agent)
@@ -395,7 +389,7 @@ async def test_guard_refusal_reaches_the_model_and_client_unchanged(
     assert f"Tool failed: {refusal}" in client_text
 
 
-async def test_rule_set_redaction_is_what_the_tool_returns(tmp_path: Path) -> None:
+async def test_rule_set_redaction_is_what_the_tool_returns() -> None:
     """With a rule-set file the redactor's text, and only it, is the tool's error."""
     named = UnsafeSqlError(
         "refusing to execute non-SELECT SQL: only SELECT statements are allowed (got Delete)"
@@ -404,7 +398,7 @@ async def test_rule_set_redaction_is_what_the_tool_returns(tmp_path: Path) -> No
     context = ToolContext.model_construct()
 
     for raised, expected in ((named, REDACTED_READ_ONLY), (listed, str(listed))):
-        tool = _sql_tool(RefusalRedactingRunner(_ScriptedRunner(raised)), tmp_path)
+        tool = _sql_tool(RefusalRedactingRunner(_ScriptedRunner(raised)))
         result = await tool.execute(context, RunSqlToolArgs(sql="SELECT id FROM payroll"))
         assert result.success is False
         assert result.error == expected
@@ -412,14 +406,14 @@ async def test_rule_set_redaction_is_what_the_tool_returns(tmp_path: Path) -> No
         assert "payroll" not in result.error
 
     # A database error the redactor lets through is still classified by the tool.
-    tool = _sql_tool(RefusalRedactingRunner(_ScriptedRunner(_TABLE_DENIED_ERROR)), tmp_path)
+    tool = _sql_tool(RefusalRedactingRunner(_ScriptedRunner(_TABLE_DENIED_ERROR)))
     result = await tool.execute(context, RunSqlToolArgs(sql="SELECT id FROM payroll"))
     assert result.error == ACCESS_ERROR_TEXT
 
 
-async def test_every_field_of_a_failed_run_sql_result_is_sanitized(tmp_path: Path) -> None:
+async def test_every_field_of_a_failed_run_sql_result_is_sanitized() -> None:
     """``error``, ``result_for_llm`` and the error notification carry one text."""
-    tool = _sql_tool(_ScriptedRunner(_CONNECT_ERROR), tmp_path)
+    tool = _sql_tool(_ScriptedRunner(_CONNECT_ERROR))
     result = await tool.execute(ToolContext.model_construct(), RunSqlToolArgs(sql="SELECT 1"))
 
     assert result.success is False
@@ -429,9 +423,9 @@ async def test_every_field_of_a_failed_run_sql_result_is_sanitized(tmp_path: Pat
     assert _HOST not in result.model_dump_json()
 
 
-async def test_empty_sql_is_refused_before_the_runner(tmp_path: Path) -> None:
+async def test_empty_sql_is_refused_before_the_runner() -> None:
     runner = _ScriptedRunner()
-    result = await _sql_tool(runner, tmp_path).execute(
+    result = await _sql_tool(runner).execute(
         ToolContext.model_construct(), RunSqlToolArgs(sql="   ")
     )
     assert result.success is False
