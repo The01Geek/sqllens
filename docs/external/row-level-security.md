@@ -176,7 +176,6 @@ If any `[[rls]]` block is malformed, validation fails with a clear message namin
   - Make sure no loadable function installed on the server returns data that your rules protect.
 
   SQL Lens blocks the query when this lookup fails for any other reason.
-- **SQLite RLS requires SQLite 3.37 or newer.** Virtual tables and their shadow tables are blocked, and unavailable relation metadata blocks the query.
 - **One process, one database, one configuration.** The rules in `sqllens.toml` apply to every request handled by that SQL Lens process. If you need per-database rules, run one SQL Lens process per database.
 - **No schema-qualified table names.** `table = "orders"` is supported; `table = "public.orders"` is not.
 - **Dynamic rules require caller-supplied metadata.** Both HTTP and stdio carry MCP metadata, but the calling application must supply the required keys.
@@ -187,4 +186,4 @@ If any `[[rls]]` block is malformed, validation fails with a clear message namin
 ## See also
 
 - **[Configuration reference](configuration.md)** for the full schema of `sqllens.toml`, including the `[[rls]]` section.
-- **[Getting started](getting-started.md)** for the minimal configuration needed to run SQL Lens against the bundled demo database.
+- **[Getting started](getting-started.md)** for the minimal configuration needed to run SQL Lens against the Chinook MySQL demo database.
