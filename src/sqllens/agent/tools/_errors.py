@@ -111,8 +111,10 @@ _CLIENT_ERROR_NUMBERS: frozenset[int] = frozenset(range(2000, 3000))
 # SQL Lens's own refusals: the guards' and the worker pool's. Each is raised
 # with text SQL Lens wrote for the model. The only other exception text a
 # refusal carries is sqlglot's error for a statement it cannot parse, which
-# quotes the statement, or for a dialect name it cannot resolve; a guard that
-# fails on an unexpected exception names only its type and logs the rest.
+# quotes the statement, or for a dialect name it cannot resolve. A guard that
+# fails on an unexpected exception logs it and leaves its message out of the
+# refusal: the rule-set guard's refusal names only the refusal's kind, and the
+# other guards' name only the exception's type.
 # ``UnsafeSqlError`` covers the read-only guard, the function denylist, the
 # whole-row guard and the rule-set guard (``RuleSetRefusal``); ``RlsError``
 # covers row-level security and the relation check. When a rule-set file is
