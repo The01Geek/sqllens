@@ -9,7 +9,10 @@ services:
       # Bound to loopback only. Change the left-hand port if 3306 is taken.
       - "127.0.0.1:3306:3306"
     volumes:
-      # Scripts run once, in file-name order, when the data volume is empty.
+      # The image runs these scripts in file-name order, and only while it
+      # initializes a new data volume on the first start. If that start fails
+      # or is interrupted, later starts do not run them again; `down -v`
+      # deletes the volume so the next start loads the data from scratch.
       - ./Chinook_MySql.sql:/docker-entrypoint-initdb.d/01-chinook.sql:ro
       - ./demo-user.sql:/docker-entrypoint-initdb.d/02-demo-user.sql:ro
       - chinook-data:/var/lib/mysql
@@ -25,9 +28,11 @@ services:
         - -pchinook_reader
         - -e
         - SELECT 1 FROM Chinook.Album LIMIT 1
+      # start_period plus retries x interval: `up --wait` gives up on a
+      # database that does not answer after about two and a half minutes.
       interval: 5s
       timeout: 5s
-      retries: 60
+      retries: 24
       start_period: 30s
 
 volumes:

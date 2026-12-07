@@ -37,7 +37,7 @@ sqllens serve -c examples/mysql-demo/sqllens.toml
 
 `--wait` returns once the database answers queries. The demo configuration connects through `mysql+pymysql://chinook_reader:chinook_reader@127.0.0.1:3306/Chinook`, a demo user whose only privilege is `SELECT` on the `Chinook` database. The server starts on standard input and output and waits for an MCP client to connect.
 
-To stop the database, how to change its port when 3306 is taken, and more sample questions, see `examples/mysql-demo/README.md`.
+To stop the database, what to do when it does not become healthy, how to change its port when 3306 is taken, and more sample questions, see `examples/mysql-demo/README.md`.
 
 ## 3. Wire up your assistant
 

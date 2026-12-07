@@ -28,7 +28,7 @@ export SQLLENS_LLM__API_KEY=sk-ant-...
 sqllens serve -c examples/mysql-demo/sqllens.toml
 ```
 
-The demo config connects read-only through `mysql+pymysql://chinook_reader:chinook_reader@127.0.0.1:3306/Chinook`. The server is now live on **stdio**. Point an MCP client at the process and ask: *"How many albums did AC/DC release?"* The answer is 2. More sample questions, and how to stop the container or change its port, are in [`examples/mysql-demo/README.md`](examples/mysql-demo/README.md).
+The demo config connects read-only through `mysql+pymysql://chinook_reader:chinook_reader@127.0.0.1:3306/Chinook`. The server is now live on **stdio**. Point an MCP client at the process and ask: *"How many albums did AC/DC release?"* The answer is 2. More sample questions, and how to stop the container, change its port or reset a start that does not become healthy, are in [`examples/mysql-demo/README.md`](examples/mysql-demo/README.md).
 
 To use your own database instead, point `database.url` at a MySQL 8.0+ server.
 

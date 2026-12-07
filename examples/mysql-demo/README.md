@@ -17,7 +17,9 @@ docker compose -f examples/mysql-demo/compose.yaml up -d --wait
 
 The first start pulls the `mysql:8.0` image and loads the Chinook data, which
 takes a minute or two; `--wait` returns once the database answers queries.
-Later starts reuse the loaded data and take a few seconds.
+Later starts reuse the loaded data and take a few seconds. If the command does
+not report the database as healthy, see
+[The start does not become healthy](#the-start-does-not-become-healthy).
 
 The container publishes MySQL on `127.0.0.1:3306` only, with a demo user
 `chinook_reader` (password `chinook_reader`) whose only privilege is `SELECT`
@@ -56,7 +58,46 @@ docker compose -f examples/mysql-demo/compose.yaml down       # keep the loaded 
 docker compose -f examples/mysql-demo/compose.yaml down -v    # also delete the data volume
 ```
 
+## The start does not become healthy
+
+If the start command does not report the database as healthy, read the
+container log:
+
+```bash
+docker compose -f examples/mysql-demo/compose.yaml logs mysql
+```
+
+When the database does not answer, the start command gives up after about two
+and a half minutes with `container mysql-demo-mysql-1 is unhealthy`. The
+container keeps running.
+
+The MySQL image loads the Chinook data and creates the demo user only on the
+first start of a new data volume. If that first start fails or is interrupted,
+for example because the container stopped while the data was loading, later
+starts do not load the data again, and the database never becomes healthy.
+Delete the data volume and start again:
+
+```bash
+docker compose -f examples/mysql-demo/compose.yaml down -v
+docker compose -f examples/mysql-demo/compose.yaml up -d --wait
+```
+
+On a slow machine the data can still be loading when the start command gives
+up. The last `[Entrypoint]` line in the log then ends with
+`running /docker-entrypoint-initdb.d/01-chinook.sql`. Do not delete the volume
+in that case. Wait until the log shows
+`MySQL init process done. Ready for start up.`, then run the start command
+again a few seconds later.
+
 ## Port 3306 already in use
+
+The start command can report the database as healthy while another program
+still holds port 3306; `sqllens validate --check-db` then fails or hangs. To
+see what is listening on the port on macOS:
+
+```bash
+lsof -nP -iTCP:3306 -sTCP:LISTEN
+```
 
 If something else on your machine listens on port 3306, change the host side
 of the port mapping in `compose.yaml`, for example to 3307:
