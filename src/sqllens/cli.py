@@ -242,10 +242,12 @@ def serve(
         err_console.print("[yellow]Preflight skipped (--no-preflight).[/yellow]")
     else:
         try:
-            run_preflight(cfg)
+            warnings = run_preflight(cfg)
         except PreflightError as e:
             err_console.print(f"[red]Preflight failed:[/red] {escape(str(e))}")
             raise typer.Exit(code=2) from e
+        for warning in warnings or []:
+            logging.getLogger("sqllens.preflight").warning(warning)
     run(cfg)
 
 
@@ -302,7 +304,7 @@ def validate(
     for name in _unconfirmed_rule_sets(cfg):
         err_console.print(f"[yellow]Warning:[/yellow] {escape(_unconfirmed_message(name))}")
 
-    selected: list[tuple[str, Callable[..., None]]] = []
+    selected: list[tuple[str, Callable[..., list[str] | None]]] = []
     if check_db:
         selected.append(("database", probe_database))
     if check_llm:
@@ -314,10 +316,12 @@ def validate(
 
     for label, probe in selected:
         try:
-            probe(cfg)
+            warnings = probe(cfg)
         except PreflightError as e:
             err_console.print(f"[red]Preflight failed:[/red] {escape(str(e))}")
             raise typer.Exit(code=2) from e
+        for warning in warnings or []:
+            err_console.print(f"[yellow]Warning:[/yellow] {escape(warning)}")
         console.print(f"  [green]{label} OK[/green]")
 
     # Exit-code contract: 0 = OK, 1 = parses but would fail to start (api_key

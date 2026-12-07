@@ -17,7 +17,9 @@ existing ``chroma.sqlite3`` is opened for writing but left unchanged. Even
 download stays lazy. The remaining probes are non-mutating, except that a
 ``read_only = false`` SQLite probe creates a missing database file: open and
 immediately close a connection (no query, except the rule-set catalog check
-when a rule-set file is configured; a read-only SQLite probe reads the
+when a rule-set file is configured and, on MySQL while ``[[rls]]`` rules or
+a rule-set file are configured, one loadable-function lookup whose outcome
+is a warning, never a failure; a read-only SQLite probe reads the
 schema header), construct the LLM client (no
 API round-trip), and build the authenticator (catches bearer-mode configs
 missing a token).
@@ -39,6 +41,7 @@ from sqllens.rule_sets import (
     check_catalog,
     mysql_connect_kwargs,
 )
+from sqllens.safety.relations import loadable_function_check_warning
 
 Subsystem = Literal["database", "llm", "memory", "auth"]
 
@@ -90,7 +93,7 @@ def _probe_sqlite(url: str, *, read_only: bool) -> None:
         ) from exc
 
 
-def probe_database(cfg: Config) -> None:
+def probe_database(cfg: Config) -> list[str]:
     """Open and immediately close a connection to the configured database.
 
     Without a rule-set file, runs no SQL of its own against MySQL (the
@@ -99,13 +102,22 @@ def probe_database(cfg: Config) -> None:
     reachability. With a rule-set file configured, reads
     ``information_schema`` on that connection to confirm every listed table
     and column exists as listed (``sqllens.rule_sets.check_catalog``); a
-    mismatch, or a catalog read that fails, raises ``PreflightError``. A read-only
+    mismatch, or a catalog read that fails, raises ``PreflightError``. With
+    ``[[rls]]`` rules or a rule-set file configured on MySQL, also runs the
+    loadable-function lookup the relation check runs per statement
+    (``sqllens.safety.relations.loadable_function_check_warning``); when that
+    check cannot run, the reason is returned as a warning and the probe still
+    passes. A read-only
     SQLite probe does read the schema header (``PRAGMA schema_version``) so a
     directory or a non-empty non-database file fails here. For MySQL the connect
     timeout is bounded by ``_DB_CONNECT_TIMEOUT_SECONDS`` so a wedged host
     can't extend startup indefinitely; SQLite has no connect-timeout knob
     (the underlying ``open()`` is unbounded on a wedged remote mount but
     effectively instant for local files).
+
+    Returns:
+        Warnings for the operator: conditions that do not stop the server
+        from starting. Empty when there are none.
 
     Raises:
         PreflightError: with ``subsystem='database'`` and a detail that names
@@ -121,7 +133,7 @@ def probe_database(cfg: Config) -> None:
 
     if scheme.startswith("sqlite"):
         _probe_sqlite(url, read_only=cfg.database.read_only)
-        return
+        return []
 
     if scheme.startswith("mysql"):
         try:
@@ -152,7 +164,13 @@ def probe_database(cfg: Config) -> None:
             rule_sets = cfg.rule_sets.loaded
             if rule_sets is not None:
                 _check_rule_set_catalog(connection, rule_sets)
-        return
+            if cfg.rls or rule_sets is not None:
+                # Row rules are active, so the runners will ask for the
+                # relation check on every statement.
+                warning = loadable_function_check_warning(connection)
+                if warning is not None:
+                    return [warning]
+        return []
 
     raise PreflightError(
         "database",
@@ -291,13 +309,19 @@ def probe_auth(cfg: Config) -> None:
 _PROBES = (probe_database, probe_llm, probe_memory, probe_auth)
 
 
-def run_preflight(cfg: Config) -> None:
+def run_preflight(cfg: Config) -> list[str]:
     """Run every probe in order, raising at the first failure.
+
+    Returns the warnings the probes reported (today only ``probe_database``
+    reports any): conditions the operator should see that do not stop the
+    server from starting.
 
     Ordering is most-likely-to-fail first: a typo in ``database.url`` or
     ``llm.api_key`` is the common operator mistake; ``memory.persist_dir``
     and ``auth.mode`` rarely change. Surfacing the noisy edges early means
     the operator doesn't wait on slower probes to learn about a config typo.
     """
+    warnings: list[str] = []
     for probe in _PROBES:
-        probe(cfg)
+        warnings.extend(probe(cfg) or [])
+    return warnings

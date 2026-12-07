@@ -126,7 +126,9 @@ def server() -> Iterator[_Server]:
                 cursor.execute(extra_grants[role].format(user=account))
         yield _Server(host, port, database, table, str(row[0]), passwords)
     finally:
-        # One statement at a time, so a failed DROP does not skip the rest.
+        # One statement at a time, so a failed DROP does not skip the rest; a
+        # failure then fails the run, because the server is shared.
+        failed: list[str] = []
         for statement in [
             *(f"DROP USER IF EXISTS '{user}'@'%'" for user, _ in passwords.values()),
             f"DROP TABLE IF EXISTS `{database}`.{table}",
@@ -134,8 +136,14 @@ def server() -> Iterator[_Server]:
             try:
                 cursor.execute(statement)
             except pymysql.err.MySQLError as cleanup_error:
-                print(f"fixture cleanup failed: {statement}: {cleanup_error}")
+                failed.append(f"{statement}: {type(cleanup_error).__name__} "
+                              f"{cleanup_error.args[:1]}")
         admin.close()
+        if failed:
+            raise RuntimeError(
+                "loadable-function fixture cleanup left objects on the server: "
+                + "; ".join(failed)
+            )
 
 
 @pytest.fixture(autouse=True)
@@ -264,3 +272,35 @@ async def test_rule_set_mode_still_runs_queries_for_a_restricted_role(
     assert sorted(rows) == [["ADA"], ["BO"]]
     [report] = _skip_reports(caplog)
     assert "MySQL error 1142" in report.getMessage()
+
+
+# --- the startup check ------------------------------------------------------------------
+
+
+def _startup_warnings(server: _Server, role: str, tmp_path: Path) -> list[str]:
+    """What ``sqllens serve`` preflight reports for ``role`` with one ``[[rls]]`` rule."""
+    from sqllens.config import Config, DatabaseConfig, LLMConfig, MemoryConfig
+    from sqllens.preflight import probe_database
+
+    return probe_database(Config(
+        database=DatabaseConfig(url=server.url(role)),
+        llm=LLMConfig(),
+        memory=MemoryConfig(persist_dir=tmp_path / "chroma"),
+        rls=[RlsRule(table=server.table, column="tenant_id", value="alpha")],
+    ))
+
+
+async def test_preflight_reports_nothing_for_a_role_with_the_grant(server, tmp_path) -> None:
+    assert _startup_warnings(server, "reader", tmp_path) == []
+
+
+@pytest.mark.parametrize(("role", "number"), [("restricted", 1142), ("column_only", 1143)])
+async def test_preflight_passes_with_a_warning_for_a_role_without_the_grant(
+    server, tmp_path, role: str, number: int
+) -> None:
+    [warning] = _startup_warnings(server, role, tmp_path)
+    assert "cannot refuse calls to MySQL loadable functions" in warning
+    assert f"MySQL error {number}" in warning
+    assert "grant the role SELECT on that table" in warning
+    # The account name the server's own message would carry is not repeated.
+    assert server.passwords[role][0] not in warning

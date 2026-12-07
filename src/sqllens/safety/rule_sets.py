@@ -75,6 +75,7 @@ from sqllens.safety.readonly import (
     assert_no_denied_functions,
     uses_table_shorthand,
 )
+from sqllens.safety.relations import LOADABLE_FUNCTION_REFUSAL
 from sqllens.safety.rls import RlsError
 from sqllens.safety.whole_row import WHOLE_ROW_REFUSAL, WholeRowSelectError
 
@@ -950,7 +951,7 @@ def redacted_refusal_text(exc: Exception) -> str:
             return REDACTED_VIEW
         if (
             "functions defined in the database" in message
-            or "loadable functions installed on the database server" in message
+            or LOADABLE_FUNCTION_REFUSAL in message
         ):
             return REDACTED_ROUTINE
         if "could not verify" in message or "cannot verify" in message:

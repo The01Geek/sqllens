@@ -25,7 +25,7 @@ from sqllens.preflight import (
 
 `PreflightError(subsystem, detail)` exposes `.subsystem` (`Literal["database", "llm", "memory", "auth"]`) and `.detail` (the client-facing diagnostic). Its `__str__` is `f"{subsystem}: {detail}"`, which the CLI prefixes with `Preflight failed:` for the user-facing line.
 
-Each `probe_*` accepts a fully-loaded `Config` and returns `None` on success, raising `PreflightError` otherwise. The originating driver exception is chained via `__cause__` so callers that re-raise (or `pytest -s` runs) still see the full traceback.
+Each `probe_*` accepts a fully-loaded `Config` and raises `PreflightError` on failure. On success `probe_database` returns a list of warnings (empty when there are none) and the other three return `None`. A warning is a condition the operator should see that does not stop the server from starting; today the only one is the loadable-function check described under `probe_database`. The originating driver exception is chained via `__cause__` so callers that re-raise (or `pytest -s` runs) still see the full traceback.
 
 ### Exception-narrowing contract
 
@@ -38,13 +38,13 @@ Connection probes catch the driver / SDK exception base for the subsystem they v
 | `probe_llm` | `anthropic.AnthropicError` | everything else, including `ImportError` from `import anthropic` or `from sqllens.agent.integrations import AnthropicLlmService` — these imports are deliberately kept **outside** the `try` block so a packaging breakage doesn't masquerade as an "llm" subsystem failure |
 | `probe_auth` | `ValueError` (and a residual `Exception` catch for parity with `build_authenticator`'s historic surface) | n/a |
 
-`run_preflight(cfg)` runs the four probes in a fixed order — `database → llm → memory → auth` — and short-circuits at the first failure. Ordering is most-likely-to-fail first: DSN typos and missing API keys are the common operator mistakes; the Chroma persist dir and auth mode rarely change.
+`run_preflight(cfg)` runs the four probes in a fixed order — `database → llm → memory → auth` — and short-circuits at the first failure. When every probe passes it returns the warnings they reported. Ordering is most-likely-to-fail first: DSN typos and missing API keys are the common operator mistakes; the Chroma persist dir and auth mode rarely change.
 
 ## What each probe does (and doesn't do)
 
 ### `probe_database`
 
-Opens and immediately closes a connection to `cfg.database.url`. **Runs no query of its own** (except the SQLite read-only schema-header read described below and, on MySQL with `[rule_sets] file` set, the rule-set catalog check; on MySQL the driver's connect still sends its own session setup statements, such as `SET NAMES`) — that would burn a round-trip and could trigger permission errors unrelated to reachability.
+Opens and immediately closes a connection to `cfg.database.url`. **Runs no query of its own** (except the SQLite read-only schema-header read described below and, on MySQL, the rule-set catalog check with `[rule_sets] file` set and one loadable-function lookup with `[[rls]]` rules or `[rule_sets] file` set; on MySQL the driver's connect still sends its own session setup statements, such as `SET NAMES`) — that would burn a round-trip and could trigger permission errors unrelated to reachability.
 
 Scheme handling:
 
@@ -56,6 +56,8 @@ Scheme handling:
 A URL with no `://` separator fails fast with `database.url is missing the '://' separator`, and a scheme that starts with neither `sqlite` nor `mysql` with `unsupported database scheme (expected sqlite/mysql)`, rather than reaching the driver. Any scheme starting with `mysql`, `mysqlx` included, goes to the MySQL branch. Config loading refuses all of these except `mysql`/`mysql+…` and `sqlite…` first (see [config-loading.md](config-loading.md)), so the probe meets the others only from a programmatic caller that built the config without validation.
 
 The 5-second connect timeout (`_DB_CONNECT_TIMEOUT_SECONDS`) bounds how long a wedged host can extend startup. SQLite gets the same value passed for completeness even though it doesn't apply — the file open is unbounded on a wedged remote mount, but operators using SQLite over NFS already know what they signed up for.
+
+**Loadable-function check (warning only).** With `[[rls]]` rules or a rule-set file configured on MySQL, the probe then calls `loadable_function_check_warning` (`src/sqllens/safety/relations.py`) on the same connection: the lookup the relation check runs per statement, run once. If the role may not read `performance_schema.user_defined_functions` (MySQL error 1142 or 1143 on a PyMySQL error) or the server runs with `performance_schema` off, calls to MySQL loadable functions are not refused under row rules, and the probe returns one warning naming the reason and the remedy. The probe still passes. That function never raises, so a lookup that fails any other way is a warning as well, not a `PreflightError`. Why this is a warning and not a failure is in [row-level-security.md](../database-connectors/row-level-security.md#database-relation-checks).
 
 ### `probe_llm`
 
@@ -95,7 +97,7 @@ For stdio mode this is the only place the auth config is exercised before the fi
 
 ### `sqllens serve`
 
-Runs `run_preflight(cfg)` after `Config.load` and the `cfg.llm.api_key is None` gate, before `run(cfg)`. On `PreflightError`:
+Runs `run_preflight(cfg)` after `Config.load` and the `cfg.llm.api_key is None` gate, before `run(cfg)`. Each warning it returns is logged at WARNING on the `sqllens.preflight` logger, and the server starts. On `PreflightError`:
 
 ```
 Preflight failed: <subsystem>: <detail>
@@ -122,7 +124,7 @@ Schema validation is always run. Four opt-in flags select preflight probes:
 | `--check-memory` | `probe_memory` |
 | `--check-auth` | `probe_auth` |
 
-Each selected probe prints `<label> OK` in green on success, or `Preflight failed: <subsystem>: <detail>` and exits 2 on failure. The probes run in the order the flags appear in the source (db → llm → memory → auth) — same as `run_preflight`.
+Each selected probe prints `<label> OK` in green on success, after one `Warning: <text>` line on stderr for each warning it returned (the exit code stays 0), or `Preflight failed: <subsystem>: <detail>` and exits 2 on failure. The probes run in the order the flags appear in the source (db → llm → memory → auth) — same as `run_preflight`.
 
 `validate` without any `--check-*` flag remains structural-only, preserving its existing CI-friendly contract (no DB, no LLM, no Chroma I/O).
 

@@ -30,13 +30,19 @@ def _load_settings():
     return module
 
 
-@pytest.mark.parametrize("name", ["SQLLENS_TEST_MYSQL_URL", "SQLLENS_TEST_MYSQL_OTHER_DATABASE"])
+@pytest.mark.parametrize("name", [
+    "SQLLENS_TEST_MYSQL_URL",
+    "SQLLENS_TEST_MYSQL_OTHER_DATABASE",
+    "SQLLENS_TEST_MYSQL_ADMIN_URL",
+])
 @pytest.mark.parametrize("value", [None, ""])
 def test_missing_setting_fails_naming_it(
     monkeypatch: pytest.MonkeyPatch, name: str, value: str | None
 ) -> None:
     settings = _load_settings()
-    assert name in (settings.MYSQL_URL, settings.MYSQL_OTHER_DATABASE)
+    assert name in (
+        settings.MYSQL_URL, settings.MYSQL_OTHER_DATABASE, settings.MYSQL_ADMIN_URL
+    )
     if value is None:
         monkeypatch.delenv(name, raising=False)
     else:

@@ -7,6 +7,7 @@ import logging
 import sqlite3
 from unittest.mock import MagicMock, Mock
 
+import pymysql
 import pytest
 
 from sqllens.agent.capabilities.sql_runner import RunSqlToolArgs
@@ -24,7 +25,7 @@ from sqllens.safety import (
 from sqllens.safety.relations import verify_base_tables
 from sqllens.safety.rls import apply_rls
 
-from ._fake_pymysql import FakeMySQL, install_fake_pymysql, mysql_runner
+from ._fake_pymysql import FakeMySQL, FakeMySQLError, install_fake_pymysql, mysql_runner
 
 _RULE = RlsRule(table="orders", column="tenant_id", value="alpha")
 
@@ -685,8 +686,12 @@ _LOADABLE_REFUSAL = "loadable functions installed on the database server"
 _FAILED_LOOKUP = "could not verify relation types or function calls"
 
 
-class _DriverError(Exception):
-    """Shaped like a PyMySQL error: ``args`` is ``(error number, message)``."""
+class _DriverError(pymysql.MySQLError):
+    """A PyMySQL error: ``args`` is ``(error number, message)``."""
+
+
+class _NotADriverError(Exception):
+    """Carries a number the same way, but is not a PyMySQL error."""
 
 
 @pytest.fixture
@@ -780,6 +785,10 @@ def test_role_that_may_not_read_the_loadable_catalog_is_allowed_with_one_warning
     _DriverError("synthetic-private-driver-detail", 1142),
     _DriverError(True, "synthetic-private-driver-detail"),
     _DriverError(),
+    # Nor does a privilege number on an exception that is not a PyMySQL error.
+    _NotADriverError(1142, "synthetic-private-driver-detail"),
+    RuntimeError(1143, "synthetic-private-driver-detail"),
+    OSError(1142, "synthetic-private-driver-detail"),
 ])
 def test_any_other_loadable_lookup_error_fails_closed(error, caplog, loadable_warnings) -> None:
     cursor = _FakeCatalog(loadable_error=error)
@@ -866,10 +875,11 @@ async def test_flat_rls_refuses_a_loadable_function_before_executing(monkeypatch
 async def test_flat_rls_runs_the_query_when_the_loadable_catalog_is_denied(
     monkeypatch, caplog, loadable_warnings
 ) -> None:
+    # The installed fake stands in for PyMySQL, so its error class is the driver's.
     server = FakeMySQL(
         kinds={"orders": "BASE TABLE"},
         loadable={"tenant_dump"},
-        loadable_error=_DriverError(1142, "synthetic-private-driver-detail"),
+        loadable_error=FakeMySQLError(1142, "synthetic-private-driver-detail"),
     )
     server.install(monkeypatch)
     guard = RlsGuardRunner(
@@ -886,6 +896,91 @@ async def test_flat_rls_runs_the_query_when_the_loadable_catalog_is_denied(
     assert query.fetchmany_sizes
     [record] = _loadable_records(caplog)
     assert record.levelno == logging.WARNING
+
+
+async def test_real_driver_error_is_not_a_privilege_error_under_another_driver(
+    monkeypatch, caplog, loadable_warnings
+) -> None:
+    # With the fake installed as ``pymysql``, a real PyMySQL error is some other
+    # library's exception: its number alone does not switch the check off.
+    server = FakeMySQL(
+        kinds={"orders": "BASE TABLE"},
+        loadable_error=_DriverError(1142, "synthetic-private-driver-detail"),
+    )
+    server.install(monkeypatch)
+    with pytest.raises(RlsError, match=_FAILED_LOOKUP):
+        await mysql_runner().run_sql(
+            RunSqlToolArgs(sql="SELECT upper(tenant_id) FROM orders"),
+            MagicMock(),
+            require_base_tables=True,
+        )
+    assert server.only_connection.query_cursors == []
+    assert not loadable_warnings
+
+
+# ── startup check ──
+
+
+def test_startup_check_reports_nothing_when_the_lookup_works(loadable_warnings) -> None:
+    cursor = _FakeCatalog(loadable={"tenant_dump"})
+    assert relations.loadable_function_check_warning(_catalog_connection(cursor)) is None
+    [(sql, params)] = cursor.queries
+    assert _LOADABLE_TABLE in sql and params == ("",)
+    assert cursor.closed and not loadable_warnings
+
+
+@pytest.mark.parametrize(("catalog", "expected"), [
+    (
+        {"loadable_error": _DriverError(1142, "synthetic-private-driver-detail")},
+        ("MySQL error 1142", "grant the role SELECT on that table"),
+    ),
+    (
+        {"loadable_error": _DriverError(1143, "synthetic-private-driver-detail")},
+        ("MySQL error 1143", "grant the role SELECT on that table"),
+    ),
+    (
+        {"performance_schema": 0},
+        ("performance_schema off", "start the server with performance_schema on"),
+    ),
+])
+def test_startup_check_says_why_the_check_cannot_run_and_the_remedy(
+    catalog, expected, caplog, loadable_warnings
+) -> None:
+    cursor = _FakeCatalog(**catalog)
+    with caplog.at_level(logging.DEBUG, logger="sqllens.safety.relations"):
+        warning = relations.loadable_function_check_warning(_catalog_connection(cursor))
+    assert warning is not None
+    assert warning.startswith("row-level security cannot refuse calls to MySQL loadable")
+    for text in (*expected, _LOADABLE_TABLE, "Queries still run"):
+        assert text in warning
+    assert "synthetic-private-driver-detail" not in warning
+    # It returns its text and leaves the per-query log state alone.
+    assert not caplog.records and not loadable_warnings
+    assert cursor.closed
+
+
+@pytest.mark.parametrize("catalog", [
+    {"loadable_error": _DriverError(1146, "synthetic-private-driver-detail")},
+    {"loadable_error": _NotADriverError(1142, "synthetic-private-driver-detail")},
+    {"loadable_row": None},
+    {"loadable_row": (2, None)},
+])
+def test_startup_check_reports_any_other_failure_without_raising(catalog) -> None:
+    cursor = _FakeCatalog(**catalog)
+    warning = relations.loadable_function_check_warning(_catalog_connection(cursor))
+    assert warning is not None
+    assert "could not look up MySQL loadable functions at startup" in warning
+    assert "every query that calls a function is refused" in warning
+    assert "synthetic-private-driver-detail" not in warning
+    assert cursor.closed
+
+
+def test_startup_check_reports_a_connection_that_gives_no_cursor() -> None:
+    connection = Mock()
+    connection.cursor.side_effect = _DriverError(2013, "synthetic-private-driver-detail")
+    warning = relations.loadable_function_check_warning(connection)
+    assert warning is not None and "_DriverError" in warning
+    assert "synthetic-private-driver-detail" not in warning
 
 
 # ─────────────────── function denylist while rules are active ───────────────

@@ -347,7 +347,7 @@ By default `validate` checks only that the file parses and the fields are well-t
 
 | Flag | What it checks |
 |---|---|
-| `--check-db` | Opens and immediately closes a connection to `database.url`. For SQLite with `read_only = true`, opens the file read-only and reads its schema header, so a missing file (or a file that is not a SQLite database) fails with an error naming the path instead of creating an empty database. With `read_only = false`, a plain open creates a missing file. |
+| `--check-db` | Opens and immediately closes a connection to `database.url`. For SQLite with `read_only = true`, opens the file read-only and reads its schema header, so a missing file (or a file that is not a SQLite database) fails with an error naming the path instead of creating an empty database. With `read_only = false`, a plain open creates a missing file. On MySQL with `[[rls]]` rules or a rule-set file configured, also checks whether SQL Lens can refuse calls to MySQL loadable functions, and prints a `Warning:` line when it cannot; the check still passes (see [Row-Level Security: Limitations](row-level-security.md#limitations)). |
 | `--check-llm` | Constructs the Anthropic client. Does not call the API. |
 | `--check-memory` | Confirms the Chroma `persist_dir` exists and is writable and, when the directory already holds a memory store, that its `chroma.sqlite3` file is writable by the process running the check. Does not change the file. |
 | `--check-auth` | Builds the configured authenticator, catching mistakes such as `bearer` mode with no token. |
@@ -356,7 +356,7 @@ Each selected check prints `<name> OK` in green on success. On failure, the comm
 
 ## Startup preflight on `sqllens serve`
 
-When you run `sqllens serve`, the same four checks above run automatically after the configuration file is parsed and before the transport binds. Any failure exits with code 2 and a `Preflight failed: <subsystem>: <detail>` message, so an unreachable database, a typo in the API key, an unwritable Chroma directory, an existing memory store file the server cannot write, or a missing bearer token surfaces at startup rather than on the first question your assistant asks.
+When you run `sqllens serve`, the same four checks above run automatically after the configuration file is parsed and before the transport binds. Any failure exits with code 2 and a `Preflight failed: <subsystem>: <detail>` message, so an unreachable database, a typo in the API key, an unwritable Chroma directory, an existing memory store file the server cannot write, or a missing bearer token surfaces at startup rather than on the first question your assistant asks. One condition is reported as a logged warning instead of a failure, and the server still starts: with row-level security rules or a rule-set file on MySQL, SQL Lens being unable to refuse calls to MySQL loadable functions (see [Row-Level Security: Limitations](row-level-security.md#limitations)).
 
 The memory check tests the access of the process that runs it. `sqllens validate --check-memory` therefore reports the server's access only when you run it as the user the server runs as. The Docker image runs as the non-root `sqllens` user (uid 1000), so a store file left owned by `root` in a bind-mounted `persist_dir` (for example after a container once ran as root) fails the check:
 
