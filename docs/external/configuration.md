@@ -252,7 +252,6 @@ The built-in entries are: `password`, `passwd`, `pwd`, `passcode`, `secret`, `to
 - a secret column whose result label is a different name: an alias (`password_hash AS h`), a view's column name, or, in a UNION, the first branch's label for a column a later branch fills;
 - a label whose words run together (`passwordhash`), or whose acronym plural runs into the next word (`OTPsCount` splits as ot, ps, count);
 - a secret column whose label contains none of the entries;
-- values repeated in a database error message;
 - sampled values returned by catalog statistics views, such as the histograms in MySQL's `information_schema.COLUMN_STATISTICS`.
 
 Contact columns such as email, phone and IP address are not masked unless you add them to `extra_words`. Masking is a safety net, not access control: grant the SQL Lens database user access only to the columns it needs.

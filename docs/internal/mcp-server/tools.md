@@ -175,7 +175,7 @@ The agent's own clarifying question does not take this path. The rule for when t
 |---|---|
 | `CHAT_INPUT_UPDATE` | Surface the `placeholder` as a prompt — **unless** it is one of the generic placeholders the agent emits when a turn ends, normally or on its error and repeated-invalid-tool-call stop paths (`_GENERIC_INPUT_PLACEHOLDERS`: `"ask a question..."`, `"ask a follow-up question..."`, `"continue the task or ask me something else..."`, `"try again..."`, `"try rephrasing or narrowing the question..."`, compared case-insensitively). Those carry no content for the user, so they must never render as the answer. |
 | `BUTTON` / `BUTTON_GROUP` | Collect each button's `label`; rendered as a `Please choose one of the following:` bulleted list. |
-| `ALERT` / `NOTIFICATION` | Surface the message (`message` / `content` / `description`, then a bolded `title:` prefix), reading from a first-party component attribute *or* the generic `RichComponent.data` dict — `ALERT` has no first-party component class in this pruned tree, so an emitted `ALERT` is a bare `RichComponent` whose text lives in `data`. An **error-level** notification is treated as "not an answer" (returns `""`): it is a failed tool's error text (a failed `run_sql`, `emit_text` or `emit_chart` call builds one), which must not be returned as a normal `is_error=False` answer, bypassing the error taxonomy. |
+| `ALERT` / `NOTIFICATION` | Surface the message (`message` / `content` / `description`, then a bolded `title:` prefix), reading from a first-party component attribute *or* the generic `RichComponent.data` dict — `ALERT` has no first-party component class in this pruned tree, so an emitted `ALERT` is a bare `RichComponent` whose text lives in `data`. An **error-level** notification is treated as "not an answer" (returns `""`): it is a failed tool's error text (`run_sql`, `emit_text` and `emit_chart` build one when their own `execute` returns a failure; a failure the registry reports itself, such as invalid arguments, builds none), which must not be returned as a normal `is_error=False` answer, bypassing the error taxonomy. |
 
 Returns `""` when no renderable affordance is present, which the callers treat as "fall back to `(no answer)`". Pinned by `tests/unit/test_format.py`.
 
@@ -602,10 +602,10 @@ A failed tool call returns `ToolResult(success=False)`. The agent loop reads its
 
 | Exception | Text in `error` |
 |---|---|
-| `UnsafeSqlError` (the read-only guard, the function denylist, the whole-row guard and the rule-set guard's `RuleSetRefusal`), `RlsError`, `ResultMaskingError`, `SqlWorkersBusyError` | The exception's own text, unchanged. SQL Lens wrote it for the model, and with a rule-set file `RefusalRedactingRunner` has already replaced a refusal's text with its kind. |
+| `UnsafeSqlError` (the read-only guard, the function denylist, the whole-row guard and the rule-set guard's `RuleSetRefusal`), `RlsError`, `ResultMaskingError`, `SqlWorkersBusyError` | The exception's own text, unchanged. SQL Lens wrote it for the model, and with a rule-set file `RefusalRedactingRunner` has already replaced an `UnsafeSqlError` or `RlsError` refusal's text with its kind (it leaves `ResultMaskingError` and `SqlWorkersBusyError` alone). |
 | A PyMySQL error whose number is in `QUERY_TEXT_ERROR_NUMBERS` | The exception's own text, unchanged (`str(exc)`, for example `(1054, "Unknown column 'order_date' in 'field list'")`), so the model can correct its query. |
 | A PyMySQL error whose number is in `ACCESS_ERROR_NUMBERS` (1044, 1045, 1130, 1142, 1143, 1227, 1370) | `the database denied access; see server logs` |
-| A PyMySQL `InterfaceError`, or a PyMySQL error numbered 2000-2999 (the client library's own errors: connecting, and losing the connection) | `the database could not be reached; see server logs` |
+| A PyMySQL `InterfaceError`, or a PyMySQL error numbered 2000-2999 (the client library's own errors; the ones PyMySQL raises are about the connection, such as failing to connect or losing it) | `the database could not be reached; see server logs` |
 | Any other PyMySQL error, including one with no integer error number | `the database reported an error; see server logs` |
 | Any other exception: an unrecognized type, a failure while the tool builds its result | `internal error; see server logs` |
 

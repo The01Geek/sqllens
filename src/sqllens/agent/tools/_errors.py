@@ -11,12 +11,14 @@ refusal SQL Lens wrote itself, or one of the listed database errors about the
 text of the query. Any other exception's text goes to the server log and
 nowhere else.
 
-Two helpers keep the producers on one policy:
+Three helpers keep the producers on one policy:
 
-- :func:`structured_tool_error` builds the ``ToolResult(success=False)`` for
-  the broad ``except`` of ``EmitChartTool``, ``EmitTextTool`` and the memory
-  tools: all three fields carry the caller's fixed text, and the exception is
-  logged.
+- :func:`error_tool_result` builds every failed ``ToolResult`` in this package
+  from text the caller has already made safe.
+- :func:`structured_tool_error` builds it for the broad ``except`` of
+  ``EmitChartTool``, ``EmitTextTool`` and the memory tools: the caller's fixed
+  text fills ``error`` and ``result_for_llm`` (and the notification, unless the
+  caller passes its own component), and the exception is logged.
 - :func:`run_sql_error_text` chooses the text for a ``RunSqlTool`` failure. It
   classifies by exception type and MySQL error number, never by message text,
   and returns the exception's own text only for SQL Lens's own refusals and
@@ -99,18 +101,21 @@ ACCESS_ERROR_NUMBERS: frozenset[int] = frozenset(
     }
 )
 
-# MySQL reserves 2000-2999 for errors the client library raises itself, such
-# as failing to connect and losing the connection. PyMySQL's connect failure
-# names the server host; the whole range gets the connection text because
-# none of it is about the statement.
+# MySQL reserves 2000-2999 for errors the client library raises itself. The
+# ones PyMySQL raises are about the connection: failing to connect (whose
+# message names the server host), losing the connection, an authentication
+# plugin it cannot use, and commands out of sync. It raises none of the range's
+# prepared-statement errors, so the whole range gets the connection text.
 _CLIENT_ERROR_NUMBERS: frozenset[int] = frozenset(range(2000, 3000))
 
 # SQL Lens's own refusals: the guards' and the worker pool's. Each is raised
 # with text SQL Lens wrote for the model. ``UnsafeSqlError`` covers the
 # read-only guard, the function denylist, the whole-row guard and the rule-set
 # guard (``RuleSetRefusal``); ``RlsError`` covers row-level security and the
-# relation check. ``RefusalRedactingRunner`` has already replaced a refusal's
-# text with its kind when a rule-set file is configured.
+# relation check. When a rule-set file is configured, ``RefusalRedactingRunner``
+# has already replaced an ``UnsafeSqlError`` or ``RlsError`` refusal's text with
+# its kind. It leaves ``ResultMaskingError`` and ``SqlWorkersBusyError`` alone;
+# neither's text includes another exception's message.
 _OWN_REFUSALS = (UnsafeSqlError, RlsError, ResultMaskingError, SqlWorkersBusyError)
 
 
@@ -170,13 +175,14 @@ def error_tool_result(
     """Build a ``ToolResult(success=False)`` from text safe for the model and client.
 
     ``text`` becomes ``error``, which the agent loop sends to the model and
-    copies into the status card. ``llm_text`` becomes ``result_for_llm`` and
-    the error notification. Neither may contain unvetted exception text, such
+    copies into the status card. ``llm_text`` becomes ``result_for_llm``, the
+    error notification and the ``SimpleTextComponent``. Neither may contain unvetted exception text, such
     as a driver's connection or login message; a refusal SQL Lens wrote and a
     listed query-text error are vetted and may be passed.
 
     ``rich_component`` replaces the default error notification for a tool that
-    shows its failure another way. The same rule applies to its text.
+    shows its failure another way; the ``SimpleTextComponent`` is still built
+    from ``llm_text``. The same rule applies to the component's text.
     """
     return ToolResult(
         success=False,
