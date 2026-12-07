@@ -607,7 +607,7 @@ A failed tool call returns `ToolResult(success=False)`. The agent loop reads its
 | A PyMySQL error whose number is in `ACCESS_ERROR_NUMBERS` (1044, 1045, 1130, 1142, 1143, 1227, 1370) | `the database denied access; see server logs` |
 | A PyMySQL `InterfaceError`, or a PyMySQL error numbered 2000-2999 (the client library's own errors: connecting, and losing the connection) | `the database could not be reached; see server logs` |
 | Any other PyMySQL error, including one with no integer error number | `the database reported an error; see server logs` |
-| Any other exception: an unrecognized type, the legacy SQLite driver's errors, a failure while the tool builds its result | `internal error; see server logs` |
+| Any other exception: an unrecognized type, a failure while the tool builds its result | `internal error; see server logs` |
 
 `QUERY_TEXT_ERROR_NUMBERS` holds 1051, 1052, 1054, 1055, 1056, 1060, 1064, 1066, 1111, 1140, 1146, 1222, 1235, 1241, 1242, 1248, 1305, 1582, 3024 (the statement timeout), 3065, 3579 and 3593. Each message is fixed text, or repeats only a name or fragment of the statement the server ran (1055, 1140, 1146, 1305 and 3065 qualify a column, table or function with the database name); none names a host, a user or a client address, and none repeats a value read from a row. A number is added only after reading its message for the same properties; `tests/unit/test_tool_error_text.py` pins the set. Data errors such as 1292 are left out because their messages can repeat a value, and 1049 (unknown database) because at connect time it names the configured database.
 

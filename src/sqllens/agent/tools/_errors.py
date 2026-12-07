@@ -144,8 +144,7 @@ def run_sql_error_text(exc: Exception) -> RunSqlErrorText:
 
     Only PyMySQL's exception classes are read for an error number, MySQL being
     the only supported engine. Any other exception that is not one of SQL
-    Lens's own refusals, the legacy SQLite driver's included, gets
-    ``INTERNAL_ERROR_TEXT``.
+    Lens's own refusals gets ``INTERNAL_ERROR_TEXT``.
     """
     if isinstance(exc, _OWN_REFUSALS):
         return RunSqlErrorText(str(exc), withheld=False)
