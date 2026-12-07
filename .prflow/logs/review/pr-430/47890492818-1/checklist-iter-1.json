@@ -1,0 +1,1057 @@
+[
+  {
+    "id": "VC-1",
+    "category": "dependency_interaction",
+    "claim": "On any exception escaping the tool execution path, `ToolRegistry.execute` logs via `logger.exception` and returns a failed `ToolResult` whose `result_for_llm` (and `error`) is `TOOL_EXECUTION_FAILED_MESSAGE`, with no callers depending on the former `Execution failed: <str(e)>` wording.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/core/registry.py",
+    "source_line": 297,
+    "source_line_end": 312,
+    "verify_against": "Callers and tests that match on the registry's execution-failure text",
+    "verify_hint": "Grep for `Execution failed` across `src/sqllens/` and `tests/` (notably the agent loop in `src/sqllens/agent/core/agent.py` and the system-prompt `Tool Errors:` directive in `src/sqllens/agent/core/system_prompt/default.py`) to confirm nothing parses the old `Execution failed: {str(e)}` suffix",
+    "claim_signature": "dependency_interaction:registry.py:execution-failed-fixed-text:297",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-2",
+    "category": "api_contract",
+    "claim": "`TOOL_EXECUTION_FAILED_MESSAGE` is the exact string `\"Execution failed: internal error; see server logs\"` that the docs and tests pin for a tool that raises.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/core/registry.py",
+    "source_line": 25,
+    "verify_against": "`tests/unit/test_tool_error_text.py` and the registry row in `docs/internal/mcp-server/tools.md`",
+    "verify_hint": "Compare the constant at registry.py line 25 with the `Execution failed: internal error; see server logs` string asserted in `tests/unit/test_tool_error_text.py` and stated at `docs/internal/mcp-server/tools.md` line 620",
+    "claim_signature": "api_contract:registry.py:tool-execution-failed-message:25",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-3",
+    "category": "absolute_claim",
+    "claim": "The `run_sql_error_text` classifier never reads the exception's message, deciding only by exception type and by the MySQL error number in `args[0]`.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "`run_sql_error_text` classifies the exception `RunSqlTool.execute` caught by its type and, for a PyMySQL exception, by the MySQL error number in `args[0]`. It never reads the message.",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 601,
+    "verify_against": "`run_sql_error_text` in `src/sqllens/agent/tools/_errors.py`",
+    "verify_hint": "Read `run_sql_error_text` in `src/sqllens/agent/tools/_errors.py`: check whether any branch inspects `str(exc)`/`exc.args[1]` message text, and what happens for an exception whose `args` is empty or whose `args[0]` is not an int (a look-alike message on the wrong type)",
+    "claim_signature": "absolute_claim:tools.md:never-reads-message:601",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-4",
+    "category": "data_format_assumption",
+    "claim": "`QUERY_TEXT_ERROR_NUMBERS` contains exactly 1051, 1052, 1054, 1055, 1056, 1060, 1064, 1066, 1111, 1140, 1146, 1222, 1235, 1241, 1242, 1248, 1305, 1582, 3024, 3065, 3579 and 3593, and `ACCESS_ERROR_NUMBERS` exactly 1044, 1045, 1130, 1142, 1143, 1227 and 1370.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "`QUERY_TEXT_ERROR_NUMBERS` holds 1051, 1052, 1054, 1055, 1056, 1060, 1064, 1066, 1111, 1140, 1146, 1222, 1235, 1241, 1242, 1248, 1305, 1582, 3024 (the statement timeout), 3065, 3579 and 3593.",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 607,
+    "source_line_end": 612,
+    "verify_against": "The `QUERY_TEXT_ERROR_NUMBERS` and `ACCESS_ERROR_NUMBERS` constants in `src/sqllens/agent/tools/_errors.py`",
+    "verify_hint": "Diff the two sets in `src/sqllens/agent/tools/_errors.py` against the numbers listed at tools.md lines 607 and 612, and against the set-pinning test in `tests/unit/test_tool_error_text.py`",
+    "claim_signature": "data_format_assumption:tools.md:mysql-error-number-sets:607",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-5",
+    "category": "dependency_interaction",
+    "claim": "A PyMySQL `InterfaceError`, or a PyMySQL error whose number is in 2000-2999, yields `the database could not be reached; see server logs`; any other PyMySQL error, including one with no integer error number, yields `the database reported an error; see server logs`.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "| A PyMySQL `InterfaceError`, or a PyMySQL error numbered 2000-2999 (the client library's own errors: connecting, and losing the connection) | `the database could not be reached; see server logs` |",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 608,
+    "source_line_end": 609,
+    "verify_against": "PyMySQL's exception hierarchy (`pymysql.err`) and the classifier branches in `src/sqllens/agent/tools/_errors.py`",
+    "verify_hint": "Check how `_errors.py` detects a PyMySQL exception (import-based `isinstance` on `pymysql.err.MySQLError`/`InterfaceError`, or duck typing) when pymysql is not installed, and that `InterfaceError` is not also a subclass caught by the earlier number-based branch",
+    "claim_signature": "dependency_interaction:_errors.py:pymysql-interface-and-2000-range",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-6",
+    "category": "api_contract",
+    "claim": "On a withheld `run_sql` error, `RunSqlTool` logs the exception with its traceback at `ERROR` on logger name `sqllens.agent.tools.run_sql`, naming the request ID and the conversation ID from the tool context and not the statement; an exception whose own text is passed through is not logged by the tool.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "When the text is one of the four fixed ones, `RunSqlTool` logs the exception with its traceback at `ERROR` on `sqllens.agent.tools.run_sql`, in a line that names the request ID and the conversation ID from the tool context and not the statement; the log is the only place the driver's text is kept. An exception whose own text is passed through is not logged by the tool.",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 614,
+    "verify_against": "The `except` block of `RunSqlTool.execute` in `src/sqllens/agent/tools/run_sql.py`",
+    "verify_hint": "Check the module logger name and the log call in `RunSqlTool.execute` in `src/sqllens/agent/tools/run_sql.py`: whether it is conditional on the text being replaced, whether it uses `exc_info`/`logger.exception`, and which context keys (request ID, conversation ID) it actually interpolates",
+    "claim_signature": "api_contract:run_sql.py:withheld-error-log-line",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-7",
+    "category": "api_contract",
+    "claim": "An empty statement is refused by `RunSqlTool` before the SQL runner is called, with the text `SQL is empty`.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "An empty statement is refused before the runner is called, with `SQL is empty`.",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 614,
+    "verify_against": "The empty-statement branch in `RunSqlTool.execute` in `src/sqllens/agent/tools/run_sql.py`",
+    "verify_hint": "Find the empty-SQL check in `src/sqllens/agent/tools/run_sql.py` and confirm it precedes the runner call and produces exactly `SQL is empty` (whitespace-only input included)",
+    "claim_signature": "api_contract:run_sql.py:sql-is-empty-pre-check",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-8",
+    "category": "api_contract",
+    "claim": "`structured_tool_error` logs with `logger.exception` and places the fixed messages `Error emitting text: internal error; see server logs` and `Error emitting chart: internal error; see server logs` in `error`, `result_for_llm` and the notification, and no longer takes the exception as a formatted-message argument.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "**`emit_text` and `emit_chart`.** `structured_tool_error` logs the exception with `logger.exception` and puts one fixed message (`Error emitting text: internal error; see server logs`, `Error emitting chart: internal error; see server logs`) in `error`, `result_for_llm` and the notification.",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 616,
+    "verify_against": "`structured_tool_error` in `src/sqllens/agent/tools/_errors.py` and its call sites in `emit_text.py` / `emit_chart.py`",
+    "verify_hint": "Read `structured_tool_error` in `src/sqllens/agent/tools/_errors.py` and each call in `src/sqllens/agent/tools/emit_text.py` and `emit_chart.py`: confirm the signature no longer accepts the exception, that `error` carries the same fixed text as `result_for_llm`, and compare against `tests/unit/test_emit_text_tool.py` and `tests/unit/test_emit_chart_tool.py`",
+    "claim_signature": "api_contract:_errors.py:structured-tool-error-fixed-message",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-9",
+    "category": "api_contract",
+    "claim": "The three memory tools route store exceptions through `structured_tool_error`, logging with traceback at `ERROR` on `sqllens.agent.tools.agent_memory`, and set `error`/`result_for_llm` to `Failed to search memories: internal error; see server logs`, `Failed to save memory: internal error; see server logs` or `Failed to save text memory: internal error; see server logs`, with their error component remaining a status-bar update whose detail is `internal error; see server logs`.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "**The memory tools.** `search_saved_correct_tool_uses`, `save_question_tool_args` and `save_text_memory` go through the same `structured_tool_error`: a store exception, whose text can name the persist directory, is logged with its traceback at `ERROR` on `sqllens.agent.tools.agent_memory`, and `error` and `result_for_llm` carry `Failed to search memories: internal error; see server logs`, `Failed to save memory: internal error; see server logs` or `Failed to save text memory: internal error; see server logs`.",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 618,
+    "verify_against": "The memory tool implementations in `src/sqllens/agent/tools/agent_memory.py`",
+    "verify_hint": "Check each of the three tool classes in `src/sqllens/agent/tools/agent_memory.py` for the module logger name, the `structured_tool_error` call and the exact prefixes, plus the status-bar component's detail string",
+    "claim_signature": "api_contract:agent_memory.py:memory-tool-fixed-error-text",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-10",
+    "category": "absolute_claim",
+    "claim": "On a failed call, every tool in `sqllens.agent.tools` (`run_sql`, `emit_text`, `emit_chart` and the three memory tools) puts only fixed text, a SQL Lens-authored refusal, or a listed query-text database error in `error`, `result_for_llm` and its error component.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "on a failed call every tool in `sqllens.agent.tools` (`run_sql`, `emit_text`, `emit_chart` and the three memory tools) puts only safe text in it, in `result_for_llm` and in its error component: fixed text, a refusal SQL Lens wrote itself, or one of the listed database errors about the text of the query.",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 599,
+    "verify_against": "Every failure return in the modules under `src/sqllens/agent/tools/`",
+    "verify_hint": "Enumerate the tool modules in `src/sqllens/agent/tools/` and check each `ToolResult(success=False)` / error-component construction for an interpolated `str(e)`, `repr(e)` or `{exc}` that would falsify the universal",
+    "claim_signature": "absolute_claim:tools.md:all-tools-safe-error-text:599",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-10"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-11",
+    "category": "absolute_claim",
+    "claim": "`ToolResult.error` reaches the model as the `tool_result` content and the client as `Tool failed: <error>` because the agent loop sends `result_for_llm` only on success, and the factory always admits the tool status card.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The agent loop reads its `error` field twice: it sends it to the model as the `tool_result` content (`result_for_llm` is sent only on success), and it copies it into the tool's status card as `Tool failed: <error>`. The factory always admits that card",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 599,
+    "verify_against": "The tool-result handling in `src/sqllens/agent/core/agent.py` and the UI-feature admission in `src/sqllens/agent/factory.py`",
+    "verify_hint": "Trace the failed-tool branch in `src/sqllens/agent/core/agent.py` (`Tool failed: ` string and the `tool_result` content it sends) and the `UI_FEATURE_SHOW_TOOL_ARGUMENTS` / status-card admission in `src/sqllens/agent/factory.py`",
+    "claim_signature": "absolute_claim:tools.md:error-field-model-and-client:599",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-11"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-12",
+    "category": "absolute_claim",
+    "claim": "A memory search that errors logs the exception at `ERROR` (not `WARNING`) server-side and the model reads the fixed text `Failed to search memories: internal error; see server logs`.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "it logs the exception at `ERROR` server-side, and the model reads the fixed text `Failed to search memories: internal error; see server logs`",
+    "source_file": "docs/internal/agent/memory.md",
+    "source_line": 348,
+    "verify_against": "`SearchSavedCorrectToolUsesTool` in `src/sqllens/agent/tools/agent_memory.py`",
+    "verify_hint": "Check the search tool's `except` block in `src/sqllens/agent/tools/agent_memory.py` for the log level actually used and the error string, and compare with `tests/unit/test_search_memory_threshold.py`",
+    "claim_signature": "absolute_claim:memory.md:search-error-logged-at-error:348",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-13"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-13",
+    "category": "absolute_claim",
+    "claim": "A memory search error logs the exception at `ERROR`, matching the hit/miss `INFO` logging, so an operator sees every outcome in the logs.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Server-side observability is symmetric: the hit and miss paths both log at `INFO`, and a search error logs the exception at `ERROR` — so an operator tuning `memory.similarity_threshold` sees every outcome in the logs.",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 590,
+    "verify_against": "The log calls in `SearchSavedCorrectToolUsesTool` in `src/sqllens/agent/tools/agent_memory.py`",
+    "verify_hint": "Confirm the hit, miss and error log levels in `src/sqllens/agent/tools/agent_memory.py` match INFO/INFO/ERROR as stated here and at `docs/internal/mcp-server/tools.md` line 587",
+    "claim_signature": "absolute_claim:tools.md:memory-search-log-levels:590",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-14"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-14",
+    "category": "absolute_claim",
+    "claim": "When `write_file` or any other `RunSqlTool` internal step fails, the LLM receives the fixed text `internal error; see server logs` via `ToolResult.error`, the `\"Error executing query: \"` prefix never reaches the model, and the tool logs the exception at `ERROR`.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "the LLM receives the fixed text `internal error; see server logs` via `ToolResult.error` (the agent loop forwards `result.error` on failure, not `result_for_llm`, so the `\"Error executing query: \"` prefix never reaches the model), and the tool logs the exception at `ERROR`.",
+    "source_file": "docs/internal/agent/tool-scratch-storage.md",
+    "source_line": 112,
+    "verify_against": "`RunSqlTool.execute`'s except path in `src/sqllens/agent/tools/run_sql.py` and the failure branch of the agent loop",
+    "verify_hint": "Confirm in `src/sqllens/agent/tools/run_sql.py` that a `write_file`/result-building failure (an OSError, not a PyMySQL error) maps to `internal error; see server logs` in `error`, and that the agent loop in `src/sqllens/agent/core/agent.py` never forwards `result_for_llm` on failure",
+    "claim_signature": "absolute_claim:tool-scratch-storage.md:internal-step-fixed-text:112",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-15"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-15",
+    "category": "absolute_claim",
+    "claim": "The tool's error text is the exception's own only for a guard refusal, the worker-pool refusal `All database workers are busy; try again shortly.`, or a database error about the query's text; any other failure reads as fixed text with the exception in the server log.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "(That text is the exception's own only for a guard refusal, the worker-pool refusal (`All database workers are busy; try again shortly.`) or a database error about the query's text; any other failure reads as fixed text such as `internal error; see server logs`, with the exception in the server log.)",
+    "source_file": "docs/internal/installation/claude-desktop-windows-install.md",
+    "source_line": 177,
+    "verify_against": "`run_sql_error_text` in `src/sqllens/agent/tools/_errors.py` and the `SqlWorkersBusyError` message",
+    "verify_hint": "Check the exact `SqlWorkersBusyError` message text where it is raised (grep `src/sqllens/` for `SqlWorkersBusyError`) and confirm the pass-through type list in `run_sql_error_text`",
+    "claim_signature": "absolute_claim:claude-desktop-windows-install.md:passthrough-exception-list:177",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-16"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-16",
+    "category": "absolute_claim",
+    "claim": "`RunSqlTool` passes MySQL's statement-timeout error 3024 to the model unchanged, while a lost connection reaches the model as fixed text with the driver's message in the server log.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "(`RunSqlTool` passes MySQL's statement-timeout error, 3024, to the model unchanged; a lost connection reaches the model as fixed text, with the driver's message in the server log.",
+    "source_file": "docs/internal/database-connectors/cleanup-error-handling.md",
+    "source_line": 64,
+    "verify_against": "`QUERY_TEXT_ERROR_NUMBERS` in `src/sqllens/agent/tools/_errors.py` and the per-query timeout path",
+    "verify_hint": "Confirm 3024 is in `QUERY_TEXT_ERROR_NUMBERS` in `src/sqllens/agent/tools/_errors.py`, and check which error number/exception type a MAX_EXECUTION_TIME timeout and a lost connection actually raise in `src/sqllens/agent/integrations/mysql/sql_runner.py`",
+    "claim_signature": "absolute_claim:cleanup-error-handling.md:timeout-3024-passthrough:64",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-18"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-17",
+    "category": "test_mock_alignment",
+    "claim": "The `install_fake_pymysql` helper replaces `pymysql` in `sys.modules` so the cleanup tests reach no MySQL server and run under the default `pytest -q` pass.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "which replaces it in `sys.modules` with `monkeypatch.setitem`, so the suite reaches no MySQL server and runs in the default `pytest -q` pass (which does not collect `tests/connectors/`).",
+    "source_file": "docs/internal/database-connectors/cleanup-error-handling.md",
+    "source_line": 58,
+    "verify_against": "`install_fake_pymysql` in `tests/unit/_fake_pymysql.py`",
+    "verify_hint": "Read `install_fake_pymysql` in `tests/unit/_fake_pymysql.py`: confirm it uses `monkeypatch.setitem(sys.modules, ...)`, and that its fake exception classes carry the `args[0]` error-number shape `run_sql_error_text` relies on",
+    "claim_signature": "test_mock_alignment:_fake_pymysql.py:fake-pymysql-sys-modules:58",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-19"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-18",
+    "category": "absolute_claim",
+    "claim": "Database errors pass through `RefusalRedactingRunner` unchanged, and `RunSqlTool` then decides what the model and client see of them by exception type and MySQL error number.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Database errors pass through this runner unchanged; `RunSqlTool` then decides what the model and client see of them, by exception type and MySQL error number",
+    "source_file": "docs/internal/database-connectors/rule-sets.md",
+    "source_line": 145,
+    "verify_against": "`RefusalRedactingRunner` in `src/sqllens/safety/rule_sets.py`",
+    "verify_hint": "Check `RefusalRedactingRunner.__call__` in `src/sqllens/safety/rule_sets.py` to confirm it re-raises non-`UnsafeSqlError`/`RlsError` exceptions untouched",
+    "claim_signature": "absolute_claim:rule-sets.md:db-errors-pass-redactor:145",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-20"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-19",
+    "category": "api_contract",
+    "claim": "`query_database` passes the agent's error-card report through as `SQL execution error: Tool failed: <error>` without sanitizing it, relying on the tools to have already limited that text.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "For a failed tool call the report is the status card's `Tool failed: ` plus the tool's `error`, and the agent's tools keep driver and internal exception text out of that field where they produce it",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 579,
+    "verify_against": "`query_database_impl_with_widgets` in `src/sqllens/tools/query_database.py`",
+    "verify_hint": "Check the `_SQL_EXECUTION_ERROR_PREFIX` branch in `src/sqllens/tools/query_database.py` to confirm the card description is passed through unsanitized and that the card description is indeed `Tool failed: <error>`",
+    "claim_signature": "api_contract:tools.md:sql-execution-error-passthrough:579",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-21"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-20",
+    "category": "absolute_claim",
+    "claim": "On a SQLite database every database error, a syntax error included, now reads as `internal error; see server logs`.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "On a SQLite database every\ndatabase error, a syntax error included, now reads as\n`internal error; see server logs`.",
+    "source_file": "changelog.d/430.security.md",
+    "source_line": 21,
+    "source_line_end": 23,
+    "verify_against": "`run_sql_error_text` in `src/sqllens/agent/tools/_errors.py` and the SQLite runner in `src/sqllens/agent/integrations/sqlite/`",
+    "verify_hint": "Check whether any guard exception (`UnsafeSqlError`, `RlsError`) raised on the SQLite path would still pass through, which would make the universal \"every database error\" too broad; the sqlite3 driver's exception types are in `src/sqllens/agent/integrations/sqlite/`",
+    "claim_signature": "absolute_claim:430.security.md:sqlite-all-errors-internal:21",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-22"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-21",
+    "category": "api_contract",
+    "claim": "A store that cannot be opened is still reported to the MCP client as `Memory store unavailable: ...`, unaffected by the tools' new fixed error text.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "A store that cannot be opened is\nstill reported to the client as `Memory store unavailable: ...`.",
+    "source_file": "changelog.d/430.security.md",
+    "source_line": 14,
+    "source_line_end": 15,
+    "verify_against": "`_MEMORY_UNAVAILABLE_MESSAGE` and the `agent_memory.open_error` check in `src/sqllens/tools/query_database.py`",
+    "verify_hint": "Confirm the `open_error` check in `query_database_impl_with_widgets` still runs ahead of the `is_error` branch and that `ChromaAgentMemory._get_client` still records `open_error` when the memory tool now swallows the exception into fixed text",
+    "claim_signature": "api_contract:430.security.md:memory-unavailable-preserved:14",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-23"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-22",
+    "category": "absolute_claim",
+    "claim": "The guard-refusal and query-text pass-through list in the changelog (a syntax error, an unknown or ambiguous column, an unknown table or function, the grouping errors, the statement timeout and a few like them) matches the numbers the code actually passes through, and every other database error reads as fixed text.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Guard refusals are unchanged, and so are the MySQL errors about the text of a\nquery that the assistant corrects itself from: a syntax error, an unknown or\nambiguous column, an unknown table or function, the grouping errors, the\nstatement timeout and a few like them. Every other database error now reads as\nfixed text, so check the server log for its cause.",
+    "source_file": "changelog.d/430.security.md",
+    "source_line": 17,
+    "source_line_end": 21,
+    "verify_against": "`QUERY_TEXT_ERROR_NUMBERS` in `src/sqllens/agent/tools/_errors.py`",
+    "verify_hint": "Map each category named in the changelog to a number in `QUERY_TEXT_ERROR_NUMBERS` in `src/sqllens/agent/tools/_errors.py` (e.g. 1064 syntax, 1054/1052 column, 1146/1051 table, 1305 function, 1055/1140/3065 grouping, 3024 timeout)",
+    "claim_signature": "absolute_claim:430.security.md:passthrough-category-list:17",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-24"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-23",
+    "category": "dependency_interaction",
+    "claim": "pymysql.err exposes MySQLError and InterfaceError, InterfaceError is a subclass of MySQLError (so it is reached inside the MySQLError branch), and every PyMySQL error class the runner can raise (OperationalError, ProgrammingError, DataError, Error) derives from MySQLError.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/tools/_errors.py",
+    "source_line": 152,
+    "source_line_end": 160,
+    "verify_against": "PyMySQL's exception hierarchy in the locked version",
+    "verify_hint": "Check `pymysql/err.py` in the installed pymysql (version pinned in requirements.txt) for MySQLError/InterfaceError/OperationalError inheritance",
+    "claim_signature": "dependency_interaction:_errors.py:pymysql-exception-hierarchy:152",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-24",
+    "category": "data_format_assumption",
+    "claim": "A PyMySQL error carries its MySQL error number as the first element of `exc.args`, as an int.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/tools/_errors.py",
+    "source_line": 130,
+    "source_line_end": 136,
+    "verify_against": "How PyMySQL constructs its exceptions from the server error packet",
+    "verify_hint": "Check `pymysql/err.py` `raise_mysql_exception` and the connection error paths for the args tuple shape",
+    "claim_signature": "data_format_assumption:_errors.py:mysql-error-number-args:130",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-25",
+    "category": "dependency_interaction",
+    "claim": "`sqllens.agent.integrations.sql_threads` defines `SqlWorkersBusyError`, `sqllens.safety.masking` defines `ResultMaskingError`, `sqllens.safety.readonly` defines `UnsafeSqlError`, `sqllens.safety.rls` defines `RlsError`, and importing them into this vendored agent module introduces no import cycle at startup.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/tools/_errors.py",
+    "source_line": 43,
+    "source_line_end": 46,
+    "verify_against": "The safety package and sql_threads module, plus the layering rule in AGENTS.md",
+    "verify_hint": "Check `src/sqllens/safety/masking.py`, `readonly.py`, `rls.py` and `src/sqllens/agent/integrations/sql_threads.py` for these names and their own imports",
+    "claim_signature": "dependency_interaction:_errors.py:refusal-exception-imports:43",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-26",
+    "category": "absolute_claim",
+    "claim": "`UnsafeSqlError` covers the read-only guard, the function denylist, the whole-row guard and the rule-set guard (`RuleSetRefusal`), and `RlsError` covers row-level security and the relation check — so `_OWN_REFUSALS` catches every one of SQL Lens's own refusals that can reach `RunSqlTool`.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# SQL Lens's own refusals: the guards' and the worker pool's. Each is raised\n# with text SQL Lens wrote for the model. ``UnsafeSqlError`` covers the\n# read-only guard, the function denylist, the whole-row guard and the rule-set\n# guard (``RuleSetRefusal``); ``RlsError`` covers row-level security and the\n# relation check.",
+    "source_file": "src/sqllens/agent/tools/_errors.py",
+    "source_line": 108,
+    "source_line_end": 114,
+    "verify_against": "The exception classes every guard and runner in src/sqllens/safety/ raises",
+    "verify_hint": "Check which exception each raises in `src/sqllens/safety/readonly.py`, `whole_row.py`, `rule_sets.py`, `rls.py`, `relations.py`, `limits.py` and `masking.py`; a guard raising a class outside the tuple (e.g. a row-cap or relations error) would falsify it",
+    "claim_signature": "absolute_claim:_errors.py:own-refusals-coverage:108",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-27",
+    "category": "absolute_claim",
+    "claim": "Each number in QUERY_TEXT_ERROR_NUMBERS has a MySQL 8.0 message that is fixed text or repeats only a name or fragment of the statement; none names a host, a user or a client address, and none repeats a value read from a row.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# None names a host, a user or a client\n# address, and none repeats a value read from a row.",
+    "source_file": "src/sqllens/agent/tools/_errors.py",
+    "source_line": 53,
+    "source_line_end": 85,
+    "verify_against": "MySQL 8.0 server error message formats for each listed number",
+    "verify_hint": "Check each listed number's message template (e.g. 1235 ER_NOT_SUPPORTED_YET, 1146 ER_NO_SUCH_TABLE, 3024 ER_QUERY_TIMEOUT) against the per-number comment in `QUERY_TEXT_ERROR_NUMBERS`; a message embedding a row value or an identifier not from the statement would falsify it",
+    "claim_signature": "absolute_claim:_errors.py:query-text-numbers-safe:53",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-28",
+    "category": "absolute_claim",
+    "claim": "MySQL reserves 2000-2999 for errors the client library raises itself, so no number in that range is about the statement.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# MySQL reserves 2000-2999 for errors the client library raises itself, such\n# as failing to connect and losing the connection. PyMySQL's connect failure\n# names the server host; the whole range gets the connection text because\n# none of it is about the statement.",
+    "source_file": "src/sqllens/agent/tools/_errors.py",
+    "source_line": 102,
+    "source_line_end": 106,
+    "verify_against": "MySQL's client error number allocation and PyMySQL's use of it",
+    "verify_hint": "Check MySQL's client error code range (CR_* codes) and `pymysql/constants/CR.py`; a non-connection client code treated as a connection error would falsify it",
+    "claim_signature": "absolute_claim:_errors.py:client-error-range-2000:102",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-29",
+    "category": "absolute_claim",
+    "claim": "On a failed call the agent loop sends `ToolResult.error` to the model as the `tool_result` content and copies it into the tool's status card, which `query_database` returns to the MCP client when no later query in the turn succeeds; `result_for_llm` and `ui_component` are the other model/client-visible fields, and no other field of a failed ToolResult reaches either side.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "``ToolResult.error`` is not a private field. On a failed call the agent loop\nsends it to the model as the ``tool_result`` content and copies it into the\ntool's status card (``Tool failed: ...``), which ``query_database`` returns to\nthe MCP client when no later query in the turn succeeds.",
+    "source_file": "src/sqllens/agent/tools/_errors.py",
+    "source_line": 3,
+    "source_line_end": 12,
+    "verify_against": "The agent loop's failed-tool handling and the MCP formatting layer",
+    "verify_hint": "Check `src/sqllens/agent/core/agent/agent.py` where `result.error` is read for the tool_result and the status card, and `src/sqllens/tools/_format.py` / `query_database.py` for what the client receives (metadata is also carried)",
+    "claim_signature": "absolute_claim:_errors.py:tool-error-reaches-model:3",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-30",
+    "category": "api_contract",
+    "claim": "`error_tool_result` accepts a `RichComponent | None` for `rich_component` and `UiComponent.rich_component` accepts a `StatusBarUpdateComponent` as well as a `NotificationComponent`, so the memory tools' status-bar component validates.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/tools/_errors.py",
+    "source_line": 182,
+    "source_line_end": 196,
+    "verify_against": "The UiComponent and RichComponent model definitions",
+    "verify_hint": "Check `UiComponent` in `src/sqllens/agent/components/` and `RichComponent` in `src/sqllens/agent/core/rich_component.py` for the accepted rich_component union",
+    "claim_signature": "api_contract:_errors.py:rich-component-union:182",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-31",
+    "category": "api_contract",
+    "claim": "Callers of `structured_tool_error` no longer pass `exc=`, so every call site in the repository has been updated to the new keyword-only signature (`logger`, `where`, `error_type`, `sanitized`, optional `rich_component`).",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/tools/_errors.py",
+    "source_line": 199,
+    "source_line_end": 206,
+    "verify_against": "Every call site of structured_tool_error in src/ and tests/",
+    "verify_hint": "Grep for `structured_tool_error(` across `src/sqllens/` and `tests/` and confirm none still passes `exc=`",
+    "claim_signature": "api_contract:_errors.py:structured-tool-error-signature:199",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-32",
+    "category": "dependency_interaction",
+    "claim": "`ToolContext` exposes `request_id` and `conversation_id` attributes that are populated on the context `RunSqlTool.execute` receives, so the withheld-error log line names the real request and conversation.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/tools/run_sql.py",
+    "source_line": 233,
+    "source_line_end": 243,
+    "verify_against": "The ToolContext model and where the agent loop builds it",
+    "verify_hint": "Check `ToolContext` in `src/sqllens/agent/core/tool.py` and the context construction in `src/sqllens/agent/core/registry.py` / `agent.py`",
+    "claim_signature": "dependency_interaction:run_sql.py:tool-context-request-ids:233",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-10"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-33",
+    "category": "api_contract",
+    "claim": "Moving the empty-SQL refusal ahead of the `try` keeps the prior contract: a blank statement still yields `success=False` with error text `SQL is empty`, and no caller depended on the previous `ValueError`-shaped `Error executing query: SQL is empty` wording.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/tools/run_sql.py",
+    "source_line": 81,
+    "source_line_end": 82,
+    "verify_against": "Existing tests and callers asserting on the empty-SQL result text",
+    "verify_hint": "Grep `tests/` and `src/sqllens/` for \"SQL is empty\" and for assertions on run_sql's empty-statement result",
+    "claim_signature": "api_contract:run_sql.py:empty-sql-refusal-text:81",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-11"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-34",
+    "category": "dependency_interaction",
+    "claim": "`run_sql.py` still uses the component imports it keeps (`NotificationComponent`, `ComponentType`, `SimpleTextComponent`, `UiComponent`) after the error path moved to `error_tool_result`, so no import is left unused.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/tools/run_sql.py",
+    "source_line": 7,
+    "source_line_end": 13,
+    "verify_against": "Remaining uses of those names in run_sql.py (note src/sqllens/agent/ is excluded from ruff)",
+    "verify_hint": "Grep `NotificationComponent`, `ComponentType`, `SimpleTextComponent` in `src/sqllens/agent/tools/run_sql.py` after the success paths",
+    "claim_signature": "dependency_interaction:run_sql.py:unused-component-imports:7",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-12"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-35",
+    "category": "dependency_interaction",
+    "claim": "`agent_memory.py` still uses `ToolResult` and `UiComponent` after the three error paths were replaced by `structured_tool_error`, so those imports remain needed.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/tools/agent_memory.py",
+    "source_line": 22,
+    "verify_against": "Remaining uses of ToolResult/UiComponent in agent_memory.py",
+    "verify_hint": "Grep `UiComponent` and `ToolResult` in `src/sqllens/agent/tools/agent_memory.py`",
+    "claim_signature": "dependency_interaction:agent_memory.py:unused-imports-after-refactor:22",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-13"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-36",
+    "category": "api_contract",
+    "claim": "The search-memory failure path now logs at ERROR via `structured_tool_error` instead of the previous `logger.warning`, and nothing (doc, test or operator-facing surface) still asserts the WARNING level or the old `Agent memory search failed: %s` message.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/tools/agent_memory.py",
+    "source_line": 262,
+    "source_line_end": 271,
+    "verify_against": "Tests and docs referring to the memory-search failure log",
+    "verify_hint": "Grep `tests/` and `docs/` for \"Agent memory search failed\" and for caplog assertions at WARNING on `sqllens.agent.tools.agent_memory`",
+    "claim_signature": "api_contract:agent_memory.py:search-failure-log-level:262",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-14"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-37",
+    "category": "api_contract",
+    "claim": "A memory-tool failure keeps `metadata[\"error_type\"] == \"memory_error\"` and a StatusBarUpdateComponent rich component, a shape the prior results did not set (they carried no metadata), so no consumer of the memory tools' failed result breaks.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/tools/agent_memory.py",
+    "source_line": 119,
+    "source_line_end": 128,
+    "verify_against": "Consumers of a failed memory-tool ToolResult's metadata and ui_component",
+    "verify_hint": "Check how `src/sqllens/tools/query_database.py` and `_format.py` read a failed tool result's `metadata[\"error_type\"]` and status-bar component",
+    "claim_signature": "api_contract:agent_memory.py:memory-error-result-shape:119",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-15"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-38",
+    "category": "dependency_interaction",
+    "claim": "`sqllens.agent.core.registry` exports `TOOL_EXECUTION_FAILED_MESSAGE` and `ToolRegistry.execute` returns exactly that text for a tool that raises, while tool-not-found gives `Tool 'no_such_tool' not found` and an access refusal gives `Insufficient group access for tool 'raising_tool'`.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_tool_error_text.py",
+    "source_line": 639,
+    "verify_against": "The registry's backstop and refusal messages",
+    "verify_hint": "Check `TOOL_EXECUTION_FAILED_MESSAGE` and `ToolRegistry.execute` in `src/sqllens/agent/core/registry.py`",
+    "claim_signature": "dependency_interaction:test_tool_error_text.py:registry-failed-message:639",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-17"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-39",
+    "category": "test_mock_alignment",
+    "claim": "`_ScriptedRunner.run_sql(self, args, context, *, require_base_tables=False)` matches the real `SqlRunner.run_sql` signature the tool calls.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_tool_error_text.py",
+    "source_line": 760,
+    "source_line_end": 768,
+    "verify_against": "The SqlRunner protocol and the production runners",
+    "verify_hint": "Check `SqlRunner.run_sql` in `src/sqllens/agent/capabilities/sql_runner.py` and the implementations in `src/sqllens/agent/integrations/`",
+    "claim_signature": "test_mock_alignment:test_tool_error_text.py:scripted-runner-signature:760",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-18"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-40",
+    "category": "test_mock_alignment",
+    "claim": "`_FailingStoreMemory` overrides the memory methods the three memory tools actually call (`save_tool_usage`, `save_text_memory`, `search_similar_usage`) with the real `AgentMemory` signatures, so each tool's store call raises.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_tool_error_text.py",
+    "source_line": 1126,
+    "source_line_end": 1146,
+    "verify_against": "The AgentMemory capability and the memory tools' call sites",
+    "verify_hint": "Check `src/sqllens/agent/capabilities/agent_memory.py` and the store calls in `src/sqllens/agent/tools/agent_memory.py`",
+    "claim_signature": "test_mock_alignment:test_tool_error_text.py:failing-store-memory-methods:1126",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-19"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-41",
+    "category": "test_mock_alignment",
+    "claim": "The stub Anthropic client replaces the real client at `AnthropicLlmService._client` and the dict it validates into `anthropic.types.Message` (id, role, model, content, stop_reason, stop_sequence, type, usage) matches what the service reads back.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_tool_error_text.py",
+    "source_line": 718,
+    "source_line_end": 738,
+    "verify_against": "AnthropicLlmService's client attribute and response handling",
+    "verify_hint": "Check `src/sqllens/agent/integrations/anthropic/llm.py` for `_client` use and the fields read from the Message response",
+    "claim_signature": "test_mock_alignment:test_tool_error_text.py:anthropic-stub-message-shape:718",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-20"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-42",
+    "category": "data_format_assumption",
+    "claim": "A recorded request's `messages` entries have `content` either a string or a list of dicts, and a tool result block is `{\"type\": \"tool_result\", \"content\": <str>}`, so `_tool_results` reads the exact text sent to the model.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_tool_error_text.py",
+    "source_line": 824,
+    "source_line_end": 833,
+    "verify_against": "How AnthropicLlmService serializes tool results into the request payload",
+    "verify_hint": "Check the tool_result block construction in `src/sqllens/agent/integrations/anthropic/llm.py` and the agent loop in `src/sqllens/agent/core/agent/agent.py`",
+    "claim_signature": "data_format_assumption:test_tool_error_text.py:tool-result-block-shape:824",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-21"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-43",
+    "category": "data_format_assumption",
+    "claim": "`AgentRunError` carries `agent_trace` with a `\"steps\"` list whose entries may hold an `\"error\"` key, and `query_info`, and `query_database_impl_with_widgets(cfg, question, conversation_id=..., agent=...)` raises it on a failed turn while returning a markdown-first tuple on success.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_tool_error_text.py",
+    "source_line": 836,
+    "source_line_end": 849,
+    "verify_against": "query_database's error and success return contract",
+    "verify_hint": "Check `AgentRunError`, `_MEMORY_UNAVAILABLE_MESSAGE` and `query_database_impl_with_widgets` in `src/sqllens/tools/query_database.py`",
+    "claim_signature": "data_format_assumption:test_tool_error_text.py:agent-run-error-trace:836",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-22"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-44",
+    "category": "dependency_interaction",
+    "claim": "The test's imports resolve: `WholeRowSelectError`, `RlsError`, `ResultMaskingError`, `UnsafeSqlError` from `sqllens.safety`; `KIND_UNLISTED_TABLE`, `REDACTED_READ_ONLY`, `RefusalRedactingRunner`, `RuleSetRefusal` from `sqllens.safety.rule_sets`; and `DEFAULT_USER_GROUP`, `_StaticUserResolver` from `sqllens.agent.factory`.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_tool_error_text.py",
+    "source_line": 673,
+    "source_line_end": 685,
+    "verify_against": "The public names of the safety package and agent factory",
+    "verify_hint": "Check `src/sqllens/safety/__init__.py`, `src/sqllens/safety/rule_sets.py` and `src/sqllens/agent/factory.py` for each imported name",
+    "claim_signature": "dependency_interaction:test_tool_error_text.py:test-import-names:673",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-23"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-45",
+    "category": "test_mock_alignment",
+    "claim": "`RefusalRedactingRunner(_ScriptedRunner(...))` reproduces production redaction: it replaces an unnamed-kind `UnsafeSqlError` with `REDACTED_READ_ONLY`, passes a `RuleSetRefusal`'s own text through, and leaves a PyMySQL error for the tool to classify.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_tool_error_text.py",
+    "source_line": 1001,
+    "source_line_end": 1020,
+    "verify_against": "RefusalRedactingRunner's redaction behavior",
+    "verify_hint": "Check `RefusalRedactingRunner` and `REDACTED_READ_ONLY` in `src/sqllens/safety/rule_sets.py`, including whether it is active without a configured rule-set file",
+    "claim_signature": "test_mock_alignment:test_tool_error_text.py:refusal-redacting-runner:1001",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-24"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-46",
+    "category": "test_mock_alignment",
+    "claim": "`ToolContext.model_construct()` with no fields is enough for `RunSqlTool.execute`, whose error path reads `request_id` and `conversation_id` via `getattr(..., None)`.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_tool_error_text.py",
+    "source_line": 1008,
+    "verify_against": "ToolContext's required fields and what RunSqlTool.execute touches on it",
+    "verify_hint": "Check `ToolContext` in `src/sqllens/agent/core/tool.py` and every context attribute read in `src/sqllens/agent/tools/run_sql.py`",
+    "claim_signature": "test_mock_alignment:test_tool_error_text.py:tool-context-model-construct:1008",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-25"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-47",
+    "category": "test_mock_alignment",
+    "claim": "Patching `chromadb.PersistentClient` to raise makes `ChromaAgentMemory.open_error` a RuntimeError while the search tool still returns the fixed failure text and `query_database` reports `_MEMORY_UNAVAILABLE_MESSAGE`.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_tool_error_text.py",
+    "source_line": 1234,
+    "source_line_end": 1256,
+    "verify_against": "ChromaAgentMemory's client construction and open_error handling",
+    "verify_hint": "Check `src/sqllens/agent/integrations/chromadb/agent_memory.py` for where `chromadb.PersistentClient` is called and how `open_error` is set, and the memory-unavailable branch in `src/sqllens/tools/query_database.py`",
+    "claim_signature": "test_mock_alignment:test_tool_error_text.py:chroma-open-error-patch:1234",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-26"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-48",
+    "category": "test_mock_alignment",
+    "claim": "`build_test_config(persist_dir=..., agent=AgentRuntimeConfig(show_details=True))` is a supported call and `AgentRuntimeConfig` has a `show_details` field that puts the failed step's error into the agent trace.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_tool_error_text.py",
+    "source_line": 815,
+    "source_line_end": 821,
+    "verify_against": "The test config builder and AgentRuntimeConfig",
+    "verify_hint": "Check `build_test_config` in `tests/unit/_config_builders.py` and `AgentRuntimeConfig` in `src/sqllens/config.py`",
+    "claim_signature": "test_mock_alignment:test_tool_error_text.py:build-test-config-show-details:815",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-27"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-49",
+    "category": "test_mock_alignment",
+    "claim": "`query_database_module._CONVERSATION_QUEUES` is a clearable mapping and `StubAgentMemory` in `tests/unit/_agent_stubs.py` is subclassable with a no-argument `__init__`.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_tool_error_text.py",
+    "source_line": 711,
+    "source_line_end": 715,
+    "verify_against": "query_database's module state and the shared test stubs",
+    "verify_hint": "Check `_CONVERSATION_QUEUES` in `src/sqllens/tools/query_database.py` and `StubAgentMemory` in `tests/unit/_agent_stubs.py`",
+    "claim_signature": "test_mock_alignment:test_tool_error_text.py:conversation-queues-and-stub:711",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-28"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-50",
+    "category": "test_mock_alignment",
+    "claim": "Monkeypatching `RichTextComponent` on `emit_text` and `ChartComponent` on `emit_chart` to an exploding class makes each tool's body raise inside its broad `except`, i.e. those module-level names are the ones the tools construct.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_tool_error_text.py",
+    "source_line": 1094,
+    "verify_against": "The component names emit_text.py and emit_chart.py construct",
+    "verify_hint": "Check `src/sqllens/agent/tools/emit_text.py` and `emit_chart.py` for `RichTextComponent` / `ChartComponent` usage",
+    "claim_signature": "test_mock_alignment:test_tool_error_text.py:component-monkeypatch-targets:1094",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-29"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-51",
+    "category": "test_mock_alignment",
+    "claim": "The emit-tool tests assert `logger.exception` lands a record with `exc_info` on the tool module's own logger name (`module.__name__`), i.e. each tool's logger is named after its module.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_tool_error_text.py",
+    "source_line": 1098,
+    "source_line_end": 1111,
+    "verify_against": "The logger construction in emit_text.py and emit_chart.py",
+    "verify_hint": "Check the `logger = logging.getLogger(...)` line in `src/sqllens/agent/tools/emit_text.py` and `emit_chart.py`",
+    "claim_signature": "test_mock_alignment:test_tool_error_text.py:tool-logger-names:1098",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-30"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-52",
+    "category": "test_mock_alignment",
+    "claim": "The updated emit-chart test's assertions hold for the new helper: `result.model_dump_json()` exists on ToolResult and contains no `kaboom`, `result.error` equals the fixed chart message, and `caplog.records` carries the exception via `exc_info` (the test uses `caplog` without an explicit `at_level`).",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_emit_chart_tool.py",
+    "source_line": 149,
+    "source_line_end": 161,
+    "verify_against": "ToolResult's pydantic surface and the test's caplog setup",
+    "verify_hint": "Check `ToolResult` in `src/sqllens/agent/core/tool.py` for `model_dump_json`, and the fixture/caplog level configured in `tests/unit/test_emit_chart_tool.py` and `tests/conftest.py`",
+    "claim_signature": "test_mock_alignment:test_emit_chart_tool.py:model-dump-and-caplog:149",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-31"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-53",
+    "category": "test_mock_alignment",
+    "claim": "The updated emit-text test's assertions hold for the new helper: no field of the result carries `kaboom`, `result.error` equals `Error emitting text: internal error; see server logs`, and `caplog.records` carries the exception via `exc_info`.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_emit_text_tool.py",
+    "source_line": 84,
+    "source_line_end": 97,
+    "verify_against": "emit_text's sanitized message and the test's caplog setup",
+    "verify_hint": "Check the `sanitized=` argument in `src/sqllens/agent/tools/emit_text.py` and the caplog level in `tests/unit/test_emit_text_tool.py`",
+    "claim_signature": "test_mock_alignment:test_emit_text_tool.py:fixed-error-text-assert:84",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-32"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-54",
+    "category": "absolute_claim",
+    "claim": "This finding from the previous review no longer holds at the reviewed head: 1. The new module docstring of `src/sqllens/agent/tools/_errors.py`, at lines 6 to 9, says that \"every tool in this package puts only text that is safe for the model and the client in `error`, `result_for_llm` and its `ui_component`\", but the sibling module `src/sqllens/agent/tools/agent_memory.py` sits in that same package and still copies the raw exception into all three places on each of its three failure paths — `error=str(e)` at lines 125, 268 and 324, `result_for_llm` built from `str(e)` at lines 115, 253 and 312, and `detail=str(e)` in the status card at lines 121, 264 and 320. The correctly scoped wording used in `docs/internal/mcp-server/tools.md` and in the changelog fragment names only `run_sql`, `emit_text` and `emit_chart`; narrowing the docstring to those three tools would make it exact. (raised by 5/6 agents)",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/tools/_errors.py",
+    "verify_against": "Every tool module in `src/sqllens/agent/tools/` that builds a failure `ToolResult`",
+    "verify_hint": "Compare the docstring sentence at the top of `src/sqllens/agent/tools/_errors.py` against the three failure handlers in `src/sqllens/agent/tools/agent_memory.py` (save_question_tool_args, search, save_text_memory) and against `run_sql.py`, `emit_text.py`, `emit_chart.py`",
+    "prior_ref": "1 (suggestion)",
+    "prior_evidence": "1. The new module docstring of `src/sqllens/agent/tools/_errors.py`, at lines 6 to 9, says that \"every tool in this package puts only text that is safe for the model and the client in `error`, `result_for_llm` and its `ui_component`\", but the sibling module `src/sqllens/agent/tools/agent_memory.py` sits in that same package and still copies the raw exception into all three places on each of its three failure paths — `error=str(e)` at lines 125, 268 and 324, `result_for_llm` built from `str(e)` at lines 115, 253 and 312, and `detail=str(e)` in the status card at lines 121, 264 and 320. The correctly scoped wording used in `docs/internal/mcp-server/tools.md` and in the changelog fragment names only `run_sql`, `emit_text` and `emit_chart`; narrowing the docstring to those three tools would make it exact. (raised by 5/6 agents)",
+    "claim_signature": "absolute_claim:_errors.py:package-wide-safe-text-claim",
+    "verification_mode": "agent",
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-55",
+    "category": "test_mock_alignment",
+    "claim": "The error-level notification fixture in `test_format.py` models a notification message shape that `run_sql` can still produce after the error-text policy change.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "message=\"Error executing query: connect host=db.internal\", level=\"error\"",
+    "source_file": "tests/unit/test_format.py",
+    "source_line": 1244,
+    "verify_against": "`run_sql_error_text` and the failure path of `RunSqlTool`",
+    "verify_hint": "Check `run_sql_error_text` in `src/sqllens/agent/tools/_errors.py` and the except block in `src/sqllens/agent/tools/run_sql.py` for whether a connection error's message can still appear in an error-level notification",
+    "prior_ref": "2 (suggestion)",
+    "prior_evidence": "2. The test fixture at `tests/unit/test_format.py:1244` still models an error-level notification as `\"Error executing query: connect host=db.internal\"`, which is a shape `run_sql` can no longer produce after this change. The assertion still passes, so behavior is unaffected, but the fixture no longer stands for an input the code can actually receive, and the matching comment in `src/sqllens/tools/_format.py` lines 122 to 125 was updated in this diff while the test data was not. (raised by 1/6 agents)",
+    "claim_signature": "test_mock_alignment:test_format.py:stale-error-notification-fixture:1244",
+    "verification_mode": "agent",
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-56",
+    "category": "absolute_claim",
+    "claim": "This finding from the previous review no longer holds at the reviewed head: 3. The heading added at `docs/internal/mcp-server/tools.md:597`, \"What a failed agent tool call tells the model and the client\", and the sentence under it read as covering any failed tool call, while the policy the section then lists covers only `run_sql`, `emit_text` and `emit_chart`. The memory tools' failures travel the same path and are neither covered nor recorded as a known gap. (raised by 1/6 agents)",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 597,
+    "verify_against": "The tool modules under `src/sqllens/agent/tools/` that build failure `ToolResult`s",
+    "verify_hint": "Compare the body of the section starting at `docs/internal/mcp-server/tools.md:597` with the failure handlers in `run_sql.py`, `emit_text.py`, `emit_chart.py` and `agent_memory.py`",
+    "prior_ref": "3 (suggestion)",
+    "prior_evidence": "3. The heading added at `docs/internal/mcp-server/tools.md:597`, \"What a failed agent tool call tells the model and the client\", and the sentence under it read as covering any failed tool call, while the policy the section then lists covers only `run_sql`, `emit_text` and `emit_chart`. The memory tools' failures travel the same path and are neither covered nor recorded as a known gap. (raised by 1/6 agents)",
+    "claim_signature": "absolute_claim:tools.md:failed-tool-section-scope:597",
+    "verification_mode": "agent",
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-57",
+    "category": "api_contract",
+    "claim": "This finding from the previous review no longer holds at the reviewed head: 4. In `src/sqllens/agent/tools/_errors.py`, the duty to log the exception lives in prose rather than in the types. `run_sql_error_text` returns `tuple[str, bool]`, and the second element means \"the caller must now log the exception, because this is the only remaining copy of the driver text\", but nothing in the signature ties the flag to that duty, so a caller that ignores it would lose the exception silently. The one current caller, `src/sqllens/agent/tools/run_sql.py` lines 230 to 233, does it correctly. A small result type, or having the helper do the logging itself, would make the obligation impossible to skip. (raised by 1/6 agents)",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/tools/_errors.py",
+    "verify_against": "All call sites of `run_sql_error_text`",
+    "verify_hint": "Check the signature of `run_sql_error_text` in `src/sqllens/agent/tools/_errors.py` and its call site in `src/sqllens/agent/tools/run_sql.py` (the except block that logs with `exc_info`)",
+    "prior_ref": "4 (suggestion)",
+    "prior_evidence": "4. In `src/sqllens/agent/tools/_errors.py`, the duty to log the exception lives in prose rather than in the types. `run_sql_error_text` returns `tuple[str, bool]`, and the second element means \"the caller must now log the exception, because this is the only remaining copy of the driver text\", but nothing in the signature ties the flag to that duty, so a caller that ignores it would lose the exception silently. The one current caller, `src/sqllens/agent/tools/run_sql.py` lines 230 to 233, does it correctly. A small result type, or having the helper do the logging itself, would make the obligation impossible to skip. (raised by 1/6 agents)",
+    "claim_signature": "api_contract:_errors.py:log-obligation-flag",
+    "verification_mode": "agent",
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-58",
+    "category": "dependency_interaction",
+    "claim": "This finding from the previous review no longer holds at the reviewed head: 5. The memory tools in `src/sqllens/agent/tools/agent_memory.py` still send the raw exception text to the model, the stored conversation and the status card on a Chroma failure, at lines 125, 268 and 324. This is pre-existing code the diff does not touch, and those tools are opt-in, but it is the remaining instance of exactly the leak this change closes elsewhere, and no test pins what those tools reveal. (raised by 1/6 agents)",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/tools/agent_memory.py",
+    "verify_against": "The three failure handlers in `agent_memory.py` and the shared helper in `_errors.py`",
+    "verify_hint": "Check the except blocks around lines 110-130, 250-275 and 305-330 of `src/sqllens/agent/tools/agent_memory.py` for `str(e)` reaching `error`, `result_for_llm` or `detail`",
+    "prior_ref": "5 (suggestion)",
+    "prior_evidence": "5. The memory tools in `src/sqllens/agent/tools/agent_memory.py` still send the raw exception text to the model, the stored conversation and the status card on a Chroma failure, at lines 125, 268 and 324. This is pre-existing code the diff does not touch, and those tools are opt-in, but it is the remaining instance of exactly the leak this change closes elsewhere, and no test pins what those tools reveal. (raised by 1/6 agents)",
+    "claim_signature": "dependency_interaction:agent_memory.py:raw-exception-leak",
+    "verification_mode": "agent",
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-59",
+    "category": "absolute_claim",
+    "claim": "The sentence asserts that a primary execute-time error — a timeout, a lost connection or an aborted transaction — reaches the LLM rather than being masked by a secondary close exception.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "For the symmetric concern on the *execute* side — making sure a primary execute-time error (timeout, lost connection, aborted transaction) reaches the LLM instead of being masked by a secondary `cursor.close()` / `conn.close()` exception — see [database-connectors/cleanup-error-handling.md](cleanup-error-handling.md).",
+    "source_file": "docs/internal/database-connectors/read-only-safety.md",
+    "source_line": 267,
+    "verify_against": "`run_sql_error_text`'s classification and the caveat added to `cleanup-error-handling.md`",
+    "verify_hint": "Check `run_sql_error_text` in `src/sqllens/agent/tools/_errors.py` (connection-error branch vs. error 3024) and the matching sentence at `docs/internal/database-connectors/cleanup-error-handling.md:64`",
+    "prior_ref": "6 (suggestion)",
+    "prior_evidence": "6. The sentence at `docs/internal/database-connectors/read-only-safety.md:267` still says that a primary execute-time error, naming a timeout, a lost connection and an aborted transaction, reaches the language model. After this change a lost connection reaches the model only as the fixed text \"the database could not be reached; see server logs\", though a statement timeout, MySQL error 3024, does still pass through. The matching sentence in `docs/internal/database-connectors/cleanup-error-handling.md:64` received exactly this caveat in this diff, and this one did not. (raised by 1/6 agents)",
+    "claim_signature": "absolute_claim:read-only-safety.md:execute-error-reaches-llm:267",
+    "verification_mode": "agent",
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-60",
+    "category": "absolute_claim",
+    "claim": "A `RunSqlTool` failure's `error` is the exception's own text for the cases the doc line lists, and every other failure becomes fixed text with the exception logged on the server.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/installation/claude-desktop-windows-install.md",
+    "source_line": 239,
+    "verify_against": "`run_sql_error_text`'s pass-through set in `_errors.py`",
+    "verify_hint": "Check `_OWN_REFUSALS`, `SqlWorkersBusyError` and `QUERY_TEXT_ERROR_NUMBERS` in `src/sqllens/agent/tools/_errors.py` against the enumeration in the bullet at `docs/internal/installation/claude-desktop-windows-install.md:239`",
+    "prior_ref": "VC-13",
+    "prior_evidence": "docs/internal/installation/claude-desktop-windows-install.md:239 says error is the exception's own text only for a guard refusal or a database error about the query's text, and that any other failure becomes fixed text. run_sql_error_text (src/sqllens/agent/tools/_errors.py:128-129) returns str(exc), False for _OWN_REFUSALS = (UnsafeSqlError, RlsError, ResultMaskingError, SqlWorkersBusyError) (line 104). SqlWorkersBusyError (sql_threads.py:77-81, RuntimeError, raised at :163 when no worker slot frees) is a worker-pool saturation error. It is not a guard refusal and not a database error about the query text. Its text 'All database workers are busy; try again shortly.' passes through unchanged. The other pass-through branch, query-text MySQL numbers (lines 132-133), matches the claim. tools.md:605 lists SqlWorkersBusyError as pass-through, and the _errors.py comment at line 99 calls it 'the worker-pool refusal'. So the 'only' and 'any other failure' wording is false for this shipped input. The effect is limited to the doc's description of a harmless fixed message.",
+    "claim_signature": "absolute_claim:claude-desktop-windows-install.md:run-sql-error-passthrough-set:239",
+    "verification_mode": "agent",
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-61",
+    "category": "absolute_claim",
+    "claim": "The `tools.md` table row describing the error-level notification names the tools whose failures actually build one.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 178,
+    "verify_against": "Every construction site of an error-level `NotificationComponent`",
+    "verify_hint": "Check `error_tool_result` and `structured_tool_error` in `src/sqllens/agent/tools/_errors.py` and their callers in `run_sql.py`, `emit_text.py`, `emit_chart.py` and `agent_memory.py`",
+    "prior_ref": "VC-14",
+    "prior_evidence": "The formatter does return \"\" for level=error (src/sqllens/tools/_format.py:126-128). But run_sql's failure path is not the only producer of an error-level NOTIFICATION. agent/tools/_errors.py:142-162 error_tool_result builds NotificationComponent(level=\"error\"). It is called by run_sql (run_sql.py:27,82,235) and also by structured_tool_error (_errors.py:165-182), which emit_chart.py:176 and emit_text.py:101 call from their broad except blocks. An emit_chart or emit_text failure therefore yields an error-level notification that is not on run_sql's failure path. The doc line (tools.md:178) hedges with 'a failed tool's error text (run_sql's failure path)', so the generic part is right and the parenthetical narrows it wrongly. The claim as worded, that it is produced on run_sql's failure path, is not exclusive and misses these emitters. The behaviour is still correct, since any failed tool's error text is suppressed.",
+    "claim_signature": "absolute_claim:tools.md:error-notification-producer-attribution:178",
+    "verification_mode": "agent",
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-62",
+    "category": "absolute_claim",
+    "claim": "The module docstring's assertion about which tools keep only safe text in `error`, `result_for_llm` and `ui_component`, and that any other exception's text goes to the server log and nowhere else, holds for every producer in the package.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/tools/_errors.py",
+    "verify_against": "All failure `ToolResult` producers under `src/sqllens/agent/tools/`",
+    "verify_hint": "Check the docstring at the top of `src/sqllens/agent/tools/_errors.py` against `agent_memory.py`'s three except blocks and against the pass-through branches of `run_sql_error_text`",
+    "prior_ref": "VC-24",
+    "prior_evidence": "The _errors.py docstring (lines 6-9) says every tool in the package puts only safe text in error, result_for_llm and ui_component, with the raw exception going only to the server log. The memory tools in the same package break this. src/sqllens/agent/tools/agent_memory.py:114-126 (SaveQuestionToolArgsTool) puts raw str(e) into result_for_llm (via error_message), the StatusBarUpdateComponent detail, and error. The same pattern is at lines 253-268 (search) and 312-324 (save text memory). These tools are registered in src/sqllens/agent/factory.py:208-224, so shipped code reaches them. They do not use structured_tool_error or run_sql_error_text. A failing memory store, such as a chromadb exception, would therefore expose raw exception text to the model and client. Also, RunSqlTool deliberately returns str(exc) for query-text errors and guard refusals (_errors.py:128-133), which is documented as an exception, so 'nowhere else' is a loose fit there too. The absolute claim does not hold package-wide.",
+    "claim_signature": "absolute_claim:_errors.py:docstring-nowhere-else-claim",
+    "verification_mode": "agent",
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-63",
+    "category": "absolute_claim",
+    "claim": "The `_alert_text` comment names the tool failure paths that build an error-level notification, and surfacing such a notification would return it as a normal `is_error=False` answer.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# An error-level notification is a failed tool's error text (a failed\n    # run_sql, emit_text or emit_chart call builds one). Surfacing it here\n    # would return it as a normal is_error=False answer, bypassing the error\n    # taxonomy — so an error-level affordance is treated as \"not an answer\".",
+    "source_file": "src/sqllens/tools/_format.py",
+    "source_line": 122,
+    "source_line_end": 125,
+    "verify_against": "Every construction site of a `level=\"error\"` `NotificationComponent`",
+    "verify_hint": "Check `error_tool_result`/`structured_tool_error` in `src/sqllens/agent/tools/_errors.py` and their callers (`run_sql.py`, `emit_text.py`, `emit_chart.py`, `agent_memory.py`) against the comment at `src/sqllens/tools/_format.py:122`",
+    "prior_ref": "VC-33",
+    "prior_evidence": "The only producer of a level=\"error\" NotificationComponent under src/sqllens is error_tool_result (agent/tools/_errors.py:142-162). It is called by run_sql.py:29 and also by structured_tool_error (_errors.py:182), which emit_chart.py:176 and emit_text.py:101 use. So an error-level notification is a failed tool's error text, as the comment says, and _alert_text (_format.py:126-128) returns \"\" for it, so it is not surfaced as an is_error=False answer. The parenthetical \"(agent run_sql failure path)\" is too narrow, though. emit_chart and emit_text failures also produce error-level notifications. Counterexample: an emit_text failure through structured_tool_error. The core property holds, and only the attribution to run_sql alone is inaccurate. The only other NotificationComponent construction, run_sql.py:211-213, uses level=\"success\".",
+    "claim_signature": "absolute_claim:_format.py:alert-text-error-notification-comment:122",
+    "verification_mode": "agent",
+    "reused_from_iter_prev": false
+  }
+]
