@@ -323,12 +323,29 @@ def test_file_is_read_once_when_config_loads(tmp_path: Path) -> None:
 
 
 class _Cursor:
-    def __init__(self, tables: dict[str, str], columns: dict[str, list[str]]) -> None:
+    """Answers the catalog check's two reads and preflight's loadable-function lookup.
+
+    ``loadable_lookup`` is that lookup's row, ``(@@performance_schema, matched
+    name)``, or an exception its ``execute`` raises.
+    """
+
+    def __init__(
+        self,
+        tables: dict[str, str],
+        columns: dict[str, list[str]],
+        loadable_lookup: tuple[Any, Any] | Exception = (1, None),
+    ) -> None:
         self._tables, self._columns, self._rows = tables, columns, []
+        self._loadable_lookup = loadable_lookup
+        self.statements: list[str] = []
         self.closed = False
 
     def execute(self, sql: str, *_args: Any) -> None:
-        if "information_schema.TABLES" in sql:
+        self.statements.append(sql)
+        if "performance_schema.user_defined_functions" in sql:
+            if isinstance(self._loadable_lookup, Exception):
+                raise self._loadable_lookup
+        elif "information_schema.TABLES" in sql:
             self._rows = list(self._tables.items())
         else:
             # A column list means type 'int' for each; a dict maps column to DATA_TYPE.
@@ -340,6 +357,11 @@ class _Cursor:
 
     def fetchall(self) -> list[tuple[str, ...]]:
         return self._rows
+
+    def fetchone(self) -> tuple[Any, Any]:
+        assert "performance_schema.user_defined_functions" in self.statements[-1]
+        assert not isinstance(self._loadable_lookup, Exception)
+        return self._loadable_lookup
 
     def close(self) -> None:
         self.closed = True
@@ -442,9 +464,12 @@ def test_preflight_runs_the_catalog_check_and_confirms(tmp_path: Path, monkeypat
 
     monkeypatch.setattr(pymysql, "connect", connect)
     cfg = rule_set_config(tmp_path)
-    probe_database(cfg)
+    assert probe_database(cfg) == []
     assert connections[0].closed
     assert cfg.rule_sets.loaded is not None and cfg.rule_sets.loaded.catalog.confirmed
+    # A rule-set file alone (no [[rls]] rules) also runs the loadable-function lookup, last.
+    assert not cfg.rls
+    assert "performance_schema.user_defined_functions" in connections[0].cursor().statements[-1]
 
     def connect_missing(**_kwargs: Any) -> _Connection:
         return _Connection(_Cursor({"customers": "BASE TABLE"}, _GOOD_COLUMNS))
@@ -454,6 +479,27 @@ def test_preflight_runs_the_catalog_check_and_confirms(tmp_path: Path, monkeypat
     with pytest.raises(PreflightError, match="table 'orders' does not exist"):
         probe_database(fresh)
     assert fresh.rule_sets.loaded is not None and not fresh.rule_sets.loaded.catalog.confirmed
+
+
+def test_preflight_with_only_a_rule_set_file_warns_when_the_loadable_check_cannot_run(
+    tmp_path: Path, monkeypatch
+) -> None:
+    pymysql = pytest.importorskip("pymysql")
+    from sqllens.preflight import probe_database
+
+    denied = pymysql.err.OperationalError(1142, "SELECT command denied; CANARY-DETAIL")
+    connection = _Connection(_Cursor(_GOOD_TABLES, _GOOD_COLUMNS, loadable_lookup=denied))
+    monkeypatch.setattr(pymysql, "connect", lambda **_kwargs: connection)
+    cfg = rule_set_config(tmp_path)
+    assert not cfg.rls
+
+    [warning] = probe_database(cfg)
+
+    assert "cannot refuse calls to MySQL loadable functions" in warning
+    assert "MySQL error 1142" in warning and "CANARY-DETAIL" not in warning
+    # The warning does not undo the catalog check's result or leave the connection open.
+    assert cfg.rule_sets.loaded is not None and cfg.rule_sets.loaded.catalog.confirmed
+    assert connection.closed
 
 
 def test_unloaded_rule_set_file_fails_closed(tmp_path: Path) -> None:

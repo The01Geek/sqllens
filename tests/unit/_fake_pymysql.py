@@ -9,13 +9,20 @@ connections log every statement in the order it ran, on which cursor, and on
 which thread.
 
 The catalog cursor (the one ``conn.cursor()`` returns with no cursor class)
-also runs the runner's session setup. It sets the row ``fetchone`` returns from
-each statement's parameters, never from its SQL text: no parameters give
+also runs the runner's session setup. With the one exception below, it sets the
+row ``fetchone`` returns from each statement's parameters, not its SQL text: no
+parameters give
 ``(lower_case_table_names,)``, the answer to the ``@@lower_case_table_names``
 probe; two parameters whose second is a name in ``kinds`` give that relation's
 ``TABLE_TYPE``; any other parameters give the first stored routine whose name
 matches one of them ignoring case, or no row. A test must name every relation
 its SQL reads in ``kinds``.
+
+The exception is the loadable-function lookup, recognized by its text because
+it takes the same parameters as the routine lookup: a statement naming
+``user_defined_functions`` raises ``loadable_error`` when one is set, and
+otherwise gives ``(performance_schema, name)``, where ``name`` is the first
+loadable function matching a parameter ignoring case, or ``None``.
 """
 
 from __future__ import annotations
@@ -70,7 +77,13 @@ class _CatalogCursor:
     def execute(self, sql: str, params: Any = None) -> None:
         self._conn.log("catalog", sql, params)
         server = self._conn.server
-        if not params:
+        if "user_defined_functions" in sql:
+            if server.loadable_error is not None:
+                raise server.loadable_error
+            called = {str(name).lower() for name in params}
+            matched = sorted(f for f in server.loadable if f.lower() in called)
+            self._row = (server.performance_schema, matched[0] if matched else None)
+        elif not params:
             self._row = (server.lower_case_table_names,)
         elif len(params) == 2 and params[1] in server.kinds:
             self._row = (server.kinds[params[1]],)
@@ -143,12 +156,18 @@ class FakeMySQL:
 
     ``rows`` is what every read's ``fetchmany`` draws from; ``kinds`` maps a
     relation name, as written in the SQL, to its ``TABLE_TYPE``; ``routines``
-    holds stored-function names as stored.
+    holds stored-function names as stored, and ``loadable`` loadable-function
+    names as registered. ``performance_schema`` is the server setting the
+    loadable-function lookup reports, and ``loadable_error`` an exception that
+    lookup raises instead of answering.
     """
 
     rows: Iterable[Mapping[str, Any]] = ()
     kinds: dict[str, str] = field(default_factory=dict)
     routines: set[str] = field(default_factory=set)
+    loadable: set[str] = field(default_factory=set)
+    performance_schema: int = 1
+    loadable_error: Exception | None = None
     lower_case_table_names: int = 0
     rowcount: int = 0
     connections: list[FakeConnection] = field(default_factory=list)

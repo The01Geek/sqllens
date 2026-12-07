@@ -11,6 +11,7 @@ the sqlglot version ``requirements.txt`` locks.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 import pandas as pd
@@ -769,6 +770,21 @@ def test_skipped_catalog_view_keeps_the_alias_backstop() -> None:
 # --- redaction ------------------------------------------------------------------
 
 
+def _loadable_refusal() -> RlsError:
+    """The refusal the relation check raises for a loadable function named ``leak``."""
+    from unittest.mock import Mock
+
+    from sqllens.safety.relations import LOADABLE_FUNCTION_REFUSAL, verify_base_tables
+
+    connection = Mock()
+    # No stored function matches; the loadable-function lookup matches ``leak``.
+    connection.cursor.return_value.fetchone.side_effect = [None, (1, "leak")]
+    with pytest.raises(RlsError) as info:
+        verify_base_tables(connection, "SELECT leak()", dialect="mysql")
+    assert str(info.value).startswith(LOADABLE_FUNCTION_REFUSAL)
+    return info.value
+
+
 class _Raises(SqlRunner):
     def __init__(self, error: Exception) -> None:
         self.error = error
@@ -838,6 +854,8 @@ class _Raises(SqlRunner):
             RlsError,
             guard.REDACTED_ROUTINE,
         ),
+        # Built when the case runs, so a broken refusal fails this case alone.
+        (_loadable_refusal, RlsError, guard.REDACTED_ROUTINE),
         (
             RlsError("could not prove row-level-security scoping for protected table 'orders'"),
             RlsError,
@@ -847,8 +865,13 @@ class _Raises(SqlRunner):
 )
 @pytest.mark.asyncio
 async def test_redaction_keeps_type_and_kind_and_logs_the_reason(
-    caplog, error: Exception, expected_type: type, expected_text: str
+    caplog,
+    error: Exception | Callable[[], Exception],
+    expected_type: type,
+    expected_text: str,
 ) -> None:
+    if not isinstance(error, Exception):
+        error = error()
     with caplog.at_level(logging.WARNING, logger="sqllens.safety.rule_sets"):
         with pytest.raises(expected_type) as info:
             await _run(RefusalRedactingRunner(_Raises(error)), "SELECT 1")
@@ -869,6 +892,68 @@ async def test_redaction_passes_rule_set_refusals_and_database_errors_unchanged(
     with pytest.raises(RuntimeError) as info2:
         await _run(RefusalRedactingRunner(_Raises(db_error)), "SELECT 1")
     assert info2.value is db_error
+
+
+@pytest.mark.asyncio
+async def test_rule_set_mode_refuses_a_loadable_function_without_naming_it(
+    tmp_path, selected, monkeypatch, caplog
+) -> None:
+    """The MySQL runner's relation check refuses it; the redactor keeps its name out."""
+    from ._fake_pymysql import FakeMySQL, mysql_runner
+
+    server = FakeMySQL(kinds={"customers": "BASE TABLE"}, loadable={"Tenant_Dump"})
+    server.install(monkeypatch)
+    loaded = load_rule_sets(write_rule_set_file(tmp_path), database_url=MYSQL_URL)
+    chain = RefusalRedactingRunner(
+        RuleSetGuardRunner(ReadOnlyGuardRunner(mysql_runner(), dialect="mysql"), loaded)
+    )
+    sql = "SELECT tenant_dump(c.name) FROM customers c"
+    with caplog.at_level(logging.WARNING, logger="sqllens.safety.rule_sets"):
+        with pytest.raises(RlsError) as info:
+            await _run(chain, sql)
+    assert str(info.value) == guard.REDACTED_ROUTINE
+    assert server.only_connection.query_cursors == []
+    assert any("loadable function 'Tenant_Dump'" in r.getMessage() for r in caplog.records)
+
+    # The same statement runs once no loadable function has that name.
+    server.loadable.clear()
+    await _run(chain, sql)
+    [query] = server.connections[-1].query_cursors
+    assert query.fetchmany_sizes
+
+
+@pytest.mark.asyncio
+async def test_rule_set_mode_runs_the_query_when_the_loadable_catalog_is_denied(
+    tmp_path, selected, monkeypatch, caplog
+) -> None:
+    """A role that may not read the loadable-function list is warned about, not refused."""
+    from sqllens.safety import relations
+
+    from ._fake_pymysql import FakeMySQL, FakeMySQLError, mysql_runner
+
+    monkeypatch.setattr(relations, "_loadable_check_warned", set())
+    server = FakeMySQL(
+        kinds={"customers": "BASE TABLE"},
+        loadable={"tenant_dump"},
+        loadable_error=FakeMySQLError(1142, "synthetic-private-driver-detail"),
+    )
+    server.install(monkeypatch)
+    loaded = load_rule_sets(write_rule_set_file(tmp_path), database_url=MYSQL_URL)
+    chain = RefusalRedactingRunner(
+        RuleSetGuardRunner(ReadOnlyGuardRunner(mysql_runner(), dialect="mysql"), loaded)
+    )
+    with caplog.at_level(logging.DEBUG, logger="sqllens.safety.relations"):
+        await _run(chain, "SELECT upper(c.name) FROM customers c")
+        await _run(chain, "SELECT upper(c.name) FROM customers c")
+    for connection in server.connections:
+        [query] = connection.query_cursors
+        assert query.fetchmany_sizes
+    reports = [
+        r for r in caplog.records if "loadable functions did not run" in r.getMessage()
+    ]
+    assert [r.levelno for r in reports] == [logging.WARNING, logging.DEBUG]
+    assert "MySQL error 1142" in reports[0].getMessage()
+    assert "synthetic-private-driver-detail" not in reports[0].getMessage()
 
 
 @pytest.mark.asyncio

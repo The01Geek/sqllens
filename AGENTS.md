@@ -94,8 +94,10 @@ pip install -c requirements.txt -e ".[dev,all]"
 ruff check .
 pytest -q
 
-# Connector tests (live MySQL 8.0+). They fail without SQLLENS_TEST_MYSQL_URL and
-# SQLLENS_TEST_MYSQL_OTHER_DATABASE, a second database the test user can write.
+# Connector tests (live MySQL 8.0+). They fail without SQLLENS_TEST_MYSQL_URL,
+# SQLLENS_TEST_MYSQL_OTHER_DATABASE, a second database the test user can write, and
+# SQLLENS_TEST_MYSQL_ADMIN_URL, a user on that server that can create users and
+# grant privileges (the loadable-function tests create and drop their own roles).
 pytest -q tests/connectors
 
 # Run the server (after `sqllens init` writes a sqllens.toml)

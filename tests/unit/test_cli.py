@@ -398,6 +398,72 @@ def test_validate_check_db_reports_failure(tmp_path: Path, mysql_connect: MagicM
     assert "Preflight failed: database: OperationalError: connection failed" in stderr
 
 
+_ROW_RULE_BLOCK = (
+    '[auth]\nmode = "none"\n\n[[rls]]\ntable = "orders"\ncolumn = "tenant_id"\nvalue = "alpha"\n'
+)
+
+
+def _deny_loadable_function_lookup(mysql_connect: MagicMock) -> None:
+    """The role may not read the loadable-function list: the lookup gets MySQL error 1142."""
+    cursor = mysql_connect.return_value.cursor.return_value
+    cursor.execute.side_effect = pymysql.err.OperationalError(
+        1142, "SELECT command denied; CANARY-DETAIL"
+    )
+
+
+def test_validate_check_db_warns_when_the_loadable_function_check_cannot_run(
+    tmp_path: Path, mysql_connect: MagicMock
+) -> None:
+    _deny_loadable_function_lookup(mysql_connect)
+    cfg_path = _write_config(tmp_path / "sqllens.toml", auth_block=_ROW_RULE_BLOCK)
+
+    result = runner.invoke(app, ["validate", "--config", str(cfg_path), "--check-db"])
+
+    # A warning, not a failure: the probe passes and the exit code is 0.
+    assert result.exit_code == 0, result.output
+    assert "database OK" in result.stdout
+    stderr = " ".join(result.stderr.split())
+    assert "Warning: row-level security cannot refuse calls to MySQL loadable functions" in stderr
+    assert "MySQL error 1142" in stderr and "grant the role SELECT on that table" in stderr
+    assert "CANARY-DETAIL" not in result.output
+
+
+def test_validate_check_db_has_no_warning_when_the_loadable_function_check_can_run(
+    tmp_path: Path, mysql_connect: MagicMock
+) -> None:
+    mysql_connect.return_value.cursor.return_value.fetchone.return_value = (1, None)
+    cfg_path = _write_config(tmp_path / "sqllens.toml", auth_block=_ROW_RULE_BLOCK)
+
+    result = runner.invoke(app, ["validate", "--config", str(cfg_path), "--check-db"])
+
+    assert result.exit_code == 0, result.output
+    assert "database OK" in result.stdout
+    assert "Warning" not in result.stderr
+
+
+def test_serve_logs_a_startup_warning_and_starts_when_the_check_cannot_run(
+    tmp_path: Path, mysql_connect: MagicMock, caplog: pytest.LogCaptureFixture
+) -> None:
+    _deny_loadable_function_lookup(mysql_connect)
+    cfg_path = _write_config(
+        tmp_path / "sqllens.toml",
+        auth_block=_ROW_RULE_BLOCK,
+        memory_dir=str(tmp_path / "chroma"),
+    )
+
+    with caplog.at_level("WARNING", logger="sqllens.preflight"):
+        with patch("sqllens.server.run") as mock_run:
+            result = runner.invoke(app, ["serve", "--config", str(cfg_path)])
+
+    assert result.exit_code == 0, result.output
+    mock_run.assert_called_once()
+    [record] = [r for r in caplog.records if r.name == "sqllens.preflight"]
+    assert record.levelname == "WARNING"
+    assert "cannot refuse calls to MySQL loadable functions" in record.getMessage()
+    assert "MySQL error 1142" in record.getMessage()
+    assert "CANARY-DETAIL" not in record.getMessage()
+
+
 def test_serve_no_preflight_announces_the_skip(tmp_path: Path, mysql_connect: MagicMock) -> None:
     mysql_connect.side_effect = _unreachable()
     cfg_path = _write_config(tmp_path / "sqllens.toml", memory_dir=str(tmp_path / "chroma"))
