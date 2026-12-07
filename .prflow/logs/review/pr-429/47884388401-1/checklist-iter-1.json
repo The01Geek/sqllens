@@ -1,0 +1,746 @@
+[
+  {
+    "id": "VC-1",
+    "category": "dependency_interaction",
+    "claim": "MySQL 8.0+ exposes a table `performance_schema.user_defined_functions` with a column `UDF_NAME`, and `@@performance_schema` is a readable system variable, so the single combined statement `SELECT @@performance_schema, (SELECT UDF_NAME FROM performance_schema.user_defined_functions WHERE LOWER(UDF_NAME) IN (...) LIMIT 1)` is valid MySQL and returns exactly one row with two columns.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/safety/relations.py",
+    "source_line": 251,
+    "source_line_end": 256,
+    "verify_against": "MySQL 8.0/8.4 Performance Schema table reference and the connector test for the lookup statement",
+    "verify_hint": "Check `_refuse_loadable_functions` in src/sqllens/safety/relations.py against MySQL's `performance_schema.user_defined_functions` definition (column name `UDF_NAME`) and against tests/connectors/test_loadable_functions_mysql.py",
+    "claim_signature": "dependency_interaction:relations.py:udf-catalog-lookup-statement",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-2",
+    "category": "dependency_interaction",
+    "claim": "A role lacking SELECT on `performance_schema.user_defined_functions` raises a driver exception whose MySQL error number is 1142 or 1143, and no other error number is produced for that condition, so only those two numbers are treated as \"denied\".",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/safety/relations.py",
+    "source_line": 257,
+    "source_line_end": 267,
+    "verify_against": "MySQL server error reference (ER_TABLEACCESS_DENIED_ERROR / ER_COLUMNACCESS_DENIED_ERROR) and PyMySQL error construction",
+    "verify_hint": "Check `LOADABLE_CATALOG_DENIED_ERRNOS` and the `except Exception` branch in `_refuse_loadable_functions` in src/sqllens/safety/relations.py",
+    "claim_signature": "dependency_interaction:relations.py:denied-errno-set",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-3",
+    "category": "data_format_assumption",
+    "claim": "A PyMySQL driver exception carries the MySQL error number as the first element of `exc.args` as an `int`, so reading `exc.args[0]` identifies the error without reading the message text.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/safety/relations.py",
+    "source_line": 290,
+    "source_line_end": 297,
+    "verify_against": "PyMySQL's `pymysql.err` exception construction (`raise_mysql_exception` / errorclass(errno, errval))",
+    "verify_hint": "Check `_mysql_error_number` in src/sqllens/safety/relations.py against pymysql/err.py and the `_fake_pymysql` test helper used by tests/unit/test_rls_views.py",
+    "claim_signature": "dependency_interaction:relations.py:errno-from-exc-args",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-4",
+    "category": "data_format_assumption",
+    "claim": "`@@performance_schema` is returned by the driver as a value comparing equal to the integer 1 when on and 0 when off, so any other value is an unexpected setting and raises `RuntimeError`.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/safety/relations.py",
+    "source_line": 278,
+    "source_line_end": 281,
+    "verify_against": "MySQL's type for the `performance_schema` system variable and how PyMySQL converts it (int vs bytes vs Decimal)",
+    "verify_hint": "Check the `enabled` handling in `_refuse_loadable_functions` in src/sqllens/safety/relations.py and the connector test that reads `@@performance_schema` in tests/connectors/test_loadable_functions_mysql.py",
+    "claim_signature": "dependency_interaction:relations.py:performance-schema-value-type",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-5",
+    "category": "dependency_interaction",
+    "claim": "`_called_names` supplies names suitable for `LOWER(UDF_NAME) IN (...)` matching — i.e. the parameter list contains lower-cased forms — so the case-insensitive comparison actually matches a registered loadable function regardless of the SQL's casing.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/safety/relations.py",
+    "source_line": 249,
+    "source_line_end": 256,
+    "verify_against": "`_called_names` in the same file and the equivalent `_refuse_database_routines` lookup",
+    "verify_hint": "Check `_called_names` (names.update((text, text.lower(), ascii_lower))) and `_refuse_database_routines` in src/sqllens/safety/relations.py",
+    "claim_signature": "dependency_interaction:relations.py:lowered-name-params",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-6",
+    "category": "api_contract",
+    "claim": "A `RuntimeError` raised inside `_refuse_loadable_functions` (no row, unexpected setting value) is caught by `verify_base_tables`'s generic handler and converted into a blocking sanitized `RlsError`, and the `RlsError` for a matched loadable function propagates unsanitized through the guard wrappers.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/safety/relations.py",
+    "source_line": 268,
+    "source_line_end": 281,
+    "verify_against": "`verify_base_tables` exception handling in the same file and `RlsGuardRunner` in src/sqllens/safety/rls.py",
+    "verify_hint": "Check the `except RlsError` / `except Exception` branches of `verify_base_tables` in src/sqllens/safety/relations.py and `RlsGuardRunner.run_sql` in src/sqllens/safety/rls.py",
+    "claim_signature": "api_contract:relations.py:loadable-error-propagation",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-7",
+    "category": "api_contract",
+    "claim": "In rule-set mode `RefusalRedactingRunner` maps the new loadable-function `RlsError` to the existing `REDACTED_ROUTINE` kind, so the function name never reaches the model or client.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/database-connectors/rule-sets.md",
+    "source_line": 143,
+    "verify_against": "`RefusalRedactingRunner` kind mapping in src/sqllens/safety/rule_sets.py",
+    "verify_hint": "Check the refusal-kind classification (REDACTED_ROUTINE) in src/sqllens/safety/rule_sets.py against the new RlsError message raised in `_refuse_loadable_functions`",
+    "claim_signature": "api_contract:rule-sets.md:redacted-routine-mapping",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-8",
+    "category": "absolute_claim",
+    "claim": "The warning is logged at WARNING once per process per reason and at DEBUG on every repeat, and no lookup result is kept between statements.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "WARNING the first time each ``reason`` is seen in this process, DEBUG after\n    that, so a role without the privilege does not add a warning to every query.",
+    "source_file": "src/sqllens/safety/relations.py",
+    "source_line": 303,
+    "source_line_end": 304,
+    "verify_against": "`_loadable_check_warned` module-level set and the logging call in `_report_loadable_check_skipped`; test-isolation concerns across processes/threads",
+    "verify_hint": "Check `_loadable_check_warned` and `_report_loadable_check_skipped` in src/sqllens/safety/relations.py, including whether concurrent requests or multiple server processes change the once-per-process behavior",
+    "claim_signature": "absolute_claim:relations.py:warn-once-per-process",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-9",
+    "category": "absolute_claim",
+    "claim": "The message text of the driver error is never read or logged by the loadable-function check.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "PyMySQL puts the server's error number first in ``args``. The message\n    text is never read.",
+    "source_file": "src/sqllens/safety/relations.py",
+    "source_line": 293,
+    "source_line_end": 294,
+    "verify_against": "every use of the caught exception in `_refuse_loadable_functions`, including the re-raise path logged with `exc_info=True` in `verify_base_tables`",
+    "verify_hint": "Check `_mysql_error_number` and the `except Exception` branch in `_refuse_loadable_functions`, plus the traceback logging in `verify_base_tables`, in src/sqllens/safety/relations.py",
+    "claim_signature": "absolute_claim:relations.py:message-text-never-read",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-10",
+    "category": "absolute_claim",
+    "claim": "With `performance_schema` off, `performance_schema.user_defined_functions` reads as empty rather than erroring or returning rows.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "the lookup matched nothing while the server runs with the Performance\n    Schema off, where the table reads as empty",
+    "source_file": "src/sqllens/safety/relations.py",
+    "source_line": 243,
+    "source_line_end": 244,
+    "verify_against": "MySQL 8.0 Performance Schema documentation/source on which tables remain populated when `performance_schema=OFF`",
+    "verify_hint": "Check the `enabled != 1` branch of `_refuse_loadable_functions` in src/sqllens/safety/relations.py against MySQL's documented behavior for `performance_schema.user_defined_functions` with the Performance Schema disabled",
+    "claim_signature": "absolute_claim:relations.py:udf-table-empty-when-off",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-10"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-11",
+    "category": "absolute_claim",
+    "claim": "Loadable functions need no `EXECUTE` privilege and an unqualified loadable-function name takes precedence over a stored function of the same name.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "are not in `information_schema.ROUTINES`, need no `EXECUTE` privilege, and take an unqualified name ahead of a stored function of the same name.",
+    "source_file": "docs/internal/database-connectors/row-level-security.md",
+    "source_line": 48,
+    "verify_against": "MySQL documentation on loadable function privileges and name resolution precedence between loadable and stored functions",
+    "verify_hint": "Check the 'Loadable functions (MySQL)' paragraph in docs/internal/database-connectors/row-level-security.md against MySQL's CREATE FUNCTION/loadable-function privilege and resolution rules",
+    "claim_signature": "absolute_claim:row-level-security.md:loadable-no-execute-privilege",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-11"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-12",
+    "category": "absolute_claim",
+    "claim": "A stock MySQL server registers loadable functions itself, including `innodb_redo_log_*`, so calls to those names are refused under row rules.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "That includes the functions MySQL registers itself, such as the `innodb_redo_log_*` functions.",
+    "source_file": "docs/external/row-level-security.md",
+    "source_line": 169,
+    "verify_against": "the contents of `performance_schema.user_defined_functions` on a stock MySQL 8.0/8.4 server",
+    "verify_hint": "Check the new Limitations bullet in docs/external/row-level-security.md and the corresponding claim in changelog.d/429.security.md against the connector test tests/connectors/test_loadable_functions_mysql.py which queries a real server",
+    "claim_signature": "absolute_claim:row-level-security.md:stock-server-registers-udfs",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-12"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-13",
+    "category": "absolute_claim",
+    "claim": "The loadable-function lookup adds exactly one extra round trip and only for a statement that has a name in call position, and only after the stored-function lookup matched nothing.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The lookup runs only for a statement with at least one name in call position, and adds one round trip to such a statement.",
+    "source_file": "docs/internal/database-connectors/row-level-security.md",
+    "source_line": 48,
+    "verify_against": "the call site in `verify_base_tables` and the single `cursor.execute` in `_refuse_loadable_functions`",
+    "verify_hint": "Check the `if called:` block in `verify_base_tables` in src/sqllens/safety/relations.py (whether `_refuse_loadable_functions` is reached only when `_refuse_database_routines` found no match)",
+    "claim_signature": "absolute_claim:row-level-security.md:one-extra-round-trip",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-13"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-14",
+    "category": "absolute_claim",
+    "claim": "The SPDX/doc statement that every lookup except the loadable-function one blocks the query on failure, and that the loadable-function lookup's only non-blocking outcomes are the denied-privilege and Performance-Schema-off cases.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Every other lookup fails closed: any error in the relation, routine or loadable-function lookup other than a refusal and the two outcomes above",
+    "source_file": "docs/internal/database-connectors/row-level-security.md",
+    "source_line": 55,
+    "verify_against": "`verify_base_tables`, `_verify_relations`, `_refuse_database_routines` and `_refuse_loadable_functions` branches",
+    "verify_hint": "Check every return path of `_refuse_loadable_functions` in src/sqllens/safety/relations.py for a third silent-success path (e.g. a driver that raises a non-Exception-derived error or returns a row of unexpected shape)",
+    "claim_signature": "absolute_claim:row-level-security.md:two-non-blocking-outcomes",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-14"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-15",
+    "category": "api_contract",
+    "claim": "`SQLLENS_TEST_MYSQL_ADMIN_URL` is the exact environment variable the connector tests read, and the value `mysql+pymysql://root:sqllens@127.0.0.1:3306/sqllens` matches the service container's root credentials in both connector jobs.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": ".github/workflows/ci.yml",
+    "source_line": 146,
+    "verify_against": "the fixture that reads the admin URL in tests/connectors (conftest.py or test_loadable_functions_mysql.py) and the MySQL service container env in the same workflow jobs",
+    "verify_hint": "Check the admin-URL fixture in tests/connectors/conftest.py and the `MYSQL_ROOT_PASSWORD`/service definitions in the `connectors` and `connectors-mysql84` jobs of .github/workflows/ci.yml",
+    "claim_signature": "api_contract:ci.yml:admin-url-env-name",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-15"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-16",
+    "category": "api_contract",
+    "claim": "The connector tests fail (not skip) without `SQLLENS_TEST_MYSQL_ADMIN_URL`, as AGENTS.md now states for the loadable-function tests.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# Connector tests (live MySQL 8.0+). They fail without SQLLENS_TEST_MYSQL_URL,\n# SQLLENS_TEST_MYSQL_OTHER_DATABASE, a second database the test user can write, and\n# SQLLENS_TEST_MYSQL_ADMIN_URL, a user on that server that can create users and\n# grant privileges (the loadable-function tests create and drop their own roles).",
+    "source_file": "AGENTS.md",
+    "source_line": 98,
+    "source_line_end": 101,
+    "verify_against": "the fixture behavior in tests/connectors for a missing admin URL (fail vs skip)",
+    "verify_hint": "Check the admin-URL fixture in tests/connectors/conftest.py and tests/connectors/test_loadable_functions_mysql.py for whether a missing env var raises or skips",
+    "claim_signature": "api_contract:AGENTS.md:admin-url-required-fail",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-16"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-17",
+    "category": "api_contract",
+    "claim": "The docstring of `run_sql`'s `require_base_tables` parameter in the MySQL agent runner states that stored and loadable function calls are refused and refers to `verify_base_tables` for the one lookup that may be skipped, matching the guard behavior actually invoked from that runner.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/integrations/mysql/sql_runner.py",
+    "source_line": 88,
+    "source_line_end": 91,
+    "verify_against": "the `require_base_tables` handling in that runner and `verify_base_tables` in src/sqllens/safety/relations.py",
+    "verify_hint": "Check where `require_base_tables` is consumed in src/sqllens/agent/integrations/mysql/sql_runner.py and that it calls `verify_base_tables` with dialect mysql",
+    "claim_signature": "api_contract:sql_runner.py:require-base-tables-doc",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-17"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-18",
+    "category": "absolute_claim",
+    "claim": "The external docs' operator remedy — granting `SELECT ON performance_schema.user_defined_functions` to the SQL Lens user on a server with `performance_schema` on — is sufficient for the check to run, and the shown GRANT statement is valid MySQL.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Run the server with `performance_schema` on and grant the SQL Lens database user the privilege: `GRANT SELECT ON performance_schema.user_defined_functions TO 'sqllens_user'@'host';` (use your own account name).",
+    "source_file": "docs/external/row-level-security.md",
+    "source_line": 170,
+    "verify_against": "MySQL grant semantics for performance_schema tables and the connector tests that create roles with and without this grant",
+    "verify_hint": "Check tests/connectors/test_loadable_functions_mysql.py for the exact GRANT it issues and compare with the statement documented in docs/external/row-level-security.md",
+    "claim_signature": "absolute_claim:row-level-security.md:grant-statement-sufficient",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-18"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-19",
+    "category": "api_contract",
+    "claim": "The substring \"loadable functions installed on the database server\" occurs in the RlsError message the loadable-function refusal actually raises, so the redactor maps it to REDACTED_ROUTINE.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/safety/rule_sets.py",
+    "source_line": 951,
+    "source_line_end": 955,
+    "verify_against": "the loadable-function refusal message raised by verify_base_tables",
+    "verify_hint": "Check the RlsError message text for the loadable-function match in `verify_base_tables` in `src/sqllens/safety/relations.py` against the substring matched in `redacted_refusal_text`",
+    "claim_signature": "api_contract:rule_sets.py:loadable-refusal-substring:951",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-20",
+    "category": "api_contract",
+    "claim": "The existing \"functions defined in the database\" branch still matches the stored-function refusal message, and no loadable-function message falls through to REDACTED_RELATION via the \"could not verify\" branch below it.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/safety/rule_sets.py",
+    "source_line": 956,
+    "verify_against": "the refusal messages raised in relations.py",
+    "verify_hint": "Compare every RlsError message raised by `verify_base_tables` in `src/sqllens/safety/relations.py` with the branch order in `redacted_refusal_text`",
+    "claim_signature": "api_contract:rule_sets.py:redaction-branch-order:956",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-21",
+    "category": "dependency_interaction",
+    "claim": "`sqllens.safety.relations` exports a public module-level constant `LOADABLE_CATALOG_DENIED_ERRNOS` that contains 1142 and 1143.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/connectors/test_loadable_functions_mysql.py",
+    "source_line": 52,
+    "verify_against": "the constant definition in relations.py",
+    "verify_hint": "Check for `LOADABLE_CATALOG_DENIED_ERRNOS` in `src/sqllens/safety/relations.py` and its membership values",
+    "claim_signature": "dependency_interaction:test_loadable_functions_mysql.py:denied-errnos-constant:52",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-22",
+    "category": "dependency_interaction",
+    "claim": "`relations.LOADABLE_CATALOG_DENIED_ERRNOS` is iterable and sortable so it can parameterize the privilege-denied test, and every number in it produces the allow-with-warning path.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_rls_views.py",
+    "source_line": 748,
+    "verify_against": "the constant and the error classification in relations.py",
+    "verify_hint": "Check the type and contents of `LOADABLE_CATALOG_DENIED_ERRNOS` and the branch that consults it in `src/sqllens/safety/relations.py`",
+    "claim_signature": "dependency_interaction:test_rls_views.py:denied-errnos-constant:748",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-23",
+    "category": "dependency_interaction",
+    "claim": "`relations` has a module-level mutable set `_loadable_check_warned` that the check consults for once-per-process warning level, so replacing it with an empty set resets that state.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_rls_views.py",
+    "source_line": 692,
+    "source_line_end": 697,
+    "verify_against": "the warn-once state in relations.py",
+    "verify_hint": "Check `_loadable_check_warned` in `src/sqllens/safety/relations.py`: that it is a module-level set read through the module global, not a closure or lru_cache",
+    "claim_signature": "dependency_interaction:test_rls_views.py:warned-set-monkeypatch:692",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-24",
+    "category": "dependency_interaction",
+    "claim": "The reason keys the check adds to `_loadable_check_warned` are exactly the strings \"denied\" and \"disabled\".",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_rls_views.py",
+    "source_line": 820,
+    "verify_against": "the reason strings in relations.py",
+    "verify_hint": "Check the values added to `_loadable_check_warned` in the loadable-function skip path of `src/sqllens/safety/relations.py`",
+    "claim_signature": "dependency_interaction:test_rls_views.py:skip-reason-keys:820",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-25",
+    "category": "data_format_assumption",
+    "claim": "The loadable-function lookup classifies a driver error by `args[0]` alone: an int in the denied set allows the query, while a string \"1142\", 1142 in a later argument, `True`, or empty `args` all fail closed.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_rls_views.py",
+    "source_line": 772,
+    "source_line_end": 783,
+    "verify_against": "the error-number extraction in relations.py",
+    "verify_hint": "Check how the loadable-function lookup's except clause reads the error number from the exception in `src/sqllens/safety/relations.py` (strict int/type check vs `in` on args)",
+    "claim_signature": "data_format_assumption:test_rls_views.py:errno-args0-classification:772",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-26",
+    "category": "absolute_claim",
+    "claim": "The authored comment asserts a privilege error is recognized by its number alone, and that none of a matching message text, a number given as a string, a number in a later argument, or `True` is treated as a privilege error.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "    # A privilege error is recognized by its number alone: neither its message\n    # text, a number given as text, a later argument nor ``True`` counts.",
+    "source_file": "tests/unit/test_rls_views.py",
+    "source_line": 776,
+    "source_line_end": 777,
+    "verify_against": "the error classification in relations.py",
+    "verify_hint": "Falsify with a driver error whose `args[0]` is a value equal to 1142 under `==` but not an int (e.g. `1142.0`, `decimal.Decimal(1142)`) or a bool `True` where `True in {1142, 1143}` differs; check the comparison in `src/sqllens/safety/relations.py`",
+    "claim_signature": "absolute_claim:test_rls_views.py:number-alone-privilege:776",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-27",
+    "category": "test_mock_alignment",
+    "claim": "`_FakeCatalog` answers the loadable lookup as a two-element row `(performance_schema, matched name or None)`, matching the column order and arity the real lookup's SELECT returns.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_rls_views.py",
+    "source_line": 500,
+    "source_line_end": 508,
+    "verify_against": "the lookup SQL and row unpacking in relations.py",
+    "verify_hint": "Check the SELECT list order (`@@performance_schema` before the UDF name?) and the row unpacking of the loadable-function lookup in `src/sqllens/safety/relations.py`",
+    "claim_signature": "test_mock_alignment:test_rls_views.py:loadable-row-shape:500",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-28",
+    "category": "test_mock_alignment",
+    "claim": "`_FakeCatalog.execute` dispatches on `\"ROUTINES\" in sql` before the loadable branch, so the real loadable-function lookup SQL must not contain the substring \"ROUTINES\" or it would be answered by the stored-routine branch.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_rls_views.py",
+    "source_line": 496,
+    "source_line_end": 500,
+    "verify_against": "the literal loadable-function lookup SQL in relations.py",
+    "verify_hint": "Check the loadable-function lookup SQL string in `src/sqllens/safety/relations.py` for the substrings \"ROUTINES\" and \"performance_schema.user_defined_functions\"",
+    "claim_signature": "test_mock_alignment:test_rls_views.py:routines-branch-precedence:496",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-10"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-29",
+    "category": "test_mock_alignment",
+    "claim": "In `_fake_pymysql`, the catalog cursor's `\"user_defined_functions\" in sql` branch precedes the no-params and kinds branches and assumes the loadable lookup always passes a non-None iterable of name parameters.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/_fake_pymysql.py",
+    "source_line": 80,
+    "source_line_end": 93,
+    "verify_against": "the statements MySQLRunner and relations.py send on the catalog cursor",
+    "verify_hint": "Check that no other statement issued on the unnamed cursor by `src/sqllens/agent/integrations/mysql/sql_runner.py` or `verify_base_tables` contains \"user_defined_functions\", and that the loadable lookup always passes params",
+    "claim_signature": "test_mock_alignment:_fake_pymysql.py:udf-branch-precedence:80",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-11"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-30",
+    "category": "test_mock_alignment",
+    "claim": "The docstring states the loadable-function lookup takes the same parameters as the routine lookup, which is why the fake must recognize it by SQL text rather than by parameters.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The exception is the loadable-function lookup, recognized by its text because\nit takes the same parameters as the routine lookup: a statement naming\n``user_defined_functions`` raises ``loadable_error`` when one is set, and\notherwise gives ``(performance_schema, name)``, where ``name`` is the first\nloadable function matching a parameter ignoring case, or ``None``.",
+    "source_file": "tests/unit/_fake_pymysql.py",
+    "source_line": 21,
+    "source_line_end": 25,
+    "verify_against": "the two lookups' parameter construction in relations.py",
+    "verify_hint": "Compare the parameter tuples passed to the ROUTINES lookup and the loadable-function lookup in `src/sqllens/safety/relations.py`",
+    "claim_signature": "test_mock_alignment:_fake_pymysql.py:same-params-as-routine:21",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-12"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-31",
+    "category": "data_format_assumption",
+    "claim": "`FakeMySQL.performance_schema` defaults to the int 1 and the check reads `@@performance_schema` as an int where 1 means on and 0 means off; values like `\"ON\"` or `2` are unreadable and fail closed.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/_fake_pymysql.py",
+    "source_line": 169,
+    "verify_against": "how relations.py interprets the @@performance_schema column and what a real MySQL server returns for it",
+    "verify_hint": "Check the `@@performance_schema` value handling in the loadable-function lookup in `src/sqllens/safety/relations.py`",
+    "claim_signature": "data_format_assumption:_fake_pymysql.py:performance-schema-int:169",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-13"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-32",
+    "category": "api_contract",
+    "claim": "The loadable-function skip log message contains \"loadable functions did not run\", \"MySQL error <n>\", \"grant the role SELECT\", the catalog name, \"performance_schema off\" and \"start the server with performance_schema on\", is logged on logger \"sqllens.safety.relations\", and carries no exc_info and no driver message text.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_rls_views.py",
+    "source_line": 760,
+    "source_line_end": 810,
+    "verify_against": "the warning/debug log calls in relations.py",
+    "verify_hint": "Check the logger name, message strings and `exc_info` of the loadable-function skip log calls in `src/sqllens/safety/relations.py`",
+    "claim_signature": "api_contract:test_rls_views.py:skip-log-message-text:760",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-14"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-33",
+    "category": "api_contract",
+    "claim": "The refusal message names the loadable function as registered in the form `loadable function '<name>'`, and the failed-lookup refusal reads \"could not verify relation types or function calls\".",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_rls_views.py",
+    "source_line": 683,
+    "source_line_end": 685,
+    "verify_against": "the RlsError messages in relations.py",
+    "verify_hint": "Check the loadable-function refusal and the lookup-failure refusal message strings in `src/sqllens/safety/relations.py`",
+    "claim_signature": "api_contract:test_rls_views.py:refusal-message-wording:683",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-15"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-34",
+    "category": "dependency_interaction",
+    "claim": "The loadable-function lookup runs only after the stored-function lookup matched nothing, as the immediately preceding statement (`cursor.queries[-2]`) with identical parameters.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_rls_views.py",
+    "source_line": 729,
+    "source_line_end": 731,
+    "verify_against": "the lookup ordering in relations.py",
+    "verify_hint": "Check the order and guard conditions of the ROUTINES and loadable-function lookups in `verify_base_tables` in `src/sqllens/safety/relations.py`",
+    "claim_signature": "dependency_interaction:test_rls_views.py:lookup-ordering:729",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-16"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-35",
+    "category": "dependency_interaction",
+    "claim": "MySQL 8.0+ exposes `performance_schema.user_defined_functions` with columns `UDF_NAME` and `UDF_TYPE`, and the server accepts a column-level `GRANT SELECT (UDF_TYPE)` on it, producing error 1143 for a read of `UDF_NAME`.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/connectors/test_loadable_functions_mysql.py",
+    "source_line": 97,
+    "source_line_end": 100,
+    "verify_against": "MySQL 8.0/8.4 Performance Schema table definition and the column the lookup selects",
+    "verify_hint": "Check the column list of `performance_schema.user_defined_functions` in MySQL 8.0+ and which column the loadable lookup in `src/sqllens/safety/relations.py` selects",
+    "claim_signature": "dependency_interaction:test_loadable_functions_mysql.py:udf-table-columns:97",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-17"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-36",
+    "category": "dependency_interaction",
+    "claim": "`tests/connectors/test_rule_sets_mysql.py` provides `_chain(database_url, loaded)` and `_rule_set_toml(database, {table: columns})` with those signatures, importable as `tests.connectors.test_rule_sets_mysql`.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/connectors/test_loadable_functions_mysql.py",
+    "source_line": 54,
+    "verify_against": "the helper definitions in the sibling connector test module",
+    "verify_hint": "Check `_chain` and `_rule_set_toml` in `tests/connectors/test_rule_sets_mysql.py`, and whether `tests.connectors` is an importable package alongside the bare `_settings` import",
+    "claim_signature": "dependency_interaction:test_loadable_functions_mysql.py:rule-set-helpers-import:54",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-18"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-37",
+    "category": "dependency_interaction",
+    "claim": "`sqllens.safety` re-exports the `relations` submodule by name, so `from sqllens.safety import relations` resolves.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/connectors/test_loadable_functions_mysql.py",
+    "source_line": 50,
+    "verify_against": "the package __init__ exports",
+    "verify_hint": "Check `__all__` and imports in `src/sqllens/safety/__init__.py` for `relations`",
+    "claim_signature": "dependency_interaction:test_loadable_functions_mysql.py:safety-relations-export:50",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-19"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-38",
+    "category": "api_contract",
+    "claim": "The new `SQLLENS_TEST_MYSQL_ADMIN_URL` setting is supplied by both connector CI jobs, since `require_setting` fails (never skips) the test when it is unset.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/connectors/_settings.py",
+    "source_line": 14,
+    "verify_against": "the connector jobs' env blocks and the documented settings list",
+    "verify_hint": "Check the `Connector tests (MySQL)` and `Connector tests (MySQL 8.4)` jobs in `.github/workflows/` for `SQLLENS_TEST_MYSQL_ADMIN_URL`, plus `AGENTS.md` and the CI docs page",
+    "claim_signature": "api_contract:_settings.py:admin-url-env-wired:14",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-20"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-39",
+    "category": "dependency_interaction",
+    "claim": "`pymysql.err.MySQLError` is reachable as an attribute chain after `import pymysql` alone, and is the base class of the privilege errors raised for 1142/1143.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/connectors/test_loadable_functions_mysql.py",
+    "source_line": 136,
+    "verify_against": "the pymysql package's module exports and exception hierarchy",
+    "verify_hint": "Check `pymysql/__init__.py` for whether the `err` submodule is imported eagerly, and the class raised for ER_TABLEACCESS_DENIED_ERROR",
+    "claim_signature": "dependency_interaction:test_loadable_functions_mysql.py:pymysql-err-attribute:136",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-21"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-40",
+    "category": "dependency_interaction",
+    "claim": "`RuleSetSelection` accepts three positional arguments in the order `(\"2\", \"5\", 7)` as used by the `selected` fixture.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/connectors/test_loadable_functions_mysql.py",
+    "source_line": 149,
+    "verify_against": "the RuleSetSelection definition",
+    "verify_hint": "Check the `RuleSetSelection` field order and types in `src/sqllens/rule_sets.py`",
+    "claim_signature": "dependency_interaction:test_loadable_functions_mysql.py:ruleset-selection-args:149",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-22"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-41",
+    "category": "absolute_claim",
+    "claim": "The module docstring asserts that a stock server registers at least one loadable function (naming InnoDB, replication and X Plugin), that no loadable function is installed by the tests, and that the refusal tests are refused before the statement runs.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "No loadable function is installed. The refusal tests call one the server\nregisters itself (InnoDB, replication and X Plugin register several) and are\nrefused before the statement runs.",
+    "source_file": "tests/connectors/test_loadable_functions_mysql.py",
+    "source_line": 16,
+    "source_line_end": 18,
+    "verify_against": "the CI MySQL service container's registered loadable functions",
+    "verify_hint": "Falsify with a MySQL 8.0/8.4 service container started without those plugins, where `SELECT UDF_NAME FROM performance_schema.user_defined_functions` is empty and the fixture's `pytest.fail` path fires; check the connector jobs' service image in `.github/workflows/`",
+    "claim_signature": "absolute_claim:test_loadable_functions_mysql.py:stock-server-registers-udf:16",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-23"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-42",
+    "category": "data_format_assumption",
+    "claim": "The admin fixture reads host/port/database from `SQLLENS_TEST_MYSQL_URL` via `urlparse`, assuming a `mysql+pymysql://user:pass@host:port/db` URL parses with a usable `hostname`, `port` and `path`, and that percent-encoded admin credentials need `unquote`.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/connectors/test_loadable_functions_mysql.py",
+    "source_line": 87,
+    "source_line_end": 104,
+    "verify_against": "the URL format the connector suite's other modules expect for these settings",
+    "verify_hint": "Compare with how `tests/connectors/test_rule_sets_mysql.py` and the other connector modules parse `SQLLENS_TEST_MYSQL_URL`, and whether `urlparse` yields `hostname`/`port` for a `mysql+pymysql` scheme",
+    "claim_signature": "data_format_assumption:test_loadable_functions_mysql.py:mysql-url-urlparse:87",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-24"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-43",
+    "category": "test_mock_alignment",
+    "claim": "The rule-set end-to-end test assumes `RuleSetGuardRunner` over the MySQL runner requests the base-table verification that performs the loadable lookup, so the refusal happens before any query cursor is opened.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_safety_rule_sets.py",
+    "source_line": 893,
+    "source_line_end": 901,
+    "verify_against": "the require_base_tables plumbing from RuleSetGuardRunner into MySQLRunner",
+    "verify_hint": "Check that `RuleSetGuardRunner` in `src/sqllens/safety/rule_sets.py` passes `require_base_tables=True` down to `MySQLRunner.run_sql`",
+    "claim_signature": "test_mock_alignment:test_safety_rule_sets.py:ruleset-require-base-tables:893",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-25"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-44",
+    "category": "api_contract",
+    "claim": "The redaction table's new RlsError sample reproduces the real loadable-function refusal wording (\"loadable functions installed on the database server are not supported while row-level security is active; a call in this query matches the loadable function '<name>'\").",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "                \"loadable functions installed on the database server are not supported while\"\n                \" row-level security is active; a call in this query matches the loadable\"\n                \" function 'leak'\"",
+    "source_file": "tests/unit/test_safety_rule_sets.py",
+    "source_line": 843,
+    "source_line_end": 845,
+    "verify_against": "the message built in relations.py",
+    "verify_hint": "Compare this literal with the RlsError message for a loadable-function match in `src/sqllens/safety/relations.py`",
+    "claim_signature": "api_contract:test_safety_rule_sets.py:loadable-message-sample:843",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-26"
+    ],
+    "reused_from_iter_prev": false
+  }
+]
