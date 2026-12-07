@@ -147,6 +147,19 @@ def _mysql_error_number(exc: pymysql.err.MySQLError) -> int | None:
     return None
 
 
+def run_sql_error_summary(exc: Exception) -> str:
+    """The exception's type, and its MySQL error number when PyMySQL raised it.
+
+    For the log line of a ``run_sql`` failure whose text is passed to the model.
+    It leaves out the message, which for some errors (1064) quotes the statement.
+    """
+    if isinstance(exc, pymysql.err.MySQLError):
+        number = _mysql_error_number(exc)
+        if number is not None:
+            return f"{type(exc).__name__} {number}"
+    return type(exc).__name__
+
+
 def run_sql_error_text(exc: Exception) -> RunSqlErrorText:
     """Choose the text for an exception ``RunSqlTool`` caught.
 

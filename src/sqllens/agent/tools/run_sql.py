@@ -12,12 +12,17 @@ from sqllens.agent.components import (
 )
 from sqllens.agent.capabilities.sql_runner import SqlRunner, RunSqlToolArgs
 from sqllens.agent.capabilities.file_system import FileSystem
-from sqllens.agent.tools._errors import error_tool_result, run_sql_error_text
+from sqllens.agent.tools._errors import (
+    error_tool_result,
+    run_sql_error_summary,
+    run_sql_error_text,
+)
 from sqllens._table_payload import run_sql_display_line
 from sqllens.agent.markers import row_cap_marker_data
 from sqllens.safety.limits import MAX_ROWS_ATTR, TRUNCATED_ATTR
 from sqllens.safety.masking import MASKED_COLUMNS_ATTR
 from sqllens.safety.readonly import first_sql_keyword, is_read_shaped
+from sqllens.safety.rule_sets import refusal_logged
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +82,11 @@ class RunSqlTool(Tool[RunSqlToolArgs]):
     async def execute(self, context: ToolContext, args: RunSqlToolArgs) -> ToolResult:
         """Execute a SQL query using the injected SqlRunner."""
         if not args.sql.strip():
+            logger.info(
+                "run_sql refused an empty statement (request %r, conversation %r)",
+                getattr(context, "request_id", None),
+                getattr(context, "conversation_id", None),
+            )
             return _sql_error_result("SQL is empty")
 
         try:
@@ -230,5 +240,17 @@ class RunSqlTool(Tool[RunSqlToolArgs]):
                     getattr(context, "conversation_id", None),
                     chosen.text,
                     exc_info=e,
+                )
+            elif not refusal_logged(e):
+                # The model and client see this error's own text, so the
+                # operator gets a record of it too: its type and MySQL error
+                # number, not its message, which can quote the statement.
+                # RefusalRedactingRunner has already logged a refusal it marked.
+                logger.info(
+                    "run_sql failed (request %r, conversation %r): %s; the model and "
+                    "client were told its own text",
+                    getattr(context, "request_id", None),
+                    getattr(context, "conversation_id", None),
+                    run_sql_error_summary(e),
                 )
             return _sql_error_result(chosen.text)

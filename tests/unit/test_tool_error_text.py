@@ -340,7 +340,7 @@ async def test_syntax_error_reaches_the_model_unchanged_and_it_corrects(
         ],
     )
 
-    with caplog.at_level(logging.ERROR, logger="sqllens.agent.tools.run_sql"):
+    with caplog.at_level(logging.INFO, logger="sqllens.agent.tools.run_sql"):
         markdown, *_ = await query_database_impl_with_widgets(
             cfg, "orders", conversation_id=_CONVERSATION, agent=agent
         )
@@ -354,8 +354,14 @@ async def test_syntax_error_reaches_the_model_unchanged_and_it_corrects(
     # The corrected query's success supersedes the error: a normal answer.
     assert "| 1 |" in markdown
     assert "Two orders." in markdown
-    # A query-text error is ordinary self-correction, not a server fault.
-    assert [r for r in caplog.records if r.name == "sqllens.agent.tools.run_sql"] == []
+    # A query-text error is ordinary self-correction, so it is logged at INFO,
+    # by type and error number: its message quotes the statement.
+    (record,) = [r for r in caplog.records if r.name == "sqllens.agent.tools.run_sql"]
+    assert record.levelno == logging.INFO
+    assert record.exc_info is None
+    assert "ProgrammingError 1064" in record.getMessage()
+    assert "FORM" not in record.getMessage()
+    _assert_names_request_and_conversation(record)
 
 
 class _VendorDriverError(Exception):
@@ -494,6 +500,73 @@ async def test_rule_set_redaction_is_what_the_tool_returns() -> None:
     tool = _sql_tool(RefusalRedactingRunner(_ScriptedRunner(_TABLE_DENIED_ERROR)))
     result = await tool.execute(context, RunSqlToolArgs(sql="SELECT id FROM payroll"))
     assert result.error == ACCESS_ERROR_TEXT
+
+
+_RUN_SQL_LOGGER = "sqllens.agent.tools.run_sql"
+
+
+def _tool_context() -> ToolContext:
+    return ToolContext(
+        user=User(id="u", group_memberships=[DEFAULT_USER_GROUP]),
+        conversation_id=_CONVERSATION,
+        request_id="req-1",
+        agent_memory=StubAgentMemory(),
+    )
+
+
+@pytest.mark.parametrize(
+    ("raised", "summary"),
+    [
+        (pymysql.err.OperationalError(3024, "Query execution was interrupted"), "3024"),
+        (UnsafeSqlError("refusing to execute non-SELECT SQL: only SELECT"), "UnsafeSqlError"),
+        (SqlWorkersBusyError(), "SqlWorkersBusyError"),
+    ],
+    ids=["statement-timeout", "guard-refusal", "workers-busy"],
+)
+async def test_passed_through_run_sql_failure_is_logged_at_info(
+    caplog: pytest.LogCaptureFixture, raised: Exception, summary: str
+) -> None:
+    tool = _sql_tool(_ScriptedRunner(raised))
+    with caplog.at_level(logging.INFO, logger=_RUN_SQL_LOGGER):
+        result = await tool.execute(_tool_context(), RunSqlToolArgs(sql="SELECT id FROM orders"))
+
+    assert result.error == str(raised)
+    (record,) = [r for r in caplog.records if r.name == _RUN_SQL_LOGGER]
+    assert record.levelno == logging.INFO
+    assert summary in record.getMessage()
+    assert "request 'req-1'" in record.getMessage()
+    assert f"conversation {_CONVERSATION!r}" in record.getMessage()
+    # Neither the statement nor the error's message is logged.
+    assert "orders" not in record.getMessage()
+    assert str(raised) not in record.getMessage()
+
+
+async def test_refusal_the_redactor_logged_is_not_logged_again(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    refusal = UnsafeSqlError("refusing to execute non-SELECT SQL: only SELECT")
+    tool = _sql_tool(RefusalRedactingRunner(_ScriptedRunner(refusal)))
+    with caplog.at_level(logging.INFO):
+        result = await tool.execute(_tool_context(), RunSqlToolArgs(sql="SELECT 1"))
+
+    assert result.error == REDACTED_READ_ONLY
+    assert [r for r in caplog.records if r.name == _RUN_SQL_LOGGER] == []
+    assert any(r.name == "sqllens.safety.rule_sets" for r in caplog.records)
+
+
+async def test_empty_statement_refusal_is_logged_at_info(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.INFO, logger=_RUN_SQL_LOGGER):
+        result = await _sql_tool(_ScriptedRunner()).execute(
+            _tool_context(), RunSqlToolArgs(sql="   ")
+        )
+
+    assert result.error == "SQL is empty"
+    (record,) = [r for r in caplog.records if r.name == _RUN_SQL_LOGGER]
+    assert record.levelno == logging.INFO
+    assert "empty statement" in record.getMessage()
+    assert "request 'req-1'" in record.getMessage()
 
 
 async def test_every_field_of_a_failed_run_sql_result_is_sanitized() -> None:
