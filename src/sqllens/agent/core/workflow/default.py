@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, List, Optional, Dict, Any
 import logging
 import uuid
 from .base import WorkflowHandler, WorkflowResult
-from sqllens.agent.tools._errors import INTERNAL_ERROR_TEXT
+from sqllens._error_text import INTERNAL_ERROR_TEXT
 
 if TYPE_CHECKING:
     from ..agent.agent import Agent

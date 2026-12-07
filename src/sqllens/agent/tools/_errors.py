@@ -34,6 +34,7 @@ from typing import NamedTuple
 
 import pymysql.err
 
+from sqllens._error_text import INTERNAL_ERROR_TEXT
 from sqllens.agent.components import (
     ComponentType,
     NotificationComponent,
@@ -50,7 +51,6 @@ from sqllens.safety.rls import RlsError
 CONNECTION_ERROR_TEXT = "the database could not be reached; see server logs"
 ACCESS_ERROR_TEXT = "the database denied access; see server logs"
 DATABASE_ERROR_TEXT = "the database reported an error; see server logs"
-INTERNAL_ERROR_TEXT = "internal error; see server logs"
 
 # MySQL server errors about the text of the statement, which the model needs
 # to correct its query. Each message is fixed text, or repeats only a name or
