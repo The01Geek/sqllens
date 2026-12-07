@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import itertools
 import logging
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 import sqlglot
 from sqlglot import expressions as exp
@@ -229,8 +229,8 @@ def _refuse_database_routines(cursor: Any, names: list[str]) -> None:
 class _LoadableCheckSkip(NamedTuple):
     """Why the loadable-function check could not run on a connection."""
 
-    reason: str
-    """``"denied"`` or ``"disabled"``: the key the per-query log level is kept under."""
+    reason: Literal["denied", "disabled"]
+    """The key the per-query log level is kept under."""
     detail: str
     remedy: str
 
@@ -311,24 +311,41 @@ def _refuse_loadable_functions(cursor: Any, names: list[str]) -> None:
         _report_loadable_check_skipped(skip)
 
 
-def _denied_error_number(exc: Exception) -> int | None:
-    """The error number of a "may not read this table" PyMySQL error, else ``None``.
+def _is_driver_error(exc: BaseException) -> bool:
+    """Whether ``exc`` is a PyMySQL error (``pymysql.MySQLError``).
 
-    ``exc`` must be a ``pymysql.MySQLError`` whose first argument, where
-    PyMySQL puts the server's error number, is an integer in
-    ``LOADABLE_CATALOG_DENIED_ERRNOS``. Any other exception carrying one of
-    those numbers is not a privilege error. The message text is never read.
+    ``False`` for every exception when PyMySQL cannot be imported.
     """
     try:
         import pymysql
     except ImportError:
-        return None
-    if not isinstance(exc, pymysql.MySQLError):
+        return False
+    return isinstance(exc, pymysql.MySQLError)
+
+
+def _driver_error_number(exc: BaseException) -> int | None:
+    """The MySQL error number a PyMySQL error carries, else ``None``.
+
+    PyMySQL puts the server's error number first in ``args``; it is read only
+    when it is an integer. The message text is never read.
+    """
+    if not _is_driver_error(exc):
         return None
     first = exc.args[0] if exc.args else None
     if isinstance(first, bool) or not isinstance(first, int):
         return None
-    return first if first in LOADABLE_CATALOG_DENIED_ERRNOS else None
+    return first
+
+
+def _denied_error_number(exc: Exception) -> int | None:
+    """The error number of a "may not read this table" PyMySQL error, else ``None``.
+
+    ``exc`` must be a ``pymysql.MySQLError`` whose error number is in
+    ``LOADABLE_CATALOG_DENIED_ERRNOS``. Any other exception carrying one of
+    those numbers is not a privilege error.
+    """
+    number = _driver_error_number(exc)
+    return number if number in LOADABLE_CATALOG_DENIED_ERRNOS else None
 
 
 def _report_loadable_check_skipped(skip: _LoadableCheckSkip) -> None:
@@ -357,23 +374,39 @@ def loadable_function_check_warning(connection: Any) -> str | None:
     For startup (``sqllens.preflight.probe_database``): runs the lookup
     ``verify_base_tables`` runs per statement, once, with a name no function
     has, so an operator learns before the first query that calls to loadable
-    functions are not refused. It never raises and never fails startup: a
-    lookup that fails for any other reason is reported as text too, naming only
-    the exception type, because each statement that calls a function is then
-    refused until the lookup works. It does not touch the per-query log state.
+    functions are not refused. It does not touch the per-query log state.
+
+    Returns text, and does not raise, in two cases: the lookup reports it could
+    not run (the role may not read the table, or the Performance Schema is
+    off), or the lookup raises any other PyMySQL error, which is also logged
+    with its traceback. Every other exception propagates: one that is not a
+    PyMySQL error (a bug here, or an answer the lookup cannot read) and one
+    from opening or closing the cursor. The caller decides what that means for
+    startup; it is never reported as a check that ran.
     """
+    cursor = connection.cursor()
     try:
-        cursor = connection.cursor()
         try:
             _matched, skip = _look_up_loadable_function(cursor, [""])
-        finally:
-            cursor.close()
-    except Exception as exc:
-        return (
-            "row-level security could not look up MySQL loadable functions at startup "
-            f"({type(exc).__name__}). While that lookup fails, every query that calls a "
-            "function is refused."
-        )
+        except Exception as exc:
+            if not _is_driver_error(exc):
+                raise
+            logger.warning(
+                "row-level-security startup lookup of MySQL loadable functions raised %s; "
+                "reporting it as a startup warning",
+                type(exc).__name__,
+                exc_info=True,
+            )
+            number = _driver_error_number(exc)
+            shown = type(exc).__name__ + (f", MySQL error {number}" if number is not None else "")
+            return (
+                "row-level security could not check at startup whether it can refuse calls "
+                f"to MySQL loadable functions: the lookup failed ({shown}). Each query runs "
+                "the same lookup; a query that calls a function is refused if the lookup "
+                "fails for it too."
+            )
+    finally:
+        cursor.close()
     if skip is None:
         return None
     return (

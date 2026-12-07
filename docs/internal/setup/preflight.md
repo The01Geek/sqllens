@@ -55,7 +55,7 @@ A URL with no `://` separator fails fast with `database.url is missing the '://'
 
 The 5-second connect timeout (`_DB_CONNECT_TIMEOUT_SECONDS`) bounds how long a wedged host can extend startup.
 
-**Loadable-function check (warning only).** With `[[rls]]` rules or a rule-set file configured, the probe then calls `loadable_function_check_warning` (`src/sqllens/safety/relations.py`) on the same connection: the lookup the relation check runs per statement, run once. If the role may not read `performance_schema.user_defined_functions` (MySQL error 1142 or 1143 on a PyMySQL error) or the server runs with `performance_schema` off, calls to MySQL loadable functions are not refused under row rules, and the probe returns one warning naming the reason and the remedy. The probe still passes. That function never raises, so a lookup that fails any other way is a warning as well, not a `PreflightError`. Why this is a warning and not a failure is in [row-level-security.md](../database-connectors/row-level-security.md#database-relation-checks).
+**Loadable-function check (warning only).** With `[[rls]]` rules or a rule-set file configured, the probe then calls `loadable_function_check_warning` (`src/sqllens/safety/relations.py`) on the same connection: the lookup the relation check runs per statement, run once. If the role may not read `performance_schema.user_defined_functions` (MySQL error 1142 or 1143 on a PyMySQL error) or the server runs with `performance_schema` off, calls to MySQL loadable functions are not refused under row rules, and the probe returns one warning naming the reason and the remedy. The probe still passes. A lookup that raises any other PyMySQL error is logged with its traceback and is a warning as well. Everything else fails the probe (`_loadable_function_warnings`): an exception that is not a PyMySQL error raises `PreflightError` with `the loadable-function check failed with an internal error (not a database error)`, the wording the rule-set catalog check uses for the same case, and a PyMySQL error from opening or closing the cursor raises one saying the check could not use the database connection. A missing privilege therefore never stops the server, and a bug in the check never passes as a warning. Why this is a warning and not a failure is in [row-level-security.md](../database-connectors/row-level-security.md#database-relation-checks).
 
 ### `probe_llm`
 
@@ -122,7 +122,7 @@ Schema validation is always run. Four opt-in flags select preflight probes:
 | `--check-memory` | `probe_memory` |
 | `--check-auth` | `probe_auth` |
 
-Each selected probe prints `<label> OK` in green on success, after one `Warning: <text>` line on stderr for each warning it returned (the exit code stays 0), or `Preflight failed: <subsystem>: <detail>` and exits 2 on failure. The probes run in the order the flags appear in the source (db → llm → memory → auth) — same as `run_preflight`.
+Each selected probe prints `<label> OK` in green on success, after one `Warning: <text>` line on stderr for each warning it returned (a warning does not change the exit code), or `Preflight failed: <subsystem>: <detail>` and exits 2 on failure. The probes run in the order the flags appear in the source (db → llm → memory → auth) — same as `run_preflight`.
 
 `validate` without any `--check-*` flag remains structural-only, preserving its existing CI-friendly contract (no DB, no LLM, no Chroma I/O).
 

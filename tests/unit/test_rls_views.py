@@ -4,6 +4,7 @@
 """RLS must not delegate database views that hide protected relations."""
 
 import logging
+import sys
 from unittest.mock import MagicMock, Mock
 
 import pymysql
@@ -885,28 +886,70 @@ def test_startup_check_says_why_the_check_cannot_run_and_the_remedy(
     assert cursor.closed
 
 
+@pytest.mark.parametrize(("error", "shown"), [
+    # ER_NO_SUCH_TABLE, a lost connection, and a driver error with no number.
+    (_DriverError(1146, "synthetic-private-driver-detail"), "_DriverError, MySQL error 1146"),
+    (_DriverError(2013, "synthetic-private-driver-detail"), "_DriverError, MySQL error 2013"),
+    (_DriverError("synthetic-private-driver-detail"), "(_DriverError)"),
+])
+def test_startup_check_reports_another_driver_error_and_logs_its_cause(
+    error, shown, caplog, loadable_warnings
+) -> None:
+    cursor = _FakeCatalog(loadable_error=error)
+    with caplog.at_level(logging.WARNING, logger="sqllens.safety.relations"):
+        warning = relations.loadable_function_check_warning(_catalog_connection(cursor))
+    assert warning is not None
+    assert "could not check at startup" in warning and shown in warning
+    # It claims only what a failed startup lookup shows, not that queries are refused now.
+    assert "is refused if the lookup fails for it too" in warning
+    assert "synthetic-private-driver-detail" not in warning
+    [record] = caplog.records
+    assert record.exc_info is not None and record.exc_info[1] is error
+    assert cursor.closed and not loadable_warnings
+
+
 @pytest.mark.parametrize("catalog", [
-    {"loadable_error": _DriverError(1146, "synthetic-private-driver-detail")},
+    # Not PyMySQL errors: a bug in the check, and answers the lookup cannot read.
     {"loadable_error": _NotADriverError(1142, "synthetic-private-driver-detail")},
+    {"loadable_error": AttributeError("synthetic-private-driver-detail")},
     {"loadable_row": None},
     {"loadable_row": (2, None)},
 ])
-def test_startup_check_reports_any_other_failure_without_raising(catalog) -> None:
+def test_startup_check_does_not_swallow_an_exception_that_is_not_a_driver_error(
+    catalog, caplog
+) -> None:
     cursor = _FakeCatalog(**catalog)
-    warning = relations.loadable_function_check_warning(_catalog_connection(cursor))
-    assert warning is not None
-    assert "could not look up MySQL loadable functions at startup" in warning
-    assert "every query that calls a function is refused" in warning
-    assert "synthetic-private-driver-detail" not in warning
-    assert cursor.closed
+    with caplog.at_level(logging.DEBUG, logger="sqllens.safety.relations"):
+        with pytest.raises((_NotADriverError, AttributeError, RuntimeError)):
+            relations.loadable_function_check_warning(_catalog_connection(cursor))
+    assert cursor.closed and not caplog.records
 
 
-def test_startup_check_reports_a_connection_that_gives_no_cursor() -> None:
+def test_startup_check_does_not_report_a_cursor_failure_as_a_failed_lookup() -> None:
+    # Opening and closing the cursor are outside the lookup's error handling.
     connection = Mock()
     connection.cursor.side_effect = _DriverError(2013, "synthetic-private-driver-detail")
-    warning = relations.loadable_function_check_warning(connection)
-    assert warning is not None and "_DriverError" in warning
-    assert "synthetic-private-driver-detail" not in warning
+    with pytest.raises(_DriverError):
+        relations.loadable_function_check_warning(connection)
+
+    closing = Mock()
+    closing.cursor.return_value.fetchone.return_value = (1, None)
+    closing.cursor.return_value.close.side_effect = _DriverError(2013, "synthetic")
+    with pytest.raises(_DriverError):
+        relations.loadable_function_check_warning(closing)
+
+
+def test_privilege_number_fails_closed_when_pymysql_cannot_be_imported(
+    monkeypatch, loadable_warnings
+) -> None:
+    # ``None`` in ``sys.modules`` makes ``import pymysql`` raise ImportError.
+    monkeypatch.setitem(sys.modules, "pymysql", None)
+    cursor = _FakeCatalog(
+        loadable_error=_DriverError(1142, "synthetic-private-driver-detail")
+    )
+    with pytest.raises(RlsError, match=_FAILED_LOOKUP):
+        verify_base_tables(_catalog_connection(cursor), "SELECT upper('a')", dialect="mysql")
+    assert not loadable_warnings
 
 
 # ─────────────────── function denylist while rules are active ───────────────

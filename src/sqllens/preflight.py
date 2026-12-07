@@ -17,8 +17,8 @@ existing ``chroma.sqlite3`` is opened for writing but left unchanged. Even
 download stays lazy. The remaining probes are non-mutating: open and
 immediately close a connection (no query, except the rule-set catalog check
 when a rule-set file is configured and, while ``[[rls]]`` rules or a rule-set
-file are configured, one loadable-function lookup whose outcome is a warning,
-never a failure), construct the LLM client (no
+file are configured, one loadable-function lookup, which reports a check that
+cannot run as a warning instead of a failure), construct the LLM client (no
 API round-trip), and build the authenticator (catches bearer-mode configs
 missing a token).
 """
@@ -67,8 +67,10 @@ def probe_database(cfg: Config) -> list[str]:
     ``[[rls]]`` rules or a rule-set file configured, also runs the
     loadable-function lookup the relation check runs per statement
     (``sqllens.safety.relations.loadable_function_check_warning``); when that
-    check cannot run, the reason is returned as a warning and the probe still
-    passes. The connect is bounded by ``_DB_CONNECT_TIMEOUT_SECONDS``; the
+    check cannot run, or the lookup fails with a database error, the reason is
+    returned as a warning and the probe still passes, and any other failure
+    of it raises ``PreflightError`` (``_loadable_function_warnings``). The
+    connect is bounded by ``_DB_CONNECT_TIMEOUT_SECONDS``; the
     catalog read and the loadable-function lookup set no read timeout. A URL
     scheme other than MySQL's raises ``PreflightError``.
 
@@ -120,15 +122,43 @@ def probe_database(cfg: Config) -> list[str]:
             if cfg.rls or rule_sets is not None:
                 # Row rules are active, so the runners will ask for the
                 # relation check on every statement.
-                warning = loadable_function_check_warning(connection)
-                if warning is not None:
-                    return [warning]
+                return _loadable_function_warnings(connection)
         return []
 
     raise PreflightError(
         "database",
         "unsupported database scheme (expected mysql)",
     )
+
+
+def _loadable_function_warnings(connection: object) -> list[str]:
+    """Run the startup loadable-function check and return its warning, if any.
+
+    A role that may not read the server's loadable-function list, the
+    Performance Schema being off, and a database error from the lookup each
+    come back as a warning: none of them stops the server from starting. Any
+    other exception means the check itself did not work, so it is a failed
+    probe rather than a quiet warning.
+    """
+    try:
+        warning = loadable_function_check_warning(connection)
+    except Exception as exc:
+        import pymysql
+
+        if not isinstance(exc, pymysql.MySQLError):
+            raise PreflightError(
+                "database",
+                f"{type(exc).__name__}: the loadable-function check failed with an "
+                "internal error (not a database error).",
+            ) from exc
+        # The lookup's own database errors are warnings; this one came from
+        # opening or closing the cursor.
+        raise PreflightError(
+            "database",
+            f"{type(exc).__name__}: the loadable-function check could not use the "
+            "database connection; check connection settings.",
+        ) from exc
+    return [] if warning is None else [warning]
 
 
 def _check_rule_set_catalog(connection: object, rule_sets: LoadedRuleSets) -> None:
