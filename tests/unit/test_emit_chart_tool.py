@@ -147,10 +147,10 @@ async def test_execute_error_path_returns_structured_failure(
 ) -> None:
     # Force the spec assembly to blow up so the broad except returns
     # ToolResult(success=False) with an error NotificationComponent, not an
-    # unhandled exception. Verify: (1) the raw exception text is preserved on
-    # ``ToolResult.error`` (for operator/telemetry use), (2) the LLM- and
-    # widget-visible messages are sanitized — raw ``str(e)`` must NOT leak
-    # into the iframe or LLM context, (3) ``logger.exception`` fires so the
+    # unhandled exception. Verify: (1) no field of the result carries the raw
+    # ``str(e)``, ``ToolResult.error`` included: the agent loop sends that
+    # field to the LLM and copies it into the status card, (2) every field
+    # carries the same fixed message, (3) ``logger.exception`` fires so the
     # operator gets the full traceback server-side.
     params = EmitChartParams(**_params())
 
@@ -163,9 +163,13 @@ async def test_execute_error_path_returns_structured_failure(
         result = await EmitChartTool().execute(_ctx(), params)
 
     assert result.success is False
-    assert "kaboom" in result.error
-    assert "kaboom" not in result.result_for_llm
-    assert "internal error; see server logs" in result.result_for_llm
+    assert "kaboom" not in result.model_dump_json()
+    assert result.error == "Error emitting chart: internal error; see server logs"
+    assert result.result_for_llm == result.error
+    assert result.ui_component.rich_component.message == result.error
+    assert any(
+        record.exc_info and "kaboom" in str(record.exc_info[1]) for record in caplog.records
+    )
     assert result.ui_component.rich_component.type == ComponentType.NOTIFICATION
     assert result.ui_component.rich_component.level == "error"
     assert "kaboom" not in result.ui_component.rich_component.message

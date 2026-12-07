@@ -1,0 +1,566 @@
+# SPDX-FileCopyrightText: 2026 Daniel Radman
+# SPDX-License-Identifier: Apache-2.0
+
+"""What a failed tool call tells the model and the MCP client.
+
+``ToolResult.error`` is what the agent loop sends to the model as the
+``tool_result`` and copies into the status card that ``query_database``
+returns to the client. These tests drive the real ``Agent`` and the real
+``RunSqlTool`` through ``query_database_impl_with_widgets`` with a SQL runner
+that raises driver errors and a stub Anthropic client that records each
+request payload, so they read the exact text each side receives.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from copy import deepcopy
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pandas as pd
+import pymysql.err
+import pytest
+from anthropic.types import Message as AnthropicMessage
+
+from sqllens.agent.capabilities.sql_runner import RunSqlToolArgs, SqlRunner
+from sqllens.agent.core import AgentConfig
+from sqllens.agent.core.agent.agent import Agent
+from sqllens.agent.core.agent.config import UiFeature, UiFeatures
+from sqllens.agent.core.registry import ToolRegistry
+from sqllens.agent.core.tool import Tool, ToolContext
+from sqllens.agent.factory import DEFAULT_USER_GROUP, _StaticUserResolver
+from sqllens.agent.integrations.anthropic.llm import AnthropicLlmService
+from sqllens.agent.integrations.local import LocalFileSystem
+from sqllens.agent.integrations.sql_threads import SqlWorkersBusyError
+from sqllens.agent.tools import EmitChartTool, EmitTextTool, RunSqlTool
+from sqllens.agent.tools import emit_chart as emit_chart_module
+from sqllens.agent.tools import emit_text as emit_text_module
+from sqllens.agent.tools._errors import (
+    ACCESS_ERROR_NUMBERS,
+    ACCESS_ERROR_TEXT,
+    CONNECTION_ERROR_TEXT,
+    DATABASE_ERROR_TEXT,
+    INTERNAL_ERROR_TEXT,
+    QUERY_TEXT_ERROR_NUMBERS,
+    run_sql_error_text,
+)
+from sqllens.config import AgentRuntimeConfig
+from sqllens.conversation_store import BoundedConversationStore
+from sqllens.safety import ResultMaskingError, RlsError, UnsafeSqlError, WholeRowSelectError
+from sqllens.safety.rule_sets import (
+    KIND_UNLISTED_TABLE,
+    REDACTED_READ_ONLY,
+    RefusalRedactingRunner,
+    RuleSetRefusal,
+)
+from sqllens.tools import query_database as query_database_module
+from sqllens.tools.query_database import AgentRunError, query_database_impl_with_widgets
+
+from ._agent_stubs import StubAgentMemory
+from ._config_builders import build_test_config
+
+_HOST = "db-primary.internal.example"
+_DB_USER = "report_reader"
+_CLIENT_ADDRESS = "10.20.30.40"
+_CONVERSATION = "conv-errors"
+
+_CONNECT_ERROR = pymysql.err.OperationalError(
+    2003, f"Can't connect to MySQL server on '{_HOST}' ([Errno 111] Connection refused)"
+)
+_LOGIN_ERROR = pymysql.err.OperationalError(
+    1045, f"Access denied for user '{_DB_USER}'@'{_CLIENT_ADDRESS}' (using password: YES)"
+)
+_TABLE_DENIED_ERROR = pymysql.err.OperationalError(
+    1142, f"SELECT command denied to user '{_DB_USER}'@'{_CLIENT_ADDRESS}' for table 'payroll'"
+)
+_SYNTAX_ERROR = pymysql.err.ProgrammingError(
+    1064,
+    "You have an error in your SQL syntax; check the manual that corresponds to your "
+    "MySQL server version for the right syntax to use near 'FORM orders' at line 1",
+)
+
+
+@pytest.fixture(autouse=True)
+def _reset_conversation_queues():
+    query_database_module._CONVERSATION_QUEUES.clear()
+    yield
+    query_database_module._CONVERSATION_QUEUES.clear()
+
+
+class _Messages:
+    """Stub ``client.messages``: replays ``script``, one content list per request."""
+
+    def __init__(self, script: list[list[dict[str, Any]]]) -> None:
+        self._script = script
+        self.requests: list[dict[str, Any]] = []
+
+    async def create(self, **kwargs: Any) -> AnthropicMessage:
+        self.requests.append(deepcopy(kwargs))
+        content = self._script[min(len(self.requests), len(self._script)) - 1]
+        wants_tool = any(block["type"] == "tool_use" for block in content)
+        return AnthropicMessage.model_validate({
+            "id": f"msg-{len(self.requests)}",
+            "role": "assistant",
+            "model": "claude-opus-5-5",
+            "content": content,
+            "stop_reason": "tool_use" if wants_tool else "end_turn",
+            "stop_sequence": None,
+            "type": "message",
+            "usage": {"input_tokens": 10, "output_tokens": 5},
+        })
+
+
+def _call(tool: str, arguments: dict[str, Any], id_: str = "toolu_1") -> list[dict[str, Any]]:
+    return [{"type": "tool_use", "id": id_, "name": tool, "input": arguments}]
+
+
+def _run_sql(sql: str, id_: str = "toolu_1") -> list[dict[str, Any]]:
+    return _call("run_sql", {"sql": sql}, id_)
+
+
+_REPLY = [{"type": "text", "text": "The query could not be run."}]
+
+
+class _ScriptedRunner(SqlRunner):
+    """Raises or returns each outcome in turn; records the SQL it was given."""
+
+    def __init__(self, *outcomes: Exception | pd.DataFrame) -> None:
+        self._outcomes = list(outcomes)
+        self.statements: list[str] = []
+
+    async def run_sql(
+        self, args: RunSqlToolArgs, context: ToolContext, *, require_base_tables: bool = False
+    ) -> pd.DataFrame:
+        self.statements.append(args.sql)
+        outcome = self._outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+def _agent(
+    tools: list[Tool[Any]], script: list[list[dict[str, Any]]]
+) -> tuple[Agent, _Messages, BoundedConversationStore]:
+    service = AnthropicLlmService(api_key="test-key")
+    messages = _Messages(script)
+    service._client = SimpleNamespace(messages=messages)
+    registry = ToolRegistry()
+    for tool in tools:
+        registry.register_local_tool(tool, access_groups=[DEFAULT_USER_GROUP])
+    # Same UI-feature grant as factory.build_agent, so the tool status cards the
+    # MCP layer reads are emitted exactly as in production.
+    ui_features = UiFeatures()
+    ui_features.register_feature(
+        UiFeature.UI_FEATURE_SHOW_TOOL_ARGUMENTS,
+        [
+            *ui_features.feature_group_access.get(UiFeature.UI_FEATURE_SHOW_TOOL_ARGUMENTS, []),
+            DEFAULT_USER_GROUP,
+        ],
+    )
+    store = BoundedConversationStore()
+    agent = Agent(
+        llm_service=service,
+        tool_registry=registry,
+        user_resolver=_StaticUserResolver(),
+        agent_memory=StubAgentMemory(),
+        conversation_store=store,
+        config=AgentConfig(
+            max_tool_iterations=5,
+            max_tokens=4096,
+            ui_features=ui_features,
+            stream_responses=False,
+        ),
+    )
+    return agent, messages, store
+
+
+def _sql_tool(runner: SqlRunner, tmp_path: Path) -> RunSqlTool:
+    return RunSqlTool(
+        sql_runner=runner, file_system=LocalFileSystem(str(tmp_path / "scratch")), dialect="mysql"
+    )
+
+
+@pytest.fixture
+def cfg(tmp_path: Path):
+    # show_details on: the failed call also returns the agent trace, the
+    # widest client-visible surface.
+    return build_test_config(
+        persist_dir=tmp_path / "chroma", agent=AgentRuntimeConfig(show_details=True)
+    )
+
+
+def _tool_results(messages: _Messages) -> list[str]:
+    """Every ``tool_result`` content in the last request the model received."""
+    found: list[str] = []
+    for message in messages.requests[-1]["messages"]:
+        if isinstance(message["content"], str):
+            continue
+        for block in message["content"]:
+            if isinstance(block, dict) and block.get("type") == "tool_result":
+                found.append(block["content"])
+    return found
+
+
+async def _failed_turn(cfg: Any, agent: Agent) -> str:
+    """Run one failing turn; return everything the MCP client can receive from it."""
+    with pytest.raises(AgentRunError) as excinfo:
+        await query_database_impl_with_widgets(
+            cfg, "orders by month", conversation_id=_CONVERSATION, agent=agent
+        )
+    error = excinfo.value
+    # show_details is on, so the failed step's error is in the trace too.
+    assert error.agent_trace is not None
+    assert any(step.get("error") for step in error.agent_trace["steps"])
+    return json.dumps(
+        {"message": str(error), "trace": error.agent_trace, "query": error.query_info},
+        default=str,
+    )
+
+
+async def _stored_history(store: BoundedConversationStore) -> str:
+    user = await _StaticUserResolver().resolve_user(None)
+    conversation = await store.get_conversation(_CONVERSATION, user)
+    assert conversation is not None
+    return json.dumps([message.content for message in conversation.messages], default=str)
+
+
+def _run_sql_log(caplog: pytest.LogCaptureFixture) -> list[BaseException | None]:
+    """The exception attached to each record ``RunSqlTool`` logged."""
+    return [
+        record.exc_info[1] if record.exc_info else None
+        for record in caplog.records
+        if record.name == "sqllens.agent.tools.run_sql"
+    ]
+
+
+# ---------------------------------------------------------------------------
+# run_sql through the real Agent
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("raised", "fixed_text", "private"),
+    [
+        (_CONNECT_ERROR, CONNECTION_ERROR_TEXT, [_HOST, "Errno 111"]),
+        (_LOGIN_ERROR, ACCESS_ERROR_TEXT, [_DB_USER, _CLIENT_ADDRESS]),
+        (_TABLE_DENIED_ERROR, ACCESS_ERROR_TEXT, [_DB_USER, _CLIENT_ADDRESS, "payroll"]),
+    ],
+    ids=["connection", "login", "table-privilege"],
+)
+async def test_connection_and_access_errors_reach_no_one_but_the_log(
+    cfg: Any,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    raised: Exception,
+    fixed_text: str,
+    private: list[str],
+) -> None:
+    runner = _ScriptedRunner(raised)
+    agent, messages, store = _agent(
+        [_sql_tool(runner, tmp_path)], [_run_sql("SELECT id FROM orders"), _REPLY]
+    )
+
+    with caplog.at_level(logging.ERROR, logger="sqllens.agent.tools.run_sql"):
+        client_text = await _failed_turn(cfg, agent)
+
+    assert runner.statements == ["SELECT id FROM orders"]
+    # The model's tool_result is exactly the fixed text.
+    assert _tool_results(messages) == [fixed_text]
+    assert f"Tool failed: {fixed_text}" in client_text
+    everything_sent_to_the_model = json.dumps(messages.requests, default=str)
+    history = await _stored_history(store)
+    for term in private:
+        assert term not in client_text
+        assert term not in everything_sent_to_the_model
+        assert term not in history
+    # The raw exception is kept, in the server log only.
+    assert _run_sql_log(caplog) == [raised]
+
+
+async def test_syntax_error_reaches_the_model_unchanged_and_it_corrects(
+    cfg: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    runner = _ScriptedRunner(_SYNTAX_ERROR, pd.DataFrame({"id": [1, 2]}))
+    agent, messages, _ = _agent(
+        [_sql_tool(runner, tmp_path)],
+        [
+            _run_sql("SELECT id FORM orders", "toolu_1"),
+            _run_sql("SELECT id FROM orders", "toolu_2"),
+            [{"type": "text", "text": "Two orders."}],
+        ],
+    )
+
+    with caplog.at_level(logging.ERROR, logger="sqllens.agent.tools.run_sql"):
+        markdown, *_ = await query_database_impl_with_widgets(
+            cfg, "orders", conversation_id=_CONVERSATION, agent=agent
+        )
+
+    assert runner.statements == ["SELECT id FORM orders", "SELECT id FROM orders"]
+    # The second request carried the driver's text for the first call, unchanged.
+    first_result = messages.requests[1]["messages"][-1]["content"][0]
+    assert first_result["type"] == "tool_result"
+    assert first_result["content"] == str(_SYNTAX_ERROR)
+    assert "near 'FORM orders' at line 1" in first_result["content"]
+    # The corrected query's success supersedes the error: a normal answer.
+    assert "| 1 |" in markdown
+    assert "Two orders." in markdown
+    # A query-text error is ordinary self-correction, not a server fault.
+    assert [r for r in caplog.records if r.name == "sqllens.agent.tools.run_sql"] == []
+
+
+class _VendorDriverError(Exception):
+    """An exception type the classifier has never heard of."""
+
+
+@pytest.mark.parametrize(
+    "raised",
+    [
+        _VendorDriverError(f"could not open socket to {_HOST}:3306"),
+        OSError(13, "Permission denied", "/srv/sqllens-data/scratch/query_results.csv"),
+        # Classified by type, never by text: a look-alike message earns nothing.
+        RuntimeError(str(_SYNTAX_ERROR)),
+    ],
+    ids=["unknown-type", "os-error", "look-alike-text"],
+)
+async def test_unrecognized_exception_gives_the_internal_error_text(
+    cfg: Any, tmp_path: Path, caplog: pytest.LogCaptureFixture, raised: Exception
+) -> None:
+    runner = _ScriptedRunner(raised)
+    agent, messages, _ = _agent(
+        [_sql_tool(runner, tmp_path)], [_run_sql("SELECT id FROM orders"), _REPLY]
+    )
+
+    with caplog.at_level(logging.ERROR, logger="sqllens.agent.tools.run_sql"):
+        client_text = await _failed_turn(cfg, agent)
+
+    assert _tool_results(messages) == [INTERNAL_ERROR_TEXT]
+    assert f"Tool failed: {INTERNAL_ERROR_TEXT}" in client_text
+    for term in (_HOST, "/srv/sqllens-data", "FORM orders"):
+        assert term not in client_text
+        assert term not in json.dumps(messages.requests, default=str)
+    assert _run_sql_log(caplog) == [raised]
+
+
+async def test_guard_refusal_reaches_the_model_and_client_unchanged(
+    cfg: Any, tmp_path: Path
+) -> None:
+    refusal = "refusing to execute non-SELECT SQL: only SELECT statements are allowed (got Delete)"
+    runner = _ScriptedRunner(UnsafeSqlError(refusal))
+    agent, messages, _ = _agent(
+        [_sql_tool(runner, tmp_path)], [_run_sql("DELETE FROM orders"), _REPLY]
+    )
+
+    client_text = await _failed_turn(cfg, agent)
+
+    assert _tool_results(messages) == [refusal]
+    assert f"Tool failed: {refusal}" in client_text
+
+
+async def test_rule_set_redaction_is_what_the_tool_returns(tmp_path: Path) -> None:
+    """With a rule-set file the redactor's text, and only it, is the tool's error."""
+    named = UnsafeSqlError(
+        "refusing to execute non-SELECT SQL: only SELECT statements are allowed (got Delete)"
+    )
+    listed = RuleSetRefusal(KIND_UNLISTED_TABLE, "table payroll is not listed")
+    context = ToolContext.model_construct()
+
+    for raised, expected in ((named, REDACTED_READ_ONLY), (listed, str(listed))):
+        tool = _sql_tool(RefusalRedactingRunner(_ScriptedRunner(raised)), tmp_path)
+        result = await tool.execute(context, RunSqlToolArgs(sql="SELECT id FROM payroll"))
+        assert result.success is False
+        assert result.error == expected
+        assert result.result_for_llm == f"Error executing query: {expected}"
+        assert "payroll" not in result.error
+
+    # A database error the redactor lets through is still classified by the tool.
+    tool = _sql_tool(RefusalRedactingRunner(_ScriptedRunner(_TABLE_DENIED_ERROR)), tmp_path)
+    result = await tool.execute(context, RunSqlToolArgs(sql="SELECT id FROM payroll"))
+    assert result.error == ACCESS_ERROR_TEXT
+
+
+async def test_every_field_of_a_failed_run_sql_result_is_sanitized(tmp_path: Path) -> None:
+    """``error``, ``result_for_llm`` and the error notification carry one text."""
+    tool = _sql_tool(_ScriptedRunner(_CONNECT_ERROR), tmp_path)
+    result = await tool.execute(ToolContext.model_construct(), RunSqlToolArgs(sql="SELECT 1"))
+
+    assert result.success is False
+    assert result.error == CONNECTION_ERROR_TEXT
+    assert result.result_for_llm == f"Error executing query: {CONNECTION_ERROR_TEXT}"
+    assert result.metadata["error_type"] == "sql_error"
+    assert _HOST not in result.model_dump_json()
+
+
+async def test_empty_sql_is_refused_before_the_runner(tmp_path: Path) -> None:
+    runner = _ScriptedRunner()
+    result = await _sql_tool(runner, tmp_path).execute(
+        ToolContext.model_construct(), RunSqlToolArgs(sql="   ")
+    )
+    assert result.success is False
+    assert result.error == "SQL is empty"
+    assert runner.statements == []
+
+
+# ---------------------------------------------------------------------------
+# emit_text / emit_chart through the real Agent
+# ---------------------------------------------------------------------------
+
+
+class _Exploding:
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        raise RuntimeError(f"kaboom while rendering for {_HOST}")
+
+
+_CHART_ARGUMENTS = {
+    "chart_type": "bar",
+    "title": "Sales",
+    "x": {"field": "month", "label": "Month", "type": "category"},
+    "y": {"field": "sales", "label": "Sales", "type": "value"},
+    "data": [{"month": "2025-01", "sales": 1200}],
+}
+
+
+@pytest.mark.parametrize(
+    ("tool", "module", "component", "arguments", "expected"),
+    [
+        (
+            EmitTextTool,
+            emit_text_module,
+            "RichTextComponent",
+            {"text": "Sales rose."},
+            "Error emitting text: internal error; see server logs",
+        ),
+        (
+            EmitChartTool,
+            emit_chart_module,
+            "ChartComponent",
+            _CHART_ARGUMENTS,
+            "Error emitting chart: internal error; see server logs",
+        ),
+    ],
+    ids=["emit_text", "emit_chart"],
+)
+async def test_emit_tool_failure_text_is_fixed_for_model_and_client(
+    cfg: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    tool: type[Tool[Any]],
+    module: Any,
+    component: str,
+    arguments: dict[str, Any],
+    expected: str,
+) -> None:
+    monkeypatch.setattr(module, component, _Exploding)
+    instance = tool()
+    agent, messages, _ = _agent([instance], [_call(instance.name, arguments), _REPLY])
+
+    with caplog.at_level(logging.ERROR, logger=module.__name__):
+        client_text = await _failed_turn(cfg, agent)
+
+    assert _tool_results(messages) == [expected]
+    assert f"Tool failed: {expected}" in client_text
+    assert "kaboom" not in client_text
+    assert "kaboom" not in json.dumps(messages.requests, default=str)
+    # The traceback, with the raw text, is in the server log.
+    assert any(
+        record.name == module.__name__
+        and record.exc_info
+        and "kaboom" in str(record.exc_info[1])
+        for record in caplog.records
+    )
+
+
+# ---------------------------------------------------------------------------
+# The classifier
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("number", sorted(QUERY_TEXT_ERROR_NUMBERS))
+def test_listed_query_text_errors_pass_through_unchanged(number: int) -> None:
+    exc = pymysql.err.OperationalError(number, "message the model corrects itself from")
+    assert run_sql_error_text(exc) == (str(exc), False)
+
+
+def test_the_query_text_list_is_the_reviewed_one() -> None:
+    """Adding a number is a security decision: it must show up as a diff here."""
+    assert QUERY_TEXT_ERROR_NUMBERS == {
+        1051, 1052, 1054, 1055, 1056, 1060, 1064, 1066, 1111, 1140, 1146,
+        1222, 1235, 1241, 1242, 1248, 1305, 1582, 3024, 3065, 3579, 3593,
+    }  # fmt: skip
+    assert not QUERY_TEXT_ERROR_NUMBERS & ACCESS_ERROR_NUMBERS
+    # 2000-2999 are the client library's own errors, which name the host.
+    assert not any(2000 <= number < 3000 for number in QUERY_TEXT_ERROR_NUMBERS)
+
+
+@pytest.mark.parametrize("number", sorted(ACCESS_ERROR_NUMBERS))
+def test_access_errors_get_the_access_text(number: int) -> None:
+    exc = pymysql.err.OperationalError(number, f"denied to user '{_DB_USER}'@'{_CLIENT_ADDRESS}'")
+    assert run_sql_error_text(exc) == (ACCESS_ERROR_TEXT, True)
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        _CONNECT_ERROR,
+        pymysql.err.OperationalError(2013, "Lost connection to MySQL server during query"),
+        pymysql.err.OperationalError(2006, f"MySQL server has gone away ({_HOST})"),
+        pymysql.err.InterfaceError(0, ""),
+        pymysql.err.InterfaceError(f"connection to {_HOST} already closed"),
+    ],
+    ids=["2003", "2013", "2006", "interface-0", "interface-text"],
+)
+def test_client_side_errors_get_the_connection_text(exc: Exception) -> None:
+    assert run_sql_error_text(exc) == (CONNECTION_ERROR_TEXT, True)
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        # Unknown database: at connect time it names the configured database.
+        pymysql.err.OperationalError(1049, "Unknown database 'shop_internal'"),
+        # A value from a row can appear in a data error's message.
+        pymysql.err.DataError(1292, "Truncated incorrect DOUBLE value: 'cell value'"),
+        pymysql.err.OperationalError(1205, "Lock wait timeout exceeded"),
+        # No error number at all, or one that is not an int.
+        pymysql.err.OperationalError(f"received unknown auth switch request from {_HOST}"),
+        pymysql.err.ProgrammingError("1064", "number given as text"),
+        pymysql.err.OperationalError(True, "bool is not an error number"),
+        pymysql.err.Error(),
+    ],
+    ids=["1049", "1292", "1205", "text-only", "text-number", "bool-number", "no-args"],
+)
+def test_any_other_mysql_error_gets_the_database_text(exc: Exception) -> None:
+    assert run_sql_error_text(exc) == (DATABASE_ERROR_TEXT, True)
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        UnsafeSqlError("refusing to execute non-SELECT SQL: only SELECT statements are allowed"),
+        WholeRowSelectError("refusing to execute query: it selects every column"),
+        RuleSetRefusal(KIND_UNLISTED_TABLE, "table payroll is not listed"),
+        RlsError("row-level security could not verify relation types; query blocked"),
+        ResultMaskingError("refusing to return query result: result masking guard errored"),
+        SqlWorkersBusyError(),
+    ],
+    ids=["read-only", "whole-row", "rule-set", "rls", "masking", "workers-busy"],
+)
+def test_sql_lens_own_refusals_pass_through_unchanged(exc: Exception) -> None:
+    assert run_sql_error_text(exc) == (str(exc), False)
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        _VendorDriverError(f"cannot reach {_HOST}"),
+        ValueError("unexpected"),
+        TypeError("unexpected"),
+        RuntimeError("could not read the session sql_mode"),
+        KeyError("column"),
+    ],
+    ids=["unknown-type", "value-error", "type-error", "runtime-error", "key-error"],
+)
+def test_everything_else_fails_closed_to_the_internal_text(exc: Exception) -> None:
+    assert run_sql_error_text(exc) == (INTERNAL_ERROR_TEXT, True)

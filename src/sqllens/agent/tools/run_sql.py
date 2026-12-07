@@ -1,5 +1,6 @@
 """Generic SQL query execution tool with dependency injection."""
 
+import logging
 from typing import Any, Dict, List, Optional, Type, cast
 import uuid
 from sqllens.agent.core.tool import Tool, ToolContext, ToolResult
@@ -13,11 +14,23 @@ from sqllens.agent.components import (
 from sqllens.agent.capabilities.sql_runner import SqlRunner, RunSqlToolArgs
 from sqllens.agent.capabilities.file_system import FileSystem
 from sqllens.agent.integrations.local import LocalFileSystem
+from sqllens.agent.tools._errors import error_tool_result, run_sql_error_text
 from sqllens._table_payload import run_sql_display_line
 from sqllens.agent.markers import row_cap_marker_data
 from sqllens.safety.limits import MAX_ROWS_ATTR, TRUNCATED_ATTR
 from sqllens.safety.masking import MASKED_COLUMNS_ATTR
 from sqllens.safety.readonly import first_sql_keyword, is_read_shaped
+
+logger = logging.getLogger(__name__)
+
+
+def _sql_error_result(text: str) -> ToolResult:
+    """The failed ``run_sql`` result for ``text``, which the model and client may see."""
+    return error_tool_result(
+        text=text,
+        llm_text=f"Error executing query: {text}",
+        error_type="sql_error",
+    )
 
 
 class RunSqlTool(Tool[RunSqlToolArgs]):
@@ -65,10 +78,10 @@ class RunSqlTool(Tool[RunSqlToolArgs]):
 
     async def execute(self, context: ToolContext, args: RunSqlToolArgs) -> ToolResult:
         """Execute a SQL query using the injected SqlRunner."""
-        try:
-            if not args.sql.strip():
-                raise ValueError("SQL is empty")
+        if not args.sql.strip():
+            return _sql_error_result("SQL is empty")
 
+        try:
             # Use the injected SqlRunner to execute the query
             df = await self.sql_runner.run_sql(args, context)
 
@@ -209,18 +222,14 @@ class RunSqlTool(Tool[RunSqlToolArgs]):
             )
 
         except Exception as e:
-            error_message = f"Error executing query: {str(e)}"
-            return ToolResult(
-                success=False,
-                result_for_llm=error_message,
-                ui_component=UiComponent(
-                    rich_component=NotificationComponent(
-                        type=ComponentType.NOTIFICATION,
-                        level="error",
-                        message=error_message,
-                    ),
-                    simple_component=SimpleTextComponent(text=error_message),
-                ),
-                error=str(e),
-                metadata={"error_type": "sql_error"},
-            )
+            # The result's ``error`` goes to the model and into the status card
+            # the MCP client can receive, so it carries the exception's own
+            # text only for a guard refusal or a listed query-text error.
+            # Driver text for a connection or login failure names the database
+            # host, user and client address; it stays in the server log.
+            text, withheld = run_sql_error_text(e)
+            if withheld:
+                logger.error(
+                    "run_sql failed; the model and client were told %r", text, exc_info=e
+                )
+            return _sql_error_result(text)

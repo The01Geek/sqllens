@@ -119,10 +119,10 @@ def _component_field(rich, name: str) -> object:  # type: ignore[no-untyped-def]
 
 
 def _alert_text(rich) -> str:  # type: ignore[no-untyped-def]
-    # An error-level notification carries the raw, unsanitized driver exception
-    # (agent run_sql failure path). Surfacing it here would leak it as a normal
-    # is_error=False answer, bypassing the sanitized error taxonomy — so an
-    # error-level affordance is treated as "not an answer".
+    # An error-level notification is a failed tool's error text (agent run_sql
+    # failure path). Surfacing it here would return it as a normal
+    # is_error=False answer, bypassing the error taxonomy — so an error-level
+    # affordance is treated as "not an answer".
     level = _component_field(rich, "level")
     if isinstance(level, str) and level.strip().lower() == "error":
         return ""
