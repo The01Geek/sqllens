@@ -61,6 +61,18 @@ UNSUPPORTED_DATABASE_URL_MESSAGE = (
 )
 
 
+def is_supported_database_url(value: str) -> bool:
+    """True if ``value``'s URL scheme, ignoring case, is ``mysql`` or starts with ``mysql+``.
+
+    The rule ``DatabaseConfig.url`` applies at load. A value with no ``://``
+    has no scheme and is not supported.
+    """
+    if "://" not in value:
+        return False
+    scheme = value.split("://", 1)[0].lower()
+    return scheme == "mysql" or scheme.startswith("mysql+")
+
+
 class DatabaseConfig(BaseModel):
     """Single-database connection settings."""
 
@@ -69,8 +81,7 @@ class DatabaseConfig(BaseModel):
         description=(
             "SQLAlchemy-style DSN whose scheme is mysql or starts with mysql+, e.g. "
             "mysql+pymysql://u:p@h:3306/db. Any other scheme, or a value with no "
-            "'://', is refused at load (a scheme starting with sqlite is still accepted "
-            "until SQLite's removal)."
+            "'://', is refused at load."
         ),
     )
     name: str = Field(default="primary", description="Display name shown via list_data_sources")
@@ -95,8 +106,7 @@ class DatabaseConfig(BaseModel):
         le=24 * 60 * 60 * 1000,
         description=(
             "Server-side statement timeout in milliseconds. Applied via "
-            "SET SESSION MAX_EXECUTION_TIME (MySQL) "
-            "or a progress-handler deadline (SQLite). 0 disables. "
+            "SET SESSION MAX_EXECUTION_TIME (MySQL). 0 disables. "
             "Upper bound is 24h (86_400_000) to catch unit-confusion typos."
         ),
     )
@@ -114,17 +124,15 @@ class DatabaseConfig(BaseModel):
     @field_validator("url")
     @classmethod
     def _supported_url_scheme(cls, value: str) -> str:
-        if "://" in value:
-            scheme = value.split("://", 1)[0].lower()
-            if scheme == "mysql" or scheme.startswith(("mysql+", "sqlite")):
-                return value
+        if is_supported_database_url(value):
+            return value
         raise ValueError(UNSUPPORTED_DATABASE_URL_MESSAGE)
 
     @property
     def dialect(self) -> str:
         """SQLAlchemy URL scheme with any ``+driver`` suffix stripped.
 
-        ``sqlite:///demo.db`` → ``sqlite``; ``mysql+pymysql://...`` → ``mysql``.
+        ``mysql+pymysql://...`` → ``mysql``.
         """
         scheme = self.url.split("://", 1)[0]
         return scheme.split("+", 1)[0]

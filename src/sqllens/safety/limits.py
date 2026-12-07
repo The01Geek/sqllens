@@ -45,8 +45,8 @@ def effective_row_cap(constructor_cap: int) -> int:
     settings are bound (boot warmup, CLI, tests), the constructor cap
     stands.
 
-    Centralizing this avoids identical copies inside the sqlite and mysql
-    runners — see ``effective_row_cap`` calls there.
+    The MySQL runner and :class:`RowCapRunner` both call this per query, so
+    the narrowing rule lives in one place.
     """
     effective = get_effective_settings()
     if effective is None:
