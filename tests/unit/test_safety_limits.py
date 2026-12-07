@@ -417,7 +417,7 @@ class TestSqliteRunnerTimeout:
 
 
 class _NoopFileSystem:
-    """Test stub — RunSqlTool only uses `write_file`, and we don't care where it lands."""
+    """Test stub — RunSqlTool accepts a file system and ignores it; it writes no file."""
 
     async def write_file(
         self, filename: str, content: str, context: Any, overwrite: bool = False
@@ -530,7 +530,8 @@ class TestRunSqlToolReadShapedResults:
         from sqllens.agent.components import DataFrameComponent
 
         assert out.success is True
-        assert "Results saved to file: query_results_" in out.result_for_llm
+        assert out.result_for_llm.startswith(",".join(rows[0]) + "\n")
+        assert "saved to file" not in out.result_for_llm
         assert "row(s) affected" not in out.result_for_llm
         assert isinstance(out.ui_component.rich_component, DataFrameComponent)
         assert out.metadata["query_type"] == query_type

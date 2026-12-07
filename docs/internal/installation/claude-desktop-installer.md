@@ -75,7 +75,7 @@ The `.cmd` exists because Claude Desktop's `mcpServers` schema exposes a single 
 
 The macOS and Linux branches skip the launcher entirely — they invoke `sqllens` (or `python -m sqllens`) with `serve -c <toml>` as `args` straight from the JSON entry.
 
-Historically the `.cmd` was *load-bearing* for correctness: scratch CSVs used to resolve against process CWD and Windows would trip `[WinError 5]` on every query (see [tool-scratch-storage.md](../agent/tool-scratch-storage.md)). [Issue #10](https://github.com/The01Geek/sqllens/issues/10) (resolved by PR #21) moved scratch to `tempfile.gettempdir() / "sqllens"`, so the `cd /d` is no longer required for the server to work. We keep the shim purely for JSON-config ergonomics — deleting the Windows branch and routing through the same `command + args` path used on macOS / Linux is now a viable simplification.
+Historically the `.cmd` was *load-bearing* for correctness: scratch CSVs used to resolve against process CWD and Windows would trip `[WinError 5]` on every query (see [tool-scratch-storage.md](../agent/tool-scratch-storage.md)). [Issue #10](https://github.com/The01Geek/sqllens/issues/10) (resolved by PR #21) moved scratch to `tempfile.gettempdir() / "sqllens"`, and `RunSqlTool` has since stopped writing scratch files at all, so the `cd /d` is no longer required for the server to work. We keep the shim purely for JSON-config ergonomics — deleting the Windows branch and routing through the same `command + args` path used on macOS / Linux is now a viable simplification.
 
 ## Quoting and encoding gotchas the installer handles
 

@@ -27,12 +27,11 @@ cfg.database    →  build_sql_runner(url,
                                                         ResultMaskingRunner (outermost; withholds the
                                                           values of secret-looking result columns)
 cfg.memory      →  ChromaAgentMemory                 →  persists under cfg.memory.persist_dir
-                   LocalFileSystem                   →  scratch root = tempfile.gettempdir() / "sqllens"
 cfg.agent       →  BoundedConversationStore          →  in-process LRU, capped at
                    .max_conversations                   cfg.agent.max_conversations (ephemeral)
                    DefaultSystemPromptBuilder        →  dialect from the database URL, plus
                    .standing_instructions               cfg.agent.standing_instructions (#358)
-ToolRegistry    →  RunSqlTool                          (executes generated SQL, writes a scratch CSV,
+ToolRegistry    →  RunSqlTool                          (executes generated SQL, writes no files,
                                                         appends truncation hint when df.attrs['truncated'])
                    EmitChartTool                       (agent-side seam for query_database's chart blocks;
                                                         no SQL/FS; validates the renderer-agnostic chart
@@ -99,15 +98,9 @@ if cfg.llm.api_key is None:
 
 `sqllens serve` ([src/sqllens/cli.py](../../../src/sqllens/cli.py)) does the same check earlier and exits 2 with a friendly error. The CLI gate runs unconditionally; the [preflight](../setup/preflight.md) layer that follows it (`probe_llm`) then constructs `AnthropicLlmService` to surface other LLM-config problems before the transport starts. The factory's check is the third layer: a backstop for programmatic embedders and tests that call `build_agent` directly, where preflight may have been bypassed. Without it, a `None` key surfaces as a bare `AttributeError` at the first `get_secret_value()` call, which violates the AGENTS.md rule that MCP tool errors must be clear, structured messages.
 
-## Why the scratch FS is anchored to `tempfile.gettempdir()`
+## No scratch file system
 
-`RunSqlTool` requires a `FileSystem` capability to drop scratch CSVs. The default `LocalFileSystem()` resolves paths against `.`, which is process CWD — and Claude Desktop on Windows launches `sqllens.exe` from inside `Program Files\AnthropicClaude\` (non-writable). The factory anchors writes to an absolute, user-writable path:
-
-```python
-scratch_fs = LocalFileSystem(str(Path(tempfile.gettempdir()) / "sqllens"))
-```
-
-See [agent/tool-scratch-storage.md](tool-scratch-storage.md) for the full story, including why per-user hashing under that root is dead weight in SQL Lens.
+`build_agent` gives `RunSqlTool` no `FileSystem`, and the tool writes no files. It used to be handed a `LocalFileSystem` anchored at `tempfile.gettempdir() / "sqllens"` (issue #10), where the tool saved each query result as a CSV that nothing read or deleted. See [agent/tool-scratch-storage.md](tool-scratch-storage.md) for what was removed and why.
 
 ## Why `max_tool_iterations` is a config knob
 
@@ -187,8 +180,6 @@ class _StaticUserResolver(UserResolver):
 ```
 
 The agent framework expects a `UserResolver` because upstream supports multi-tenant deployments where each request maps to a different principal. SQL Lens is single-tenant by design (see [AGENTS.md](../../../AGENTS.md) "What not to add"), so we return the same `User` every call.
-
-Side-effect that's worth knowing: `LocalFileSystem` derives a per-user subfolder via `sha256(user.id)[:16]`. With one user ID, that's *always* the same 16-hex folder — a single dead directory under `tempfile.gettempdir()/sqllens/`. See [agent/tool-scratch-storage.md](tool-scratch-storage.md) for why we kept the framework contract intact even though it's wasted indirection.
 
 ## Calling pattern from `tools/_agent.py`
 

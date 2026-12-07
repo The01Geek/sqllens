@@ -1,15 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Daniel Radman
 # SPDX-License-Identifier: Apache-2.0
 
-"""Regression tests for ``factory.build_agent``'s tool wiring.
-
-The bug fixed by issue #10 is silent and platform-conditional — under MCP
-launchers with non-writable CWD (Claude Desktop on Windows installs under
-``Program Files`` / ``Local\\AnthropicClaude``), ``RunSqlTool`` writes
-fail with ``WinError 5``. Linux CI cannot reproduce the runtime failure,
-so the only Linux-observable regression surface is the wiring shape in
-``factory.py``.
-"""
+"""Regression tests for ``factory.build_agent``'s tool wiring."""
 
 from __future__ import annotations
 
@@ -48,23 +40,52 @@ def _unwrap(tool: object) -> object:
     return getattr(tool, "_wrapped_tool", tool)
 
 
-def test_run_sql_scratch_anchored_to_absolute_tempdir(tmp_path: Path) -> None:
-    """build_agent must inject an absolute, user-writable scratch root.
+async def test_run_sql_writes_no_scratch_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The ``run_sql`` tool ``build_agent`` registers writes no file for a read.
 
-    Regression guard for issue #10: a future re-lift or refactor that drops
-    the ``file_system=`` kwarg silently re-introduces the Windows-only
-    Claude Desktop CWD failure.
+    It used to save each result as a CSV under ``tempfile.gettempdir()``, a
+    directory other accounts on the host can share, and before that under the
+    process's working directory. Both are redirected here and must stay empty.
     """
-    cfg = build_test_config(persist_dir=tmp_path / "chroma")
-    agent = build_agent(cfg)
+    import pandas as pd
 
-    run_sql_tool = _unwrap(agent.tool_registry._tools["run_sql"])
+    from sqllens.agent.capabilities.sql_runner import RunSqlToolArgs
+    from sqllens.agent.core.tool import ToolContext
+
+    from ._agent_stubs import StubAgentMemory
+
+    temp_dir = tmp_path / "tmp"
+    cwd = tmp_path / "cwd"
+    temp_dir.mkdir()
+    cwd.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temp_dir))
+    monkeypatch.chdir(cwd)
+    assert tempfile.gettempdir() == str(temp_dir)
+
+    cfg = build_test_config(persist_dir=tmp_path / "chroma")
+    run_sql_tool = _unwrap(build_agent(cfg).tool_registry._tools["run_sql"])
     assert isinstance(run_sql_tool, RunSqlTool)
 
-    working_dir = run_sql_tool.file_system.working_directory
-    assert working_dir == Path(tempfile.gettempdir()) / "sqllens"
-    assert working_dir.is_absolute(), "scratch root must not depend on process CWD"
-    assert working_dir != Path("."), "must not fall through to LocalFileSystem default"
+    class _Rows:
+        async def run_sql(self, args: object, context: object) -> pd.DataFrame:
+            return pd.DataFrame({"id": [1, 2], "label": ["red widget", "blue widget"]})
+
+    run_sql_tool.sql_runner = _Rows()
+    context = ToolContext(
+        user=User(id="test-user"),
+        conversation_id="c",
+        request_id="r",
+        agent_memory=StubAgentMemory(),
+    )
+    out = await run_sql_tool.execute(context, RunSqlToolArgs(sql="SELECT id, label FROM widgets"))
+
+    assert out.success is True
+    assert out.metadata["row_count"] == 2
+    assert list(temp_dir.rglob("*")) == []
+    assert list(cwd.rglob("*")) == []
+    assert "saved to file" not in out.result_for_llm
 
 
 @pytest.mark.parametrize(
@@ -105,12 +126,7 @@ async def test_run_sql_classifies_with_database_dialect(
         async def run_sql(self, args: object, context: object) -> pd.DataFrame:
             return pd.DataFrame({"rows_affected": [1]})
 
-    class _Files:
-        async def write_file(self, *args: object, **kwargs: object) -> None:
-            return None
-
     run_sql_tool.sql_runner = _Rows()
-    run_sql_tool.file_system = _Files()
     out = await run_sql_tool.execute(None, RunSqlToolArgs(sql=sql))
     assert out.metadata["query_type"] == query_type
     assert ("results" in out.metadata) is (query_type == "SELECT")

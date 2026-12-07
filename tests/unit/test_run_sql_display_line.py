@@ -139,10 +139,7 @@ async def test_raising_display_work_keeps_todays_result(
     assert out.success is True
     assert "user's table" not in out.result_for_llm
     expected = baseline.result_for_llm.split("\n\nThe query returned")[0]
-    # The CSV file name is random per call; compare the rest of the result.
-    assert out.result_for_llm.rsplit("query_results_", 1)[0] == expected.rsplit(
-        "query_results_", 1
-    )[0]
+    assert out.result_for_llm == expected
     assert any(r.levelno == logging.WARNING for r in caplog.records)
     assert isinstance(out.ui_component, UiComponent)
 

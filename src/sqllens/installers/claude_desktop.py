@@ -267,8 +267,8 @@ def generate_cmd_launcher(
     point ``command`` at a tiny ``.cmd`` shim that ``cd``-s into the writable
     working directory and execs the server. The ``cd /d`` is belt-and-suspenders
     — it keeps the launcher useful for any future tooling that resolves paths
-    against CWD, even though core agent scratch storage now lives under
-    ``tempfile.gettempdir()``.
+    against CWD, even though the agent's ``run_sql`` tool no longer writes
+    scratch files.
     """
     quoted_args = " ".join(_cmd_quote(arg) for arg in server_args)
     return (

@@ -61,7 +61,7 @@ Reopen Claude Desktop from the Start menu, then jump to [Verify the connection](
 - At the bottom right of the chat input, the MCP indicator should show the server name you configured (for example, `chinook`) with two tools: `query_database` and `list_data_sources`.
 - In a new chat, ask: *"Using sqllens, how many albums did AC/DC release in the chinook database?"*
 - Approve the tool call when prompted. The first query takes 30 to 60 seconds because ChromaDB downloads roughly 80 MB of embedding model weights into `C:\Users\USERNAME\sqllens\chroma\`. Subsequent queries are fast.
-- After a successful query, a `C:\Users\USERNAME\sqllens\<16-hex-chars>\` directory appears with `query_results_*.csv` files. This is the per-query scratch space. The files are safe to delete periodically.
+- A query writes no result files. If you find a `C:\Users\USERNAME\sqllens\<16-hex-chars>\` or `%LOCALAPPDATA%\Temp\sqllens\<16-hex-chars>\` directory with `query_results_*.csv` files, an earlier version of SQL Lens wrote them. You can delete them.
 
 The expected answer is 2 albums.
 
@@ -90,7 +90,7 @@ Keep the default `--read-only` unless you specifically need to allow writes.
 | The installer reports `sqllens.toml already exists with different content` | A previous install or a hand-edit diverged from what the installer would write. Review the existing file, then pass `--force` to overwrite or move the file aside. |
 | The installer prints `'sqllens' was not found on PATH; using 'python -m sqllens' fallback` | The install worked but the `Scripts` folder is not on PATH for this PowerShell session. The fallback works, and a new PowerShell window usually resolves the underlying PATH issue. |
 | SQL Lens does not appear in Claude Desktop's MCP list | Inspect `%APPDATA%\Claude\logs\mcp.log` for a JSON typo or a missing executable. |
-| The server connects, but every query reports access errors | Inspect `%APPDATA%\Claude\logs\mcp-server-sqllens.log`. A `[WinError 5] Access is denied` line on older SQL Lens versions meant per-query scratch files were being written under a non-writable directory; current builds write scratch files under `%LOCALAPPDATA%\Temp\sqllens\` regardless of launcher CWD, so upgrade SQL Lens if you still see this. |
+| The server connects, but every query reports access errors | Inspect `%APPDATA%\Claude\logs\mcp-server-sqllens.log`. A `[WinError 5] Access is denied` line on older SQL Lens versions meant per-query scratch files were being written under a non-writable directory; current builds write no scratch files, so upgrade SQL Lens if you still see this. |
 | A generic "An unexpected error occurred" message | Check the Anthropic API status at [status.anthropic.com](https://status.anthropic.com/), or look at the same per-server log for an unhandled exception. |
 | The first query hangs for a long time | ChromaDB is downloading embedding model weights on first run. Allow roughly a minute and confirm internet access to `huggingface.co`. |
 
@@ -191,7 +191,7 @@ Adjust the `sqllens.exe` path to match your machine.
 
 If you prefer to skip the wrapper, you can point Claude Desktop's `command` directly at `sqllens.exe` and pass the config path through `args`. See the alternative JSON shape in the note below the configuration block in step 7.
 
-Note: In earlier versions of SQL Lens, this step also worked around an access-denied error when Claude Desktop launched the server from a non-writable install directory. That underlying issue has been fixed in recent releases. Per-query scratch files are now written to your user temp directory, regardless of how the server is launched.
+Note: In earlier versions of SQL Lens, this step also worked around an access-denied error when Claude Desktop launched the server from a non-writable install directory. That underlying issue has been fixed in recent releases. SQL Lens no longer writes per-query scratch files.
 
 ### 7. Configure Claude Desktop
 

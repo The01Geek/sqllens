@@ -143,7 +143,7 @@ What was kept:
 - `agent/components/` — Rich-component rendering (we only ever use the markdown conversion).
 
 What was dropped, and why we might regret it:
-- The upstream `visualize_data` tool was pruned during the lift. SQL Lens reintroduces charting as its own, first-party `EmitChartTool` (Apache ECharts + a renderer-agnostic DSL) under [src/sqllens/agent/tools/emit_chart.py](../../../src/sqllens/agent/tools/emit_chart.py); the chart blocks it emits are surfaced through `query_database`'s ordered-blocks response, not a separate MCP tool — see [mcp-server/tools.md](../mcp-server/tools.md#chart-blocks-the-emitcharttool-seam). `RunSqlTool` still writes scratch CSVs; see [agent/tool-scratch-storage.md](../agent/tool-scratch-storage.md).
+- The upstream `visualize_data` tool was pruned during the lift. SQL Lens reintroduces charting as its own, first-party `EmitChartTool` (Apache ECharts + a renderer-agnostic DSL) under [src/sqllens/agent/tools/emit_chart.py](../../../src/sqllens/agent/tools/emit_chart.py); the chart blocks it emits are surfaced through `query_database`'s ordered-blocks response, not a separate MCP tool — see [mcp-server/tools.md](../mcp-server/tools.md#chart-blocks-the-emitcharttool-seam). `RunSqlTool` no longer writes the scratch CSVs that tool read; see [agent/tool-scratch-storage.md](../agent/tool-scratch-storage.md).
 - `python` and `file_system` tools — pruned (out of scope for SQL-only).
 - Other LLM integrations (OpenAI, Gemini, Bedrock, …) — pruned. The `AnthropicLlmService` import in `agent/factory.py` is the only blessed entry; adding a provider means re-lifting the relevant integration package and exposing it through the factory.
 
