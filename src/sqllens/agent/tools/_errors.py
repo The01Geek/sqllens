@@ -41,7 +41,7 @@ from sqllens.agent.components import (
     UiComponent,
 )
 from sqllens.agent.core.rich_component import RichComponent
-from sqllens.agent.core.tool import ToolResult
+from sqllens.agent.core.tool import ToolContext, ToolResult
 from sqllens.agent.integrations.sql_threads import SqlWorkersBusyError
 from sqllens.safety.masking import ResultMaskingError
 from sqllens.safety.readonly import UnsafeSqlError
@@ -212,22 +212,30 @@ def structured_tool_error(
     *,
     logger: Logger,
     where: str,
+    context: ToolContext,
     error_type: str,
     sanitized: str,
     rich_component: RichComponent | None = None,
 ) -> ToolResult:
     """Build the sanitized ``ToolResult(success=False)`` for a tool's broad ``except``.
 
-    Call it inside the ``except`` block: ``logger.exception(where)`` logs the
+    Call it inside the ``except`` block: ``logger.exception`` logs the
     exception being handled with its traceback, the only place its text is
-    kept. ``sanitized`` is the fixed message that fills ``error``,
-    ``result_for_llm`` and the notification, so it is what the model, the
-    status card and the widget show ("Error emitting chart: internal error;
-    see server logs"). ``error_type`` tags the result metadata.
-    ``rich_component``, when given, is shown in place of the notification and
-    must carry fixed text only.
+    kept, in a line that gives ``where`` and the request and conversation IDs
+    from ``context``. ``sanitized`` is the fixed message that fills ``error``
+    and ``result_for_llm``, and the notification unless ``rich_component`` is
+    given ("Error emitting chart: internal error; see server logs").
+    ``error_type`` tags the result metadata. ``rich_component``, when given, is
+    shown in place of the notification and must carry fixed text only.
     """
-    logger.exception(where)
+    # getattr: a context built with ``ToolContext.model_construct()`` can lack
+    # both fields, and logging must not raise inside the caller's ``except``.
+    logger.exception(
+        "%s (request %r, conversation %r)",
+        where,
+        getattr(context, "request_id", None),
+        getattr(context, "conversation_id", None),
+    )
     return error_tool_result(
         text=sanitized,
         llm_text=sanitized,

@@ -100,6 +100,7 @@ class EmitTextTool(Tool[EmitTextParams]):
         except Exception:
             return structured_tool_error(
                 logger=logger,
+                context=context,
                 where="emit_text execute failed",
                 error_type="text_error",
                 sanitized="Error emitting text: internal error; see server logs",

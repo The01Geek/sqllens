@@ -175,6 +175,7 @@ class EmitChartTool(Tool[EmitChartParams]):
             # exception text never reaches the iframe, the LLM or the client.
             return structured_tool_error(
                 logger=logger,
+                context=context,
                 where="emit_chart execute failed",
                 error_type="chart_error",
                 sanitized="Error emitting chart: internal error; see server logs",

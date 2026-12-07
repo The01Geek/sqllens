@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
@@ -255,6 +256,13 @@ async def _stored_history(store: BoundedConversationStore) -> str:
     conversation = await store.get_conversation(_CONVERSATION, user)
     assert conversation is not None
     return json.dumps([message.content for message in conversation.messages], default=str)
+
+
+def _assert_names_request_and_conversation(record: logging.LogRecord) -> None:
+    """The log line names the turn's request ID and conversation ID."""
+    message = record.getMessage()
+    assert re.search(r"\(request '[^']+', conversation ", message), message
+    assert f"conversation {_CONVERSATION!r})" in message
 
 
 def _run_sql_log(caplog: pytest.LogCaptureFixture) -> list[BaseException | None]:
@@ -570,13 +578,13 @@ async def test_emit_tool_failure_text_is_fixed_for_model_and_client(
     assert f"Tool failed: {expected}" in client_text
     assert "kaboom" not in client_text
     assert "kaboom" not in json.dumps(messages.requests, default=str)
-    # The traceback, with the raw text, is in the server log.
-    assert any(
-        record.name == module.__name__
-        and record.exc_info
-        and "kaboom" in str(record.exc_info[1])
-        for record in caplog.records
-    )
+    # The traceback, with the raw text, is in the server log, in a line that
+    # names the request and the conversation.
+    (record,) = [
+        r for r in caplog.records if r.name == module.__name__ and r.exc_info
+    ]
+    assert "kaboom" in str(record.exc_info[1])
+    _assert_names_request_and_conversation(record)
 
 
 # ---------------------------------------------------------------------------
@@ -667,6 +675,8 @@ async def test_memory_tool_store_failure_reaches_no_one_but_the_log(
     ]
     assert logged == memory.raised
     assert len(logged) == 1
+    (record,) = [r for r in caplog.records if r.name == _MEMORY_LOGGER and r.exc_info]
+    _assert_names_request_and_conversation(record)
 
 
 class _AdminUserResolver(_StaticUserResolver):

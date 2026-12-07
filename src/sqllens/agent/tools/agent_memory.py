@@ -118,6 +118,7 @@ class SaveQuestionToolArgsTool(Tool[SaveQuestionToolArgsParams]):
             # status card the MCP client can receive.
             return structured_tool_error(
                 logger=logger,
+                context=context,
                 where="save_question_tool_args execute failed",
                 error_type="memory_error",
                 sanitized=f"Failed to save memory: {INTERNAL_ERROR_TEXT}",
@@ -261,6 +262,7 @@ class SearchSavedCorrectToolUsesTool(Tool[SearchSavedCorrectToolUsesParams]):
             # reaches the model and the status card the MCP client can receive.
             return structured_tool_error(
                 logger=logger,
+                context=context,
                 where="search_saved_correct_tool_uses execute failed",
                 error_type="memory_error",
                 sanitized=f"Failed to search memories: {INTERNAL_ERROR_TEXT}",
@@ -316,6 +318,7 @@ class SaveTextMemoryTool(Tool[SaveTextMemoryParams]):
             # the server log only.
             return structured_tool_error(
                 logger=logger,
+                context=context,
                 where="save_text_memory execute failed",
                 error_type="memory_error",
                 sanitized=f"Failed to save text memory: {INTERNAL_ERROR_TEXT}",
