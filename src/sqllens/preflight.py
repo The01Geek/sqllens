@@ -16,7 +16,9 @@ existing ``chroma.sqlite3`` is opened for writing but left unchanged. Even
 ``probe_memory`` avoids opening a Chroma collection so the ~80 MB embedding
 download stays lazy. The remaining probes are non-mutating: open and
 immediately close a connection (no query, except the rule-set catalog check
-when a rule-set file is configured), construct the LLM client (no
+when a rule-set file is configured and, while ``[[rls]]`` rules or a rule-set
+file are configured, one loadable-function lookup, which reports a check that
+cannot run as a warning instead of a failure), construct the LLM client (no
 API round-trip), and build the authenticator (catches bearer-mode configs
 missing a token).
 """
@@ -51,19 +53,29 @@ class PreflightError(Exception):
         self.detail = detail
 
 
-def probe_database(cfg: Config) -> None:
+def probe_database(cfg: Config) -> list[str]:
     """Open and immediately close a connection to the configured database.
 
-    Without a rule-set file, runs no SQL of its own against MySQL (the
-    driver's connect still sends its own session setup statements) — a query
-    would burn round-trips and could trigger permission checks unrelated to
-    reachability. With a rule-set file configured, reads
+    Without ``[[rls]]`` rules or a rule-set file, runs no SQL of its own
+    against MySQL (the driver's connect still sends its own session setup
+    statements) — a query would burn round-trips and could trigger permission
+    checks unrelated to reachability. With a rule-set file configured, reads
     ``information_schema`` on that connection to confirm every listed table
     and column exists as listed (``sqllens.rule_sets.check_catalog``); a
-    mismatch, or a catalog read that fails, raises ``PreflightError``. The
-    connect is bounded by ``_DB_CONNECT_TIMEOUT_SECONDS``; the catalog read
-    sets no read timeout. A URL scheme other than MySQL's
-    raises ``PreflightError``.
+    mismatch, or a catalog read that fails, raises ``PreflightError``. With
+    ``[[rls]]`` rules or a rule-set file configured, also runs the
+    loadable-function lookup the relation check runs per statement
+    (``sqllens.safety.relations.loadable_function_check_warning``); when that
+    check cannot run, or the lookup fails with a database error, the reason is
+    returned as a warning and the probe still passes, and any other failure
+    of it raises ``PreflightError`` (``_loadable_function_warnings``). The
+    connect is bounded by ``_DB_CONNECT_TIMEOUT_SECONDS``; the
+    catalog read and the loadable-function lookup set no read timeout. A URL
+    scheme other than MySQL's raises ``PreflightError``.
+
+    Returns:
+        Warnings for the operator: conditions that do not stop the server
+        from starting. Empty when there are none.
 
     Raises:
         PreflightError: with ``subsystem='database'`` and a detail that names
@@ -106,12 +118,49 @@ def probe_database(cfg: Config) -> None:
             rule_sets = cfg.rule_sets.loaded
             if rule_sets is not None:
                 _check_rule_set_catalog(connection, rule_sets)
-        return
+            if cfg.rls or rule_sets is not None:
+                # Row rules are active, so the runners will ask for the
+                # relation check on every statement.
+                return _loadable_function_warnings(connection)
+        return []
 
     raise PreflightError(
         "database",
         "unsupported database scheme (expected mysql)",
     )
+
+
+def _loadable_function_warnings(connection: object) -> list[str]:
+    """Run the startup loadable-function check and return its warning, if any.
+
+    A role that may not read the server's loadable-function list, the
+    Performance Schema being off, and a database error from the lookup each
+    come back as a warning: none of them stops the server from starting. Any
+    other exception means the check itself did not work, so it is a failed
+    probe rather than a quiet warning.
+    """
+    # Imported here: the ``sqllens.safety`` package pulls in pandas and the agent.
+    from sqllens.safety.relations import loadable_function_check_warning
+
+    try:
+        warning = loadable_function_check_warning(connection)
+    except Exception as exc:
+        import pymysql
+
+        if not isinstance(exc, pymysql.MySQLError):
+            raise PreflightError(
+                "database",
+                f"{type(exc).__name__}: the loadable-function check failed with an "
+                "internal error (not a database error).",
+            ) from exc
+        # The lookup's own database errors are warnings; this one came from
+        # opening or closing the cursor.
+        raise PreflightError(
+            "database",
+            f"{type(exc).__name__}: the loadable-function check could not use the "
+            "database connection; check connection settings.",
+        ) from exc
+    return [] if warning is None else [warning]
 
 
 def _check_rule_set_catalog(connection: object, rule_sets: LoadedRuleSets) -> None:
@@ -245,13 +294,19 @@ def probe_auth(cfg: Config) -> None:
 _PROBES = (probe_database, probe_llm, probe_memory, probe_auth)
 
 
-def run_preflight(cfg: Config) -> None:
+def run_preflight(cfg: Config) -> list[str]:
     """Run every probe in order, raising at the first failure.
+
+    Returns the warnings the probes reported (today only ``probe_database``
+    reports any): conditions the operator should see that do not stop the
+    server from starting.
 
     Ordering is most-likely-to-fail first: a typo in ``database.url`` or
     ``llm.api_key`` is the common operator mistake; ``memory.persist_dir``
     and ``auth.mode`` rarely change. Surfacing the noisy edges early means
     the operator doesn't wait on slower probes to learn about a config typo.
     """
+    warnings: list[str] = []
     for probe in _PROBES:
-        probe(cfg)
+        warnings.extend(probe(cfg) or [])
+    return warnings

@@ -87,8 +87,9 @@ class MySQLRunner(SqlRunner):
             args: SQL query arguments
             context: Tool execution context
             require_base_tables: Check relation types and called routines on this
-                connection and refuse views, calls to stored functions, or failed
-                catalog lookups before executing RLS SQL.
+                connection and refuse views, calls to stored or loadable
+                functions, or failed catalog lookups before executing RLS SQL
+                (``verify_base_tables`` names the one lookup that may be skipped).
 
         Returns:
             DataFrame with query results. For SELECTs, ``df.attrs['truncated']`` is True

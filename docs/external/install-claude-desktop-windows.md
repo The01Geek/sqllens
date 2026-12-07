@@ -28,7 +28,7 @@ $env:SQLLENS_LLM__API_KEY = "sk-ant-..."
 sqllens claude-desktop install --db "mysql+pymysql://chinook_reader:chinook_reader@127.0.0.1:3306/Chinook" --name chinook
 ```
 
-The `docker compose` command starts the demo database on `127.0.0.1:3306` and returns once it answers queries. The `chinook_reader` user's only privilege is `SELECT` on the `Chinook` database; its credentials are for the demo only. If port 3306 is taken, change the host port in `compose.yaml` and in the `--db` URL (see the `README.md` in [`examples/mysql-demo`](https://github.com/The01Geek/sqllens/tree/main/examples/mysql-demo)). To stop the database later, run `docker compose down` in the same folder.
+The `docker compose` command starts the demo database on `127.0.0.1:3306` and returns once it answers queries. If it does not report the database as healthy, see [Troubleshooting](#troubleshooting). The `chinook_reader` user's only privilege is `SELECT` on the `Chinook` database; its credentials are for the demo only. If port 3306 is taken, change the host port in `compose.yaml` and in the `--db` URL (see the `README.md` in [`examples/mysql-demo`](https://github.com/The01Geek/sqllens/tree/main/examples/mysql-demo)). To stop the database later, run `docker compose down` in the same folder.
 
 The `sqllens claude-desktop install` command does all of the following in one step:
 
@@ -91,6 +91,7 @@ Keep the default `--read-only` unless you specifically need to allow writes.
 
 | Symptom | Where to look |
 |---|---|
+| `docker compose up -d --wait` does not report the demo database as healthy | In the `mysql-demo` folder, run `docker compose logs mysql` to see why. The data loads only on the first start of a new data volume, so a first start that failed or was interrupted stays broken on later starts. To reset it, run `docker compose down -v`, then `docker compose up -d --wait` again. One case needs no reset: if the last `[Entrypoint]` line in the log ends with `running /docker-entrypoint-initdb.d/01-chinook.sql`, the data is still loading. Wait until the log shows `MySQL init process done. Ready for start up.`, then run `docker compose up -d --wait` again a few seconds later. |
 | The installer reports `Claude Desktop config not found at …` | Launch Claude Desktop once so it creates its configuration file, then re-run the installer. If Claude Desktop is installed in an unusual location, pass `--config-path` to point at the right file. |
 | The installer reports `sqllens.toml already exists with different content` | A previous install or a hand-edit diverged from what the installer would write. Review the existing file, then pass `--force` to overwrite or move the file aside. |
 | The installer prints `'sqllens' was not found on PATH; using 'python -m sqllens' fallback` | The install worked but the `Scripts` folder is not on PATH for this PowerShell session. The fallback works, and a new PowerShell window usually resolves the underlying PATH issue. |

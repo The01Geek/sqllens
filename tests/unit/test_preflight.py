@@ -111,9 +111,129 @@ def test_probe_database_mysql_passes_and_closes_its_connection() -> None:
 
     mock_connect.assert_called_once()
     connection = mock_connect.return_value
-    # Without a rule-set file the probe runs no SQL of its own.
+    # Without row rules or a rule-set file the probe runs no SQL of its own.
     connection.cursor.assert_not_called()
     connection.close.assert_called_once()
+
+
+def _row_rule_cfg() -> Config:
+    from sqllens.config import RlsRule
+
+    return _cfg().model_copy(
+        update={"rls": [RlsRule(table="orders", column="tenant_id", value="alpha")]}
+    )
+
+
+def _probe_with_lookup(answer: object) -> tuple[list[str], object]:
+    """Run the MySQL probe under a row rule; the loadable-function lookup gives ``answer``.
+
+    An exception is raised by the lookup's ``execute``; anything else is the
+    row its ``fetchone`` returns. Returns the probe's warnings and the connection.
+    """
+    import pymysql
+
+    with patch.object(pymysql, "connect") as mock_connect:
+        cursor = mock_connect.return_value.cursor.return_value
+        if isinstance(answer, Exception):
+            cursor.execute.side_effect = answer
+        else:
+            cursor.fetchone.return_value = answer
+        warnings = probe_database(_row_rule_cfg())
+    return warnings, mock_connect.return_value
+
+
+def test_probe_database_under_row_rules_runs_the_loadable_function_lookup_once() -> None:
+    warnings, connection = _probe_with_lookup((1, None))
+
+    assert warnings == []
+    cursor = connection.cursor.return_value
+    cursor.execute.assert_called_once()
+    assert "performance_schema.user_defined_functions" in cursor.execute.call_args.args[0]
+    cursor.close.assert_called_once()
+    connection.close.assert_called_once()
+
+
+@pytest.mark.parametrize("number", [1142, 1143])
+def test_probe_database_warns_and_passes_when_the_role_may_not_read_the_list(number: int) -> None:
+    import pymysql
+
+    denied = pymysql.err.OperationalError(number, "SELECT command denied; CANARY-DETAIL")
+    warnings, connection = _probe_with_lookup(denied)
+
+    [warning] = warnings
+    assert "cannot refuse calls to MySQL loadable functions" in warning
+    assert f"MySQL error {number}" in warning
+    assert "grant the role SELECT on that table" in warning
+    assert "CANARY-DETAIL" not in warning
+    connection.close.assert_called_once()
+
+
+def test_probe_database_warns_and_passes_when_the_performance_schema_is_off() -> None:
+    [warning] = _probe_with_lookup((0, None))[0]
+    assert "performance_schema off" in warning
+    assert "start the server with performance_schema on" in warning
+
+
+def test_probe_database_warns_and_passes_when_the_lookup_fails_with_a_database_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import pymysql
+
+    error = pymysql.err.ProgrammingError(1146, "CANARY-DETAIL")
+    with caplog.at_level("WARNING", logger="sqllens.safety.relations"):
+        [warning] = _probe_with_lookup(error)[0]
+
+    assert "could not check at startup" in warning
+    assert "(ProgrammingError, MySQL error 1146)" in warning
+    assert "CANARY-DETAIL" not in warning
+    # The cause is logged with its traceback, so it can be told from a missing privilege.
+    [record] = caplog.records
+    assert record.exc_info is not None and record.exc_info[1] is error
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        AttributeError("CANARY-DETAIL"),  # a bug in the check itself
+        None,  # the lookup returned no row
+        (2, None),  # an unreadable @@performance_schema value
+    ],
+)
+def test_probe_database_fails_when_the_loadable_check_itself_breaks(answer: object) -> None:
+    """A lookup that breaks without a database error fails the probe, not a warning."""
+    with pytest.raises(PreflightError) as exc_info:
+        _probe_with_lookup(answer)
+
+    assert exc_info.value.subsystem == "database"
+    assert "the loadable-function check failed with an internal error" in exc_info.value.detail
+    assert "CANARY-DETAIL" not in exc_info.value.detail
+    assert exc_info.value.__cause__ is not None
+
+
+def test_probe_database_does_not_blame_the_lookup_for_a_failed_cursor_close() -> None:
+    import pymysql
+
+    with patch.object(pymysql, "connect") as mock_connect:
+        cursor = mock_connect.return_value.cursor.return_value
+        cursor.fetchone.return_value = (1, None)
+        cursor.close.side_effect = pymysql.err.OperationalError(2013, "CANARY-DETAIL")
+        with pytest.raises(PreflightError) as exc_info:
+            probe_database(_row_rule_cfg())
+
+    assert "could not use the database connection" in exc_info.value.detail
+    assert "CANARY-DETAIL" not in exc_info.value.detail
+    mock_connect.return_value.close.assert_called_once()
+
+
+def test_run_preflight_returns_the_probes_warnings() -> None:
+    def db(_cfg: Config) -> list[str]:
+        return ["first", "second"]
+
+    def quiet(_cfg: Config) -> None:
+        return None
+
+    with patch("sqllens.preflight._PROBES", (db, quiet, quiet, quiet)):
+        assert run_preflight(_cfg()) == ["first", "second"]
 
 
 def test_probe_database_mysql_url_requires_user_and_host() -> None:

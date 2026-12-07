@@ -14,10 +14,17 @@ Seven orthogonal protections, composed at the factory:
   whatever ``database.read_only`` is. The engine runner then verifies on
   its execution connection that every referenced relation is a base table
   or an allowlisted metadata-only system view, and, on MySQL, that no called
-  name matches a stored function. Fail-secure: any rewrite
+  name matches a stored function or, where the database role can read the
+  server's list of them, a loadable function. Fail-secure: any rewrite
   failure (parse error, scope-analysis error, missing/suspicious dynamic
   value, unprovable protected-table reference), any other view or
-  unverifiable relation, and any failed catalog lookup blocks the query.
+  unverifiable relation, and any failed catalog lookup blocks the query. The
+  one exception is the loadable-function lookup, which lets the query run
+  when the role may not read that list or the server runs with the
+  Performance Schema off. It logs each of those two reasons at WARNING the
+  first time it is seen in the process and at DEBUG after that, and
+  ``sqllens serve`` and ``sqllens validate --check-db`` report the same
+  condition as a startup warning.
 * ``RuleSetGuardRunner`` (``safety/rule_sets.py``) — while a rule-set file
   is configured, limits every statement to the request's selected rule set:
   each listed table becomes a derived table of its listed columns, and any
