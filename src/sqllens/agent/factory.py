@@ -9,9 +9,7 @@ This module is the boundary between the agent framework (``sqllens.agent.core``,
 
 from __future__ import annotations
 
-import tempfile
 from collections.abc import Callable
-from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from sqllens.agent import Agent, RequestContext, ToolRegistry, User, UserResolver
@@ -23,7 +21,6 @@ from sqllens.agent.integrations import (
     AnthropicLlmService,
     ChromaAgentMemory,
 )
-from sqllens.agent.integrations.local import LocalFileSystem
 from sqllens.agent.integrations.mysql import MySQLRunner
 from sqllens.agent.tools import (
     EmitChartTool,
@@ -180,16 +177,10 @@ def build_agent(cfg: Config, *, allow_memory_writes: bool = True) -> Agent:
         context_similarity_threshold=cfg.memory.context_similarity_threshold,
     )
 
-    # Anchor RunSqlTool's scratch CSV writes to an absolute, user-writable temp
-    # directory. The default LocalFileSystem() resolves "." against process CWD,
-    # which is non-writable under some MCP launchers (e.g. Claude Desktop on
-    # Windows installs under Program Files / Local\AnthropicClaude).
-    scratch_fs = LocalFileSystem(str(Path(tempfile.gettempdir()) / "sqllens"))
-
     tools = ToolRegistry()
     access = [DEFAULT_USER_GROUP]
     tools.register_local_tool(
-        RunSqlTool(sql_runner=sql_runner, file_system=scratch_fs, dialect=dialect),
+        RunSqlTool(sql_runner=sql_runner, dialect=dialect),
         access_groups=access,
     )
     # EmitChartTool needs no SQL/FS — the agent runs run_sql first, then hands

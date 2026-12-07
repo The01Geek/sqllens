@@ -35,7 +35,7 @@ Why it exists: the natural-language-to-SQL engine (`src/sqllens/agent/`), most o
 |---|---|---|
 | [agent/factory.md](agent/factory.md) | `build_agent` and `build_sql_runner` — the only sanctioned seam into the vendored `sqllens.agent` package, and what the factory wires together (model settings, conversation store, standing instructions, `show_details`). | Anyone calling into the agent from outside `agent/`. |
 | [agent/memory.md](agent/memory.md) | The ChromaDB-backed vector memory: recall of prior successful tool uses, system-prompt context injection, tunables, first-party import/export and `verify-memory`, and the memory-admin tools. | Anyone debugging answer quality or changing memory. |
-| [agent/tool-scratch-storage.md](agent/tool-scratch-storage.md) | Where `RunSqlTool` writes per-query CSVs, how the `LocalFileSystem` capability resolves paths, and where scratch lands on each operating system. | Anyone touching tool scratch files or disk layout. |
+| [agent/tool-scratch-storage.md](agent/tool-scratch-storage.md) | What `RunSqlTool` returns for a result (it writes no files), the per-query scratch CSV it used to write and why that was removed, and what is left of the `LocalFileSystem` capability. | Anyone touching `RunSqlTool` output or thinking of writing tool data to disk. |
 
 ## Database connectors
 
