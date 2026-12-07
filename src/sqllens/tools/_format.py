@@ -119,8 +119,9 @@ def _component_field(rich, name: str) -> object:  # type: ignore[no-untyped-def]
 
 
 def _alert_text(rich) -> str:  # type: ignore[no-untyped-def]
-    # An error-level notification is a failed tool's error text (a failed
-    # run_sql, emit_text or emit_chart call builds one). Surfacing it here
+    # An error-level notification is a failed tool's error text (run_sql,
+    # emit_text and emit_chart build one when their own execute fails).
+    # Surfacing it here
     # would return it as a normal is_error=False answer, bypassing the error
     # taxonomy — so an error-level affordance is treated as "not an answer".
     level = _component_field(rich, "level")

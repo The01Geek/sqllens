@@ -674,6 +674,44 @@ async def test_refusal_logs_full_reason_at_warning(runner, selected, caplog) -> 
     assert len(warnings) == 1 and "salaries" in warnings[0].getMessage()
 
 
+@pytest.mark.asyncio
+async def test_refusal_log_lines_name_the_request_and_conversation(
+    runner, selected, monkeypatch, caplog
+) -> None:
+    """Each refusal line the guard and the redactor write can be tied to its turn."""
+    guard_runner, _ = runner
+    context = ToolContext.model_construct(
+        metadata={}, request_id="req-9", conversation_id="conv-9"
+    )
+    args = RunSqlToolArgs(sql="SELECT * FROM salaries")
+    parse_failure = RlsError("row-level security could not verify relation types; query blocked")
+    parse_failure.__cause__ = sqlglot.errors.ParseError("bad")
+
+    def boom(sql: str) -> str:
+        raise RuntimeError("unexpected")
+
+    with caplog.at_level(logging.WARNING, logger="sqllens.safety.rule_sets"):
+        # The guard's own refusal.
+        with pytest.raises(RuleSetRefusal):
+            await guard_runner.run_sql(args, context)
+        # The redactor, for another guard's refusal and for one a guard logged.
+        with pytest.raises(UnsafeSqlError):
+            await RefusalRedactingRunner(
+                _Raises(UnsafeSqlError("refusing to execute non-SELECT SQL"))
+            ).run_sql(args, context)
+        with pytest.raises(RlsError):
+            await RefusalRedactingRunner(_Raises(parse_failure)).run_sql(args, context)
+        # The guard failing on an unexpected exception.
+        monkeypatch.setattr(guard_runner, "_rewrite", boom)
+        with pytest.raises(RuleSetRefusal):
+            await guard_runner.run_sql(args, context)
+
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 4
+    for record in warnings:
+        assert "request 'req-9', conversation 'conv-9'" in record.getMessage()
+
+
 def test_runner_needs_a_relation_checking_executor(tmp_path: Path) -> None:
     loaded = load_rule_sets(write_rule_set_file(tmp_path), database_url=MYSQL_URL)
     with pytest.raises(TypeError, match="require_base_tables"):
@@ -971,7 +1009,7 @@ async def test_whole_row_parse_failure_is_redacted_end_to_end(tmp_path, selected
 
 @pytest.mark.asyncio
 async def test_guard_logged_unexpected_error_logs_its_cause_once(monkeypatch, caplog) -> None:
-    """A guard's fail-closed path logs the cause; the redactor adds only class and key names."""
+    """A guard's fail-closed path logs the cause; the redactor's line leaves the cause out."""
     from sqllens.safety import whole_row
 
     def boom(sql: str, dialect: str | None = None) -> None:

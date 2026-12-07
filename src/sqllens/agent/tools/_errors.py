@@ -11,7 +11,7 @@ refusal SQL Lens wrote itself (which can quote sqlglot's parse error for the
 statement), or one of the listed database errors about the text of the query.
 Any other exception's text goes to the server log and nowhere else.
 
-Three helpers keep the producers on one policy:
+These helpers keep the producers on one policy:
 
 - :func:`error_tool_result` builds every failed ``ToolResult`` in this package
   from text the caller has already made safe.

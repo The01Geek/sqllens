@@ -834,6 +834,18 @@ def apply_rule_set(
     return output
 
 
+def _request_ids(context: ToolContext) -> str:
+    """The request and conversation a refusal's log line belongs to.
+
+    getattr: a context built with ``ToolContext.model_construct()`` can lack
+    both fields, and a log line must not raise while a refusal is handled.
+    """
+    return (
+        f"request {getattr(context, 'request_id', None)!r}, "
+        f"conversation {getattr(context, 'conversation_id', None)!r}"
+    )
+
+
 class RuleSetGuardRunner(SqlRunner):
     """Decorator that limits every statement to the request's selected rule set.
 
@@ -879,16 +891,18 @@ class RuleSetGuardRunner(SqlRunner):
             rewritten = self._rewrite(args.sql)
         except RuleSetRefusal as exc:
             logger.warning(
-                "rule-set guard refused a statement: %s; %s",
+                "rule-set guard refused a statement: %s; %s; %s",
                 exc.detail,
                 refusal_log_fields(exc.kind),
+                _request_ids(context),
             )
             raise
         except Exception as exc:
             logger.warning(
-                "rule-set guard raised an unexpected %s; failing closed; %s",
+                "rule-set guard raised an unexpected %s; failing closed; %s; %s",
                 type(exc).__name__,
                 refusal_log_fields(KIND_UNCHECKED),
+                _request_ids(context),
                 exc_info=True,
             )
             raise RuleSetRefusal(KIND_UNCHECKED, f"{type(exc).__name__}: {exc}") from exc
@@ -1020,12 +1034,16 @@ class RefusalRedactingRunner(SqlRunner):
         except (UnsafeSqlError, RlsError) as exc:
             text = redacted_refusal_text(exc)
             fields = refusal_log_fields(_refusal_kind(text))
+            # RunSqlTool does not log a refusal this runner marks, so these
+            # lines are the refusal's record and name its request and
+            # conversation.
+            ids = _request_ids(context)
             if _logged_by_guard(exc):
                 # The guard logged the cause with its traceback; repeating its
                 # text here would log the reason twice.
-                logger.warning("guard refused a statement; %s", fields)
+                logger.warning("guard refused a statement; %s; %s", fields, ids)
             else:
-                logger.warning("guard refused a statement: %s; %s", exc, fields)
+                logger.warning("guard refused a statement: %s; %s; %s", exc, fields, ids)
             redacted = type(exc).__new__(type(exc))
             Exception.__init__(redacted, text)
             setattr(redacted, _REFUSAL_LOGGED_ATTR, True)

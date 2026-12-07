@@ -27,7 +27,7 @@ from sqllens.agent.components import (
     CardComponent,
 )
 
-# Note: StatusCardComponent and ButtonGroupComponent are kept for /status command compatibility
+# Note: ButtonGroupComponent is kept for /status command compatibility
 
 logger = logging.getLogger(__name__)
 
@@ -691,7 +691,7 @@ class DefaultWorkflowHandler(WorkflowHandler):
             return WorkflowResult(should_skip_llm=True, components=components)
 
         except Exception:
-            logger.exception("/memories failed")
+            logger.exception("/memories failed (conversation %r)", conversation.id)
             return _memory_command_failure(
                 "Error Retrieving Memories",
                 f"Failed to get recent memories: {INTERNAL_ERROR_TEXT}",
@@ -789,7 +789,7 @@ class DefaultWorkflowHandler(WorkflowHandler):
                 )
 
         except Exception:
-            logger.exception("/delete failed")
+            logger.exception("/delete failed (conversation %r)", conversation.id)
             return _memory_command_failure(
                 "Error Deleting Memory",
                 f"Failed to delete memory: {INTERNAL_ERROR_TEXT}",

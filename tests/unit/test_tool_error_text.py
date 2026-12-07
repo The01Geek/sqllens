@@ -577,7 +577,24 @@ async def test_refusal_the_redactor_logged_is_not_logged_again(
 
     assert result.error == REDACTED_READ_ONLY
     assert [r for r in caplog.records if r.name == _RUN_SQL_LOGGER] == []
-    assert any(r.name == "sqllens.safety.rule_sets" for r in caplog.records)
+    # The redactor's line is then the refusal's only record, so it names the
+    # request and the conversation as the tool's own line would have.
+    (record,) = [r for r in caplog.records if r.name == "sqllens.safety.rule_sets"]
+    assert "request 'req-1'" in record.getMessage()
+    assert f"conversation {_CONVERSATION!r}" in record.getMessage()
+
+
+async def test_rule_set_refusal_the_guard_logged_is_not_logged_again(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The redactor marks a rule-set refusal too; its guard logged the reason."""
+    refusal = RuleSetRefusal(KIND_UNLISTED_TABLE, "table payroll is not listed")
+    tool = _sql_tool(RefusalRedactingRunner(_ScriptedRunner(refusal)))
+    with caplog.at_level(logging.INFO):
+        result = await tool.execute(_tool_context(), RunSqlToolArgs(sql="SELECT 1"))
+
+    assert result.error == str(refusal)
+    assert [r for r in caplog.records if r.name == _RUN_SQL_LOGGER] == []
 
 
 async def test_empty_statement_refusal_is_logged_at_info(
@@ -849,6 +866,9 @@ async def test_memory_command_store_failure_reaches_no_one_but_the_log(
     ]
     assert logged == memory.raised
     assert len(logged) == 1
+    # The log line is the only record of the failure: it names its conversation.
+    (record,) = [r for r in caplog.records if r.name == _WORKFLOW_LOGGER]
+    assert f"conversation {_CONVERSATION!r}" in record.getMessage()
 
 
 @pytest.mark.parametrize(
@@ -953,18 +973,19 @@ async def test_tool_that_raises_gets_the_fixed_execution_failed_text(
     assert f"Tool failed: {TOOL_EXECUTION_FAILED_MESSAGE}" in client_text
     assert _STORE_PATH not in client_text
     assert _STORE_PATH not in json.dumps(messages.requests, default=str)
-    assert any(
-        record.name == "sqllens.agent.core.registry"
-        and record.exc_info
-        and _STORE_PATH in str(record.exc_info[1])
-        for record in caplog.records
-    )
+    (record,) = [r for r in caplog.records if r.name == "sqllens.agent.core.registry"]
+    assert record.exc_info and _STORE_PATH in str(record.exc_info[1])
+    # The traceback is the only record of the failure: it names its turn.
+    _assert_names_request_and_conversation(record)
 
 
 async def test_registry_refusals_read_as_before() -> None:
     """The backstop change leaves the registry's own refusals alone."""
+    from sqllens.agent.core.agent.agent import _INVALID_ARGUMENTS_PREFIX
+
     registry = ToolRegistry()
     registry.register_local_tool(_RaisingTool(), access_groups=["admin"])
+    registry.register_local_tool(_sql_tool(_ScriptedRunner()), access_groups=[DEFAULT_USER_GROUP])
     context = ToolContext(
         user=User(id="u", group_memberships=[DEFAULT_USER_GROUP]),
         conversation_id="c",
@@ -977,6 +998,13 @@ async def test_registry_refusals_read_as_before() -> None:
 
     denied = await registry.execute(ToolCall(id="b", name="raising_tool", arguments={}), context)
     assert denied.error == "Insufficient group access for tool 'raising_tool'"
+
+    # The agent loop stops a turn on this prefix, and the system prompt names it.
+    invalid = await registry.execute(ToolCall(id="c", name="run_sql", arguments={}), context)
+    assert invalid.success is False
+    assert invalid.error is not None
+    assert invalid.error.startswith("Invalid arguments: ")
+    assert invalid.error.startswith(_INVALID_ARGUMENTS_PREFIX)
 
 
 # ---------------------------------------------------------------------------

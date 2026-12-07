@@ -302,7 +302,15 @@ class ToolRegistry:
             # or when recording the result fails. ``error`` goes to the model
             # and into the status card the MCP client can receive, so the
             # exception's text stays in the server log.
-            logger.exception("tool %r raised during execution", tool_call.name)
+            # The line names the request and conversation, so two turns that
+            # fail together leave tracebacks that can be told apart. getattr:
+            # a context built with ``model_construct()`` can lack both fields.
+            logger.exception(
+                "tool %r raised during execution (request %r, conversation %r)",
+                tool_call.name,
+                getattr(context, "request_id", None),
+                getattr(context, "conversation_id", None),
+            )
             msg = TOOL_EXECUTION_FAILED_MESSAGE
             return ToolResult(
                 success=False,

@@ -77,8 +77,8 @@ async def test_execute_error_path_returns_structured_failure(
     # ToolResult(success=False) with an error NotificationComponent, not an
     # unhandled exception. Verify: (1) no field of the result carries the raw
     # ``str(e)``, ``ToolResult.error`` included: the agent loop sends that
-    # field to the LLM and copies it into the status card, (2) every field
-    # carries the same fixed message, (3) ``logger.exception`` fires so the
+    # field to the LLM and copies it into the status card, (2) every text
+    # field carries the same fixed message, (3) ``logger.exception`` fires so the
     # operator gets the full traceback server-side.
     params = EmitTextParams(text="ok")
 
