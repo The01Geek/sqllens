@@ -6,7 +6,7 @@ that provides a smart starter UI based on available tools and setup status.
 """
 
 from typing import TYPE_CHECKING, List, Optional, Dict, Any
-import traceback
+import logging
 import uuid
 from .base import WorkflowHandler, WorkflowResult
 
@@ -27,6 +27,20 @@ from sqllens.agent.components import (
 )
 
 # Note: StatusCardComponent and ButtonGroupComponent are kept for /status command compatibility
+
+logger = logging.getLogger(__name__)
+
+
+def _memory_command_error_text() -> str:
+    """The fixed text a failed /memories or /delete shows the client.
+
+    A memory-store exception's text can name the persist directory, so it goes
+    to the server log only, as for the memory tools. Imported here, not at
+    module level: ``sqllens.agent.tools`` imports ``sqllens.agent.core``.
+    """
+    from sqllens.agent.tools._errors import INTERNAL_ERROR_TEXT
+
+    return INTERNAL_ERROR_TEXT
 
 
 class DefaultWorkflowHandler(WorkflowHandler):
@@ -663,15 +677,15 @@ class DefaultWorkflowHandler(WorkflowHandler):
 
             return WorkflowResult(should_skip_llm=True, components=components)
 
-        except Exception as e:
-            traceback.print_exc()
+        except Exception:
+            logger.exception("/memories failed")
             return WorkflowResult(
                 should_skip_llm=True,
                 components=[
                     UiComponent(
                         rich_component=RichTextComponent(
                             content=f"# ❌ Error Retrieving Memories\n\n"
-                            f"Failed to get recent memories: {str(e)}\n\n"
+                            f"Failed to get recent memories: {_memory_command_error_text()}\n\n"
                             f"This may indicate an issue with the agent memory configuration.",
                             markdown=True,
                         ),
@@ -771,15 +785,15 @@ class DefaultWorkflowHandler(WorkflowHandler):
                     ],
                 )
 
-        except Exception as e:
-            traceback.print_exc()
+        except Exception:
+            logger.exception("/delete failed")
             return WorkflowResult(
                 should_skip_llm=True,
                 components=[
                     UiComponent(
                         rich_component=RichTextComponent(
                             content=f"# ❌ Error Deleting Memory\n\n"
-                            f"Failed to delete memory: {str(e)}\n\n"
+                            f"Failed to delete memory: {_memory_command_error_text()}\n\n"
                             f"This may indicate an issue with the agent memory configuration.",
                             markdown=True,
                         ),

@@ -589,6 +589,7 @@ _STORE_ERROR_TEXT = (
     f"{_STORE_PATH}/chroma.sqlite3"
 )
 _MEMORY_LOGGER = "sqllens.agent.tools.agent_memory"
+_WORKFLOW_LOGGER = "sqllens.agent.core.workflow.default"
 
 
 class _FailingStoreMemory(StubAgentMemory):
@@ -663,6 +664,69 @@ async def test_memory_tool_store_failure_reaches_no_one_but_the_log(
         record.exc_info[1]
         for record in caplog.records
         if record.name == _MEMORY_LOGGER and record.exc_info
+    ]
+    assert logged == memory.raised
+    assert len(logged) == 1
+
+
+class _AdminUserResolver(_StaticUserResolver):
+    async def resolve_user(self, request_context: Any) -> User:
+        user = await super().resolve_user(request_context)
+        return user.model_copy(update={"group_memberships": [*user.group_memberships, "admin"]})
+
+
+class _FailingCommandMemory(StubAgentMemory):
+    """A memory whose store raises, naming its path, on the slash commands' calls."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.raised: list[Exception] = []
+
+    def _fail(self) -> Exception:
+        exc = RuntimeError(_STORE_ERROR_TEXT)
+        self.raised.append(exc)
+        return exc
+
+    async def get_recent_memories(self, *args: Any, **kwargs: Any) -> list[Any]:
+        raise self._fail()
+
+    async def delete_by_id(self, *args: Any, **kwargs: Any) -> bool:
+        raise self._fail()
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("/memories", f"Failed to get recent memories: {INTERNAL_ERROR_TEXT}"),
+        ("/delete mem-1", f"Failed to delete memory: {INTERNAL_ERROR_TEXT}"),
+    ],
+    ids=["memories", "delete"],
+)
+async def test_memory_command_store_failure_reaches_no_one_but_the_log(
+    cfg: Any, caplog: pytest.LogCaptureFixture, command: str, expected: str
+) -> None:
+    memory = _FailingCommandMemory()
+    agent, messages, _ = _agent([], [], memory=memory)
+    # The commands are admin-only, and no user resolver SQL Lens ships grants
+    # the admin group; a programmatic caller's resolver can.
+    agent.user_resolver = _AdminUserResolver()
+
+    with caplog.at_level(logging.ERROR, logger=_WORKFLOW_LOGGER):
+        result = await query_database_impl_with_widgets(
+            cfg, command, conversation_id=_CONVERSATION, agent=agent
+        )
+
+    client_text = json.dumps(result, default=str)
+    assert expected in client_text
+    # The command is answered without the model.
+    assert messages.requests == []
+    for term in (_STORE_PATH, "chroma.sqlite3", "unable to open"):
+        assert term not in client_text
+    # The store's exception is kept, in the server log only.
+    logged = [
+        record.exc_info[1]
+        for record in caplog.records
+        if record.name == _WORKFLOW_LOGGER and record.exc_info
     ]
     assert logged == memory.raised
     assert len(logged) == 1
