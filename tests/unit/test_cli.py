@@ -144,7 +144,7 @@ _VALID_RLS = '[[rls]]\ntable = "orders"\ncolumn = "tenant_id"\nvalue = "acme"\n'
 
 
 def test_validate_mysql_stand_in_url_opens_no_connection(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mysql_connect: MagicMock
 ) -> None:
     """A MySQL URL with no server behind it is a valid stand-in for checking
     config and ``[[rls]]`` rules: without ``--check-db`` nothing connects."""
@@ -163,6 +163,9 @@ def test_validate_mysql_stand_in_url_opens_no_connection(
     result = runner.invoke(app, ["validate", "-c", str(cfg)])
     assert result.exit_code == 0, result.output
     assert attempts == []
+    # The autouse fake replaces pymysql.connect, so a database connect never
+    # reaches the patched socket; check the fake as well.
+    mysql_connect.assert_not_called()
 
     bad = _write_stand_in_config(
         tmp_path / "bad.toml", '[[rls]]\ntable = "orders"\ncolumn = "tenant_id"\n'
@@ -170,6 +173,7 @@ def test_validate_mysql_stand_in_url_opens_no_connection(
     result = runner.invoke(app, ["validate", "-c", str(bad)])
     assert result.exit_code == 2
     assert attempts == []
+    mysql_connect.assert_not_called()
 
 
 def test_init_already_exists_error_goes_to_stderr(tmp_path) -> None:
