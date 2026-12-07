@@ -319,14 +319,13 @@ def test_no_secret_value_reaches_any_run_sql_sink(tmp_path: Path, rows: int) -> 
     result = _run(tool)
 
     assert result.success
-    csv_files = list(tmp_path.rglob("*.csv"))
-    assert len(csv_files) == 1
+    # run_sql writes no file, so there is no on-disk copy to mask.
+    assert list(tmp_path.rglob("*")) == []
     markdown, _err, blocks, _qi, _mi = components_to_blocks([result.ui_component])
     sinks = {
         "llm": result.result_for_llm,
         "ui": result.ui_component.model_dump_json(),
         "metadata": json.dumps(result.metadata["results"]),
-        "csv": csv_files[0].read_text(),
         "query_database": markdown + json.dumps(blocks),
     }
     for where, text in sinks.items():
