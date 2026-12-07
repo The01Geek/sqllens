@@ -5,10 +5,11 @@
 
 ``ToolResult.error`` is what the agent loop sends to the model as the
 ``tool_result`` and copies into the status card that ``query_database``
-returns to the client. These tests drive the real ``Agent`` and the real
-``RunSqlTool`` through ``query_database_impl_with_widgets`` with a SQL runner
-that raises driver errors and a stub Anthropic client that records each
-request payload, so they read the exact text each side receives.
+returns to the client. The end-to-end tests drive the real ``Agent`` and the
+real tools through ``query_database_impl_with_widgets`` with a SQL runner that
+raises driver errors and a stub Anthropic client that records each request
+payload, so they read the exact text each side receives. The rest call a tool's
+``execute`` or the error-text classifier directly.
 """
 
 from __future__ import annotations
@@ -805,7 +806,7 @@ async def test_memory_command_store_failure_reaches_no_one_but_the_log(
         )
 
     error = excinfo.value
-    assert str(error).endswith(expected)
+    assert str(error) == f"SQL execution error: {expected}"
     client_text = json.dumps(
         {"message": str(error), "trace": error.agent_trace, "query": error.query_info},
         default=str,
@@ -970,7 +971,8 @@ def test_the_query_text_list_is_the_reviewed_one() -> None:
         1222, 1235, 1241, 1242, 1248, 1305, 1582, 3024, 3065, 3579, 3593,
     }  # fmt: skip
     assert not QUERY_TEXT_ERROR_NUMBERS & ACCESS_ERROR_NUMBERS
-    # 2000-2999 are the client library's own errors, which name the host.
+    # 2000-2999 are the client library's own errors; the connect failure's
+    # message names the host.
     assert not any(2000 <= number < 3000 for number in QUERY_TEXT_ERROR_NUMBERS)
 
 
