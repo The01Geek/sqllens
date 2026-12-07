@@ -29,7 +29,7 @@ This page defines the words SQL Lens uses with a project-specific meaning. It is
 - **RLS rule** — One `[[rls]]` entry in the config: a per-request row filter added to queries on a table. See [database-connectors/row-level-security.md](database-connectors/row-level-security.md).
 - **Row cap** — The upper limit on rows a query returns, `database.max_rows`, enforced by the runners and by `RowCapRunner`.
 - **Rule set** — A per-role set of allowed tables, columns and row rules, loaded from the file named by `[rule_sets] file` and selected per request from `_meta`. See [database-connectors/rule-sets.md](database-connectors/rule-sets.md).
-- **Scratch storage** — The temporary directory where `RunSqlTool` writes one CSV per query. See [agent/tool-scratch-storage.md](agent/tool-scratch-storage.md).
+- **Scratch storage** — The temporary directory where `RunSqlTool` used to write one CSV per query. It no longer writes any file. See [agent/tool-scratch-storage.md](agent/tool-scratch-storage.md).
 - **`show_details`** — The setting that turns on the executed-SQL channel (`_meta["sqllens/query"]`) and the agent trace. It can be set in config or per request through a profile.
 - **Standing instructions** — `agent.standing_instructions`: operator-written rules added to the agent's system prompt. See [agent/factory.md](agent/factory.md).
 - **Turn queue** — The per-conversation `asyncio.Lock` in `src/sqllens/tools/query_database.py` that makes calls sharing one `conversation_id` run one at a time. See [mcp-server/tools.md](mcp-server/tools.md).

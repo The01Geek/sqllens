@@ -1,7 +1,6 @@
 """Generic SQL query execution tool with dependency injection."""
 
 from typing import Any, Dict, List, Optional, Type, cast
-import uuid
 from sqllens.agent.core.tool import Tool, ToolContext, ToolResult
 from sqllens.agent.components import (
     UiComponent,
@@ -12,7 +11,6 @@ from sqllens.agent.components import (
 )
 from sqllens.agent.capabilities.sql_runner import SqlRunner, RunSqlToolArgs
 from sqllens.agent.capabilities.file_system import FileSystem
-from sqllens.agent.integrations.local import LocalFileSystem
 from sqllens._table_payload import run_sql_display_line
 from sqllens.agent.markers import row_cap_marker_data
 from sqllens.safety.limits import MAX_ROWS_ATTR, TRUNCATED_ATTR
@@ -35,7 +33,8 @@ class RunSqlTool(Tool[RunSqlToolArgs]):
 
         Args:
             sql_runner: SqlRunner implementation that handles actual query execution
-            file_system: FileSystem implementation for saving results (defaults to LocalFileSystem)
+            file_system: Accepted for existing callers and ignored. The tool
+                writes no files: query results stay in memory.
             custom_tool_name: Optional custom name for the tool (overrides default "run_sql")
             custom_tool_description: Optional custom description for the tool (overrides default description)
             dialect: sqlglot dialect of the configured database. Must match the
@@ -43,7 +42,6 @@ class RunSqlTool(Tool[RunSqlToolArgs]):
                 streamed could be reported as a row count.
         """
         self.sql_runner = sql_runner
-        self.file_system = file_system or LocalFileSystem()
         self._custom_name = custom_tool_name
         self._custom_description = custom_tool_description
         self.dialect = dialect
@@ -134,15 +132,9 @@ class RunSqlTool(Tool[RunSqlToolArgs]):
                     columns = df.columns.tolist()
                     row_count = len(df)
 
-                    # Write DataFrame to CSV file for downstream tools
-                    file_id = str(uuid.uuid4())[:8]
-                    filename = f"query_results_{file_id}.csv"
-                    csv_content = df.to_csv(index=False)
-                    await self.file_system.write_file(
-                        filename, csv_content, context, overwrite=True
-                    )
-
-                    results_preview = csv_content
+                    # The CSV text is only the model's preview. It is built in
+                    # memory and never written to disk.
+                    results_preview = df.to_csv(index=False)
                     if len(results_preview) > 1000:
                         results_preview = (
                             results_preview[:1000]
@@ -167,7 +159,7 @@ class RunSqlTool(Tool[RunSqlToolArgs]):
                     if display_line:
                         display_line = "\n\n" + display_line
                     result = (
-                        f"{results_preview}\n\nResults saved to file: {filename}"
+                        f"{results_preview}"
                         f"{truncation_note}{display_line}{masking_note}"
                     )
 
@@ -181,7 +173,6 @@ class RunSqlTool(Tool[RunSqlToolArgs]):
                         "columns": columns,
                         "query_type": query_type,
                         "results": results_data,
-                        "output_file": filename,
                         "truncated": row_cap_hit,
                         "max_rows": cap_size,
                     }
