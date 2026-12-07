@@ -7,9 +7,9 @@ the MCP client when no later query in the turn succeeds. So on a failed call
 every tool in this package (``RunSqlTool``, ``EmitChartTool``, ``EmitTextTool``
 and the three memory tools) puts only text that is safe for the model and the
 client in ``error``, ``result_for_llm`` and its ``ui_component``: fixed text, a
-refusal SQL Lens wrote itself, or one of the listed database errors about the
-text of the query. Any other exception's text goes to the server log and
-nowhere else.
+refusal SQL Lens wrote itself (which can quote sqlglot's parse error for the
+statement), or one of the listed database errors about the text of the query.
+Any other exception's text goes to the server log and nowhere else.
 
 Three helpers keep the producers on one policy:
 
@@ -109,7 +109,10 @@ ACCESS_ERROR_NUMBERS: frozenset[int] = frozenset(
 _CLIENT_ERROR_NUMBERS: frozenset[int] = frozenset(range(2000, 3000))
 
 # SQL Lens's own refusals: the guards' and the worker pool's. Each is raised
-# with text SQL Lens wrote for the model. ``UnsafeSqlError`` covers the
+# with text SQL Lens wrote for the model. The only other exception text a
+# refusal carries is sqlglot's error for a statement it cannot parse, which
+# quotes the statement, or for a dialect name it cannot resolve; a guard that
+# fails on an unexpected exception names only its type and logs the rest. ``UnsafeSqlError`` covers the
 # read-only guard, the function denylist, the whole-row guard and the rule-set
 # guard (``RuleSetRefusal``); ``RlsError`` covers row-level security and the
 # relation check. When a rule-set file is configured, ``RefusalRedactingRunner``
@@ -176,9 +179,10 @@ def error_tool_result(
 
     ``text`` becomes ``error``, which the agent loop sends to the model and
     copies into the status card. ``llm_text`` becomes ``result_for_llm``, the
-    error notification and the ``SimpleTextComponent``. Neither may contain unvetted exception text, such
-    as a driver's connection or login message; a refusal SQL Lens wrote and a
-    listed query-text error are vetted and may be passed.
+    error notification and the ``SimpleTextComponent``. Neither may contain
+    unvetted exception text, such as a driver's connection or login message; a
+    refusal SQL Lens wrote and a listed query-text error are vetted and may be
+    passed.
 
     ``rich_component`` replaces the default error notification for a tool that
     shows its failure another way; the ``SimpleTextComponent`` is still built

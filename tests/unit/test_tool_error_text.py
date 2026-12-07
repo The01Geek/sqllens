@@ -64,9 +64,16 @@ from sqllens.agent.tools.agent_memory import (
     SaveTextMemoryParams,
     SearchSavedCorrectToolUsesParams,
 )
-from sqllens.config import AgentRuntimeConfig
+from sqllens.config import AgentRuntimeConfig, RlsRule
 from sqllens.conversation_store import BoundedConversationStore
-from sqllens.safety import ResultMaskingError, RlsError, UnsafeSqlError, WholeRowSelectError
+from sqllens.safety import (
+    ReadOnlyGuardRunner,
+    ResultMaskingError,
+    RlsError,
+    RlsGuardRunner,
+    UnsafeSqlError,
+    WholeRowSelectError,
+)
 from sqllens.safety.rule_sets import (
     KIND_UNLISTED_TABLE,
     REDACTED_READ_ONLY,
@@ -387,6 +394,76 @@ async def test_guard_refusal_reaches_the_model_and_client_unchanged(cfg: Any) ->
 
     assert _tool_results(messages) == [refusal]
     assert f"Tool failed: {refusal}" in client_text
+
+
+_GUARD_BUG_TEXT = "guard internals at /srv/sqllens-data/state.bin"
+_ORDERS_RULE = RlsRule(table="orders", column="tenant_id", value="alpha")
+
+
+def _raise_guard_bug(*_args: object, **_kwargs: object) -> Any:
+    raise RuntimeError(_GUARD_BUG_TEXT)
+
+
+@pytest.mark.parametrize(
+    ("patched", "build_guard", "logger_name"),
+    [
+        (
+            "sqllens.safety.assert_select_only",
+            lambda inner: ReadOnlyGuardRunner(inner, dialect="mysql"),
+            "sqllens.safety",
+        ),
+        (
+            "sqllens.safety.apply_rls",
+            lambda inner: RlsGuardRunner(inner, [_ORDERS_RULE], dialect="mysql"),
+            "sqllens.safety",
+        ),
+        (
+            "sqllens.safety.assert_no_denied_functions",
+            lambda inner: RlsGuardRunner(inner, [_ORDERS_RULE], dialect="mysql"),
+            "sqllens.safety",
+        ),
+        (
+            "sqllens.safety.rls.traverse_scope",
+            lambda inner: RlsGuardRunner(inner, [_ORDERS_RULE], dialect="mysql"),
+            "sqllens.safety.rls",
+        ),
+    ],
+    ids=["read-only-guard", "rls-guard", "function-denylist", "rls-scope-analysis"],
+)
+async def test_guard_that_errors_names_only_the_exception_type(
+    cfg: Any,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    patched: str,
+    build_guard: Any,
+    logger_name: str,
+) -> None:
+    """A guard's unexpected exception is refused by type; its message stays in the log."""
+    monkeypatch.setattr(patched, _raise_guard_bug)
+    runner = _ScriptedRunner(pd.DataFrame())
+    agent, messages, store = _agent(
+        [_sql_tool(build_guard(runner))], [_run_sql("SELECT id FROM orders"), _REPLY]
+    )
+
+    with caplog.at_level(logging.WARNING, logger=logger_name):
+        client_text = await _failed_turn(cfg, agent)
+
+    assert runner.statements == []
+    (tool_result,) = _tool_results(messages)
+    assert tool_result.startswith("refusing to execute")
+    assert "(RuntimeError)" in tool_result
+    everything_sent_to_the_model = json.dumps(messages.requests, default=str)
+    history = await _stored_history(store)
+    for surface in (client_text, everything_sent_to_the_model, history):
+        assert "guard internals" not in surface
+        assert "/srv/sqllens-data" not in surface
+    # The message is kept, in the server log only.
+    logged = [
+        record.exc_info[1]
+        for record in caplog.records
+        if record.name == logger_name and record.exc_info
+    ]
+    assert any(str(exc) == _GUARD_BUG_TEXT for exc in logged)
 
 
 async def test_rule_set_redaction_is_what_the_tool_returns() -> None:

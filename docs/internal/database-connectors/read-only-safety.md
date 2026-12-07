@@ -141,14 +141,14 @@ class ReadOnlyGuardRunner(SqlRunner):
                 "read-only guard raised an unexpected %s; failing closed",
                 type(e).__name__, exc_info=True,
             )
+            # The exception's text stays in the log, out of the refusal.
             raise UnsafeSqlError(
-                f"refusing to execute SQL: read-only guard errored "
-                f"({type(e).__name__}: {e})"
+                f"refusing to execute SQL: read-only guard errored ({type(e).__name__})"
             ) from e
         return await self._inner.run_sql(args, context)
 ```
 
-The second `except Exception` branch is the fail-closed backstop: the only way a query reaches the inner runner is if `assert_select_only` returns cleanly. A parser bug, an unexpected sqlglot AST change inside the pinned range, or any other unforeseen error becomes an `UnsafeSqlError` (refused, surfaced to the LLM) and a logged `WARNING` with a traceback — never a silent pass-through or an unstructured crash.
+The second `except Exception` branch is the fail-closed backstop: the only way a query reaches the inner runner is if `assert_select_only` returns cleanly. A parser bug, an unexpected sqlglot AST change inside the pinned range, or any other unforeseen error becomes an `UnsafeSqlError` (refused, surfaced to the LLM naming only the exception's type) and a logged `WARNING` with a traceback, which is the only place the exception's message is kept — never a silent pass-through or an unstructured crash.
 
 `build_agent` in [src/sqllens/agent/factory.py](../../../src/sqllens/agent/factory.py) composes the runner stack in order — innermost (raw runner) outward:
 

@@ -33,6 +33,7 @@ guard's posture:
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from typing import Any
 
@@ -42,6 +43,8 @@ from sqlglot.optimizer.scope import traverse_scope
 
 from sqllens.config import RlsRule
 from sqllens.safety.readonly import uses_table_shorthand
+
+logger = logging.getLogger(__name__)
 
 # Upper bound on a dynamic string value's length. A value far longer than any
 # realistic identifier/tenant/region token is treated as suspicious and blocks
@@ -268,8 +271,15 @@ def apply_rls(
         # Scope analysis is how we distinguish a real base table from a
         # same-named CTE/derived reference. If it cannot run, we cannot prove
         # scoping — fail-secure rather than fall back to a name-only heuristic.
+        # The exception's text goes to the log, not into the refusal, which
+        # reaches the model and the client.
+        logger.warning(
+            "row-level-security scope analysis raised an unexpected %s; failing closed",
+            type(e).__name__,
+            exc_info=True,
+        )
         raise RlsError(
-            f"could not analyze SQL scopes for row-level security: {e}"
+            f"could not analyze SQL scopes for row-level security ({type(e).__name__})"
         ) from e
 
     # Track every protected-table node we accounted for: either we injected a

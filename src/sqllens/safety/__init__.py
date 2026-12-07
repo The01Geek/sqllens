@@ -140,9 +140,11 @@ class ReadOnlyGuardRunner(SqlRunner):
                 type(e).__name__,
                 exc_info=True,
             )
+            # The exception's text stays in the log above, out of the refusal:
+            # the refusal reaches the model and the client, and an unexpected
+            # exception's message is not text SQL Lens vetted for them.
             raise UnsafeSqlError(
-                f"refusing to execute SQL: read-only guard errored "
-                f"({type(e).__name__}: {e})"
+                f"refusing to execute SQL: read-only guard errored ({type(e).__name__})"
             ) from e
         options = {"require_base_tables": True} if require_base_tables else {}
         return await self._inner.run_sql(args, context, **options)
@@ -222,9 +224,12 @@ class RlsGuardRunner(SqlRunner):
                 type(e).__name__,
                 exc_info=True,
             )
+            # The exception's text stays in the log above, out of the refusal:
+            # the refusal reaches the model and the client, and an unexpected
+            # exception's message is not text SQL Lens vetted for them.
             raise RlsError(
                 f"refusing to execute query: row-level-security guard errored "
-                f"({type(e).__name__}: {e})"
+                f"({type(e).__name__})"
             ) from e
         if self._rules:
             _refuse_denied_functions(rewritten, self._dialect)
@@ -246,9 +251,9 @@ def _refuse_denied_functions(sql: str, dialect: str | None) -> None:
             type(e).__name__,
             exc_info=True,
         )
+        # The exception's text stays in the log above, out of the refusal.
         raise UnsafeSqlError(
-            f"refusing to execute SQL: function denylist check errored "
-            f"({type(e).__name__}: {e})"
+            f"refusing to execute SQL: function denylist check errored ({type(e).__name__})"
         ) from e
 
 
