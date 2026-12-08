@@ -141,14 +141,14 @@ class ReadOnlyGuardRunner(SqlRunner):
                 "read-only guard raised an unexpected %s; failing closed",
                 type(e).__name__, exc_info=True,
             )
+            # The exception's text stays in the log, out of the refusal.
             raise UnsafeSqlError(
-                f"refusing to execute SQL: read-only guard errored "
-                f"({type(e).__name__}: {e})"
+                f"refusing to execute SQL: read-only guard errored ({type(e).__name__})"
             ) from e
         return await self._inner.run_sql(args, context)
 ```
 
-The second `except Exception` branch is the fail-closed backstop: the only way a query reaches the inner runner is if `assert_select_only` returns cleanly. A parser bug, an unexpected sqlglot AST change inside the pinned range, or any other unforeseen error becomes an `UnsafeSqlError` (refused, surfaced to the LLM) and a logged `WARNING` with a traceback — never a silent pass-through or an unstructured crash.
+The second `except Exception` branch is the fail-closed backstop: the only way a query reaches the inner runner is if `assert_select_only` returns cleanly. A parser bug, an unexpected sqlglot AST change inside the pinned range, or any other unforeseen error becomes an `UnsafeSqlError` (refused, surfaced to the LLM naming only the exception's type) and a logged `WARNING` with a traceback, which is the only place the exception's message is kept — never a silent pass-through or an unstructured crash.
 
 `build_agent` in [src/sqllens/agent/factory.py](../../../src/sqllens/agent/factory.py) composes the runner stack in order — innermost (raw runner) outward:
 
@@ -217,7 +217,7 @@ Without a rule-set file, `build_agent` composes `WholeRowSelectGuardRunner` dire
 
 `TABLE t` is refused too, in a statement or a subquery: MySQL's `TABLE t` means `SELECT * FROM t` (`SELECT 1; TABLE t`, `(TABLE t) x`, `... UNION TABLE t`, `WITH x AS (…) TABLE t`). sqlglot parses it differently across the supported range (a column or table named `TABLE` before 30.30, `SELECT * FROM t` from 30.30), so the guard finds it with sqlglot's tokenizer instead: `uses_table_shorthand` in `readonly.py` flags every unquoted `TABLE` keyword except one directly after `.` (`t.table`) or an unquoted word whose text is listed in `_TABLE_KEYWORD_NOT_SHORTHAND_AFTER` (such as `CREATE`, `DROP` or MySQL's `CHECK`); any command form not listed is read as shorthand. The match is on the previous word's text alone, so a listed word used as a table name also exempts the `TABLE` after it (`INSERT INTO temp TABLE orders` is not flagged). Otherwise it errs toward refusal: an unquoted `table` alias or a `TABLE(...)` call is refused too. A quoted `"table"` is an identifier, not the keyword. SQL the tokenizer rejects is left to the parse, which refuses it as unparseable SQL (below).
 
-The refusal raises `WholeRowSelectError`, a subclass of `UnsafeSqlError`, so `query_database`'s defensive `UnsafeSqlError` branch would treat it like the read-only guard's errors if it ever escaped `RunSqlTool`. `RunSqlTool` catches it and returns it to the model as a failed tool result, `Error executing query: refusing to execute query: it selects every column of a table or view with a *, an alias.* or a TABLE statement. …`. It names no star, because a star's qualifier can be a table or schema name and the error can reach the user. The default system prompt's Tool Errors rule routes an error containing "selects every column" to a corrected retry, and `WHOLE_ROW_REFUSAL` keeps that phrase.
+The refusal raises `WholeRowSelectError`, a subclass of `UnsafeSqlError`, so `query_database`'s defensive `UnsafeSqlError` branch would treat it like the read-only guard's errors if it ever escaped `RunSqlTool`. `RunSqlTool` catches it and returns it to the model as a failed tool result, `refusing to execute query: it selects every column of a table or view with a *, an alias.* or a TABLE statement. …` (see [What a failed agent tool call tells the model and the client](../mcp-server/tools.md#what-a-failed-agent-tool-call-tells-the-model-and-the-client)). It names no star, because a star's qualifier can be a table or schema name and the error can reach the user. The default system prompt's Tool Errors rule routes an error containing "selects every column" to a corrected retry, and `WHOLE_ROW_REFUSAL` keeps that phrase.
 
 Failure paths:
 
@@ -255,7 +255,7 @@ From the MCP client's perspective:
 
 There's no prompt-injection issue here: the rejection message is plaintext SQL parse output, not user-controlled. The `readonly.py` module docstring explicitly calls out the prompt-injection benefit: *"Rejecting at parse time means the LLM never sees an 'executed mutation' code path, which makes prompt-injection attacks harder."*
 
-For the symmetric concern on the *execute* side — making sure a primary execute-time error (timeout, lost connection, aborted transaction) reaches the LLM instead of being masked by a secondary `cursor.close()` / `conn.close()` exception — see [database-connectors/cleanup-error-handling.md](cleanup-error-handling.md).
+For the symmetric concern on the *execute* side — making sure a primary execute-time error (timeout, lost connection, aborted transaction) reaches `RunSqlTool` instead of being masked by a secondary `cursor.close()` / `conn.close()` exception — see [database-connectors/cleanup-error-handling.md](cleanup-error-handling.md). What the model then reads of that error depends on its type and MySQL error number (a statement timeout is passed through, a lost connection becomes fixed text); see [What a failed agent tool call tells the model and the client](../mcp-server/tools.md#what-a-failed-agent-tool-call-tells-the-model-and-the-client).
 
 ## Testing the guard
 

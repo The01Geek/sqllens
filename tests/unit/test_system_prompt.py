@@ -391,6 +391,9 @@ _TOOL_ERRORS_BULLETS = [
     " syntax error, or an unknown table, column or function), or because the error says it"
     ' "could not parse SQL" or that it "selects every column", correct the query and run it'
     " again. Make at most two corrected attempts for one failing query.",
+    "- If a run_sql error ends with \"(MySQL error N)\", the database's message is withheld."
+    " Work out from the number N what went wrong, correct the query and run it again. This"
+    " counts toward the two corrected attempts.",
     "- If a tool result says your call was not executed because its arguments were cut off at"
     ' the output token limit, or starts with "Invalid arguments", make the call again with'
     " shorter or corrected arguments, never the identical call. This does not count toward the"
@@ -468,8 +471,24 @@ async def test_tool_errors_bullets(dialect: str | None, with_memory_tools: bool)
     prompt = await _prompt(dialect, tools)
     lines = prompt.splitlines()
     start = lines.index("Tool Errors:") + 1
-    assert lines[start : start + 4] == _TOOL_ERRORS_BULLETS
-    assert not lines[start + 4].startswith("- ")
+    assert lines[start : start + 5] == _TOOL_ERRORS_BULLETS
+    assert not lines[start + 5].startswith("- ")
+
+
+@pytest.mark.parametrize("number", [1045, 1142, 1690, 2013])
+def test_withheld_error_rule_quotes_the_ending_run_sql_returns(number: int) -> None:
+    """The rule routes on how ``run_sql`` ends the fixed text of a withheld database error."""
+    import pymysql
+
+    from sqllens.agent.tools._errors import run_sql_error_text
+
+    rule = _TOOL_ERRORS_BULLETS[2]
+    assert 'ends with "(MySQL error N)"' in rule
+    # The ending the rule quotes is the ending the tool produces, whichever
+    # fixed text the error gets: login, wrong name, any other, or connection.
+    text, withheld = run_sql_error_text(pymysql.err.OperationalError(number, "driver message"))
+    assert withheld is True
+    assert text.endswith(f"(MySQL error {number})")
 
 
 @pytest.mark.parametrize("dialect", ["oracle", "postgres", "sqlite"])
@@ -773,8 +792,8 @@ async def test_rule_sets_add_two_lines_and_switch_the_schema_lookup_line(
     assert "SHOW TABLES" not in "\n".join(on)
     assert _QUALIFY_RULE in _section("\n".join(on), "Database:")
     tool_errors = _section("\n".join(on), "Tool Errors:")
-    assert tool_errors[:5] == [*_TOOL_ERRORS_BULLETS[:2], _RULE_SET_ERROR_RULE,
-                               *_TOOL_ERRORS_BULLETS[2:]]
+    assert tool_errors[:6] == [*_TOOL_ERRORS_BULLETS[:3], _RULE_SET_ERROR_RULE,
+                               *_TOOL_ERRORS_BULLETS[3:]]
 
 
 async def test_rule_set_refusal_prefix_is_the_guards() -> None:

@@ -165,19 +165,18 @@ class EmitChartTool(Tool[EmitChartParams]):
                 ),
                 metadata={"chart_spec": spec},
             )
-        except Exception as e:
+        except Exception:
             # The args are already Pydantic-validated, so reaching this path is
             # an implementation bug (e.g. a producer overriding ``model_dump``
             # incorrectly). The shared helper logs the full traceback
-            # server-side and surfaces a sanitized message to the LLM / widget —
-            # never echo raw exception text into the iframe or LLM context.
-            # ``ToolResult.error`` keeps the raw string for the agent's
-            # internal bookkeeping (tests + any future telemetry that wants to
-            # count by exception type).
+            # server-side and puts the same fixed message in every field of the
+            # result, ``ToolResult.error`` included: the agent loop sends that
+            # field to the LLM and copies it into the status card, so raw
+            # exception text never reaches the iframe, the LLM or the client.
             return structured_tool_error(
                 logger=logger,
+                context=context,
                 where="emit_chart execute failed",
                 error_type="chart_error",
-                exc=e,
                 sanitized="Error emitting chart: internal error; see server logs",
             )

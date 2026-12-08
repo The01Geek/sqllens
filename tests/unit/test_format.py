@@ -1241,14 +1241,15 @@ def test_error_level_notification_not_surfaced_as_answer() -> None:
     stream = [
         _ui(
             NotificationComponent(
-                message="Error executing query: connect host=db.internal", level="error"
+                message="Error executing query: (1146, \"Table 'shop.orderz' doesn't exist\")",
+                level="error",
             )
         )
     ]
     msg, is_error = components_to_markdown(stream)
     assert is_error is False
     assert msg == "(no answer)"
-    assert "db.internal" not in msg
+    assert "orderz" not in msg
 
 
 @pytest.mark.parametrize(

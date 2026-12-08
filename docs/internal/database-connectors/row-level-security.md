@@ -30,10 +30,10 @@ The rewrite is **proven-clean**: rather than filtering only the SQL shapes it re
 - A `TABLE orders` query, in any statement or subquery (MySQL shorthand for `SELECT * FROM orders`). sqlglot parses it differently before and from 30.30, so `apply_rls` finds it with the tokenizer (`uses_table_shorthand`) before parsing and refuses it on every version.
 - A non-query statement (RLS only scopes SELECT-shaped reads; anything that is not an `exp.Query` is rejected up front instead of guessed at).
 - More than one statement in the input.
-- A scope-analysis failure (sqlglot raised on `traverse_scope`).
+- A scope-analysis failure (sqlglot raised on `traverse_scope`), logged at `WARNING` with a traceback; the refusal names only the exception's type.
 - A dynamic value that is missing from request metadata, of the wrong type (including a `bool` — see [How dynamic values are resolved](#how-dynamic-values-are-resolved)), or "suspicious" (empty string, very long string, control characters — classic injection-probe shapes).
 - A protected-table reference whose scope cannot be resolved (e.g. an unrecognised parse shape).
-- Any unexpected exception from the rewrite — `RlsGuardRunner` catches `Exception`, logs with a traceback, and re-raises as `RlsError`. Same invariant as the read-only guard's fail-closed branch.
+- Any unexpected exception from the rewrite — `RlsGuardRunner` catches `Exception`, logs with a traceback, and re-raises as `RlsError` naming only the exception's type, so its message stays in the log. Same invariant as the read-only guard's fail-closed branch.
 
 `RlsError` is the only error class the guard raises out; the `RlsGuardRunner` wrapper re-raises with a `"refusing to execute query: row-level security could not be applied: …"` prefix so the calling agent gets actionable safety feedback rather than an unstructured crash. See [How errors surface](#how-errors-surface).
 

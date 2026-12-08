@@ -178,7 +178,7 @@ class MySQLRunner(SqlRunner):
                 rows_affected = cursor.rowcount
             finally:
                 # Log-and-swallow secondary exceptions on the write cleanup path
-                # so the primary query error reaches the LLM intact rather than
+                # so the primary query error reaches RunSqlTool rather than
                 # being masked by a secondary error from closing a cursor in an
                 # indeterminate state.
                 try:
@@ -190,7 +190,7 @@ class MySQLRunner(SqlRunner):
         finally:
             # Log-and-swallow secondary exceptions during connection teardown so
             # the primary query error (e.g. MAX_EXECUTION_TIME / lost-connection)
-            # reaches the LLM intact rather than being masked by a secondary
+            # reaches RunSqlTool rather than being masked by a secondary
             # error (InterfaceError, BrokenPipeError) from closing a connection
             # in an indeterminate state. This is also the SELECT cleanup path:
             # the streaming SSDictCursor is deliberately left open (closing it

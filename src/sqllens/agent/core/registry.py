@@ -4,6 +4,7 @@ Tool registry for the SQL Lens agent.
 This module provides the ToolRegistry class for managing and executing tools.
 """
 
+import logging
 import time
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Type, TypeVar, Union
 
@@ -14,7 +15,14 @@ if TYPE_CHECKING:
     from .audit import AuditLogger
     from .agent.config import AuditConfig
 
+logger = logging.getLogger(__name__)
+
 T = TypeVar("T")
+
+# Returned (not raised) when a tool's ``execute`` raises. The exception's text
+# is logged, never returned: a tool that wants the model to read a message
+# returns it in a failed ``ToolResult``.
+TOOL_EXECUTION_FAILED_MESSAGE = "Execution failed: internal error; see server logs"
 
 # Returned (not raised) for a tool call whose arguments were cut off by the LLM
 # output-token limit, so the model learns why the call did not run.
@@ -289,8 +297,21 @@ class ToolRegistry:
                 )
 
             return result
-        except Exception as e:
-            msg = f"Execution failed: {str(e)}"
+        except Exception:
+            # Reached when a tool raises instead of returning a failed result,
+            # or when recording the result fails. ``error`` goes to the model
+            # and into the status card the MCP client can receive, so the
+            # exception's text stays in the server log.
+            # The line names the request and conversation, so two turns that
+            # fail together leave tracebacks that can be told apart. getattr:
+            # a context built with ``model_construct()`` can lack both fields.
+            logger.exception(
+                "tool %r raised during execution (request %r, conversation %r)",
+                tool_call.name,
+                getattr(context, "request_id", None),
+                getattr(context, "conversation_id", None),
+            )
+            msg = TOOL_EXECUTION_FAILED_MESSAGE
             return ToolResult(
                 success=False,
                 result_for_llm=msg,

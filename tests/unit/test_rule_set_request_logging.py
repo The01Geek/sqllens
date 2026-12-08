@@ -175,7 +175,9 @@ async def test_turn_ending_on_a_guard_refusal_logs_class_keys_and_fails(
         try:
             await runner.run_sql(
                 RunSqlToolArgs(sql="SELECT email FROM staff"),
-                ToolContext.model_construct(metadata={}),
+                ToolContext.model_construct(
+                    metadata={}, request_id="req-7", conversation_id="conv-7"
+                ),
             )
         except Exception:
             yield make_agent_error_card()
@@ -186,7 +188,7 @@ async def test_turn_ending_on_a_guard_refusal_logs_class_keys_and_fails(
     keys = json.dumps(sorted(OWNER | EXTRA))
     assert refusal.getMessage().endswith(
         'class="the query reads a table the rule set does not list"; '
-        f"kept _meta keys={keys}"
+        f"kept _meta keys={keys}; request 'req-7', conversation 'conv-7'"
     )
     assert _audit(records) == [
         {"outcome": "failed", "rule_set": "2", "account_id": "5", "user_id": 7}

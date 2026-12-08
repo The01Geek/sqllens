@@ -97,11 +97,11 @@ class EmitTextTool(Tool[EmitTextParams]):
                     simple_component=SimpleTextComponent(text=args.text),
                 ),
             )
-        except Exception as e:
+        except Exception:
             return structured_tool_error(
                 logger=logger,
+                context=context,
                 where="emit_text execute failed",
                 error_type="text_error",
-                exc=e,
                 sanitized="Error emitting text: internal error; see server logs",
             )

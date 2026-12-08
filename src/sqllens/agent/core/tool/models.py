@@ -64,7 +64,13 @@ class ToolResult(BaseModel):
     ui_component: Optional["UiComponent"] = Field(
         default=None, description="Optional UI component for rendering"
     )
-    error: Optional[str] = Field(default=None, description="Error message if failed")
+    error: Optional[str] = Field(
+        default=None,
+        description=(
+            "Error text if failed. The agent loop sends it to the model and copies it "
+            "into the tool's status card, which the client can receive."
+        ),
+    )
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
 

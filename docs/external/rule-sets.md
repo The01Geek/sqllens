@@ -320,7 +320,7 @@ While a rule-set file is configured, SQL Lens writes two kinds of log line about
 rule-set request refused: class="user ID invalid"; kept _meta keys=["account", "role", "user"]
 ```
 
-The classes are the five request classes above, `this conversation was started under another rule set, account or user`, and `the rule-set file could not be confirmed against the database`. When SQL Lens dropped the request's `_meta` for being too large, the line says `SQL Lens discarded the request _meta for exceeding its limits` instead of naming keys. A query the guards refuse during the assistant's turn is logged with its full reason, and that line also names its class (the kind of refusal) and the same key names. When a guard failed with an internal error, its reason and traceback are on a separate line just before. Key names are written JSON-escaped, so a key name cannot break the log line.
+The classes are the five request classes above, `this conversation was started under another rule set, account or user`, and `the rule-set file could not be confirmed against the database`. When SQL Lens dropped the request's `_meta` for being too large, the line says `SQL Lens discarded the request _meta for exceeding its limits` instead of naming keys. A query the guards refuse during the assistant's turn is logged with its full reason, and that line also names its class (the kind of refusal), the same key names, and the request ID and conversation ID. When a guard failed with an internal error, its reason and traceback are on a separate line just before. Key names are written JSON-escaped, so a key name cannot break the log line.
 
 **One audit line per request, at info level.** Every `query_database` request writes exactly one line when it ends, for example:
 
