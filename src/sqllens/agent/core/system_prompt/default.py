@@ -217,7 +217,7 @@ class DefaultSystemPromptBuilder(SystemPromptBuilder):
             # number (sqllens.agent.tools._errors). Without this rule the
             # model treats that text as a failure it cannot tell its query
             # caused, and quotes it instead of correcting the query.
-            "- If a run_sql error says the database reported an error and ends with \"(MySQL error N)\", the database refused your query while running it and its message is withheld. Work out from the number N what the database objected to, correct the query and run it again. This counts toward the two corrected attempts. When the text says the database denied access or could not be reached, do not retry.",
+            "- If a run_sql error ends with \"(MySQL error N)\", the database's message is withheld. Work out from the number N what went wrong, correct the query and run it again. This counts toward the two corrected attempts.",
             *rule_set_error_rule,
             "- If a tool result says your call was not executed because its arguments were cut off at the output token limit, or starts with \"Invalid arguments\", make the call again with shorter or corrected arguments, never the identical call. This does not count toward the two corrected attempts.",
             "- For any other failure, for a failure you cannot tell was caused by your query's text, and when your second corrected attempt is also rejected for its text: do NOT paraphrase the message or speculate about causes the result does not state. Instead, quote the tool's output verbatim inside a fenced code block, then ask the user how they want to proceed.",

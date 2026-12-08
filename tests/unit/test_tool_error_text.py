@@ -58,6 +58,7 @@ from sqllens.agent.tools._errors import (
     CONNECTION_ERROR_TEXT,
     DATABASE_ERROR_TEXT,
     INTERNAL_ERROR_TEXT,
+    NAME_ERROR_TEXTS,
     QUERY_TEXT_ERROR_NUMBERS,
     run_sql_error_text,
 )
@@ -301,7 +302,8 @@ def _run_sql_log(caplog: pytest.LogCaptureFixture) -> list[BaseException | None]
         ),
         (
             _TABLE_DENIED_ERROR,
-            "the database denied access; see server logs (MySQL error 1142)",
+            "the database user cannot read a table this query names, or no table has that "
+            "name; see server logs (MySQL error 1142)",
             [_DB_USER, _CLIENT_ADDRESS, "payroll"],
         ),
         (
@@ -523,7 +525,7 @@ async def test_rule_set_redaction_is_what_the_tool_returns() -> None:
     # A database error the redactor lets through is still classified by the tool.
     tool = _sql_tool(RefusalRedactingRunner(_ScriptedRunner(_TABLE_DENIED_ERROR)))
     result = await tool.execute(context, RunSqlToolArgs(sql="SELECT id FROM payroll"))
-    assert result.error == f"{ACCESS_ERROR_TEXT} (MySQL error 1142)"
+    assert result.error == f"{NAME_ERROR_TEXTS[1142]} (MySQL error 1142)"
 
 
 _RUN_SQL_LOGGER = "sqllens.agent.tools.run_sql"
@@ -1043,6 +1045,53 @@ def test_a_number_mysql_sends_with_its_own_text_is_not_listed() -> None:
     assert withheld is True
     assert _DB_USER not in text
     assert _CLIENT_ADDRESS not in text
+
+
+def test_name_errors_are_the_reviewed_ones_and_no_other_group_holds_them() -> None:
+    """MySQL sends these three for a name that does not exist, not only for a missing grant.
+
+    A database user with table or column grants gets 1142 or 1143 for a
+    misspelled table or column, and one without EXECUTE gets 1370 for a
+    function MySQL does not have, so they are not login errors.
+    """
+    assert set(NAME_ERROR_TEXTS) == {1142, 1143, 1370}
+    assert ACCESS_ERROR_NUMBERS == {1044, 1045, 1130, 1227}
+    assert not set(NAME_ERROR_TEXTS) & ACCESS_ERROR_NUMBERS
+    assert not set(NAME_ERROR_TEXTS) & QUERY_TEXT_ERROR_NUMBERS
+
+
+@pytest.mark.parametrize(
+    ("number", "message", "says"),
+    [
+        (
+            1142,
+            f"SELECT command denied to user '{_DB_USER}'@'{_CLIENT_ADDRESS}' for table 'custmers'",
+            "table",
+        ),
+        (
+            1143,
+            f"SELECT command denied to user '{_DB_USER}'@'{_CLIENT_ADDRESS}' for column 'nme' "
+            "in table 'customers'",
+            "column",
+        ),
+        (
+            1370,
+            f"execute command denied to user '{_DB_USER}'@'{_CLIENT_ADDRESS}' for routine "
+            "'shop.DATE_TRUNC'",
+            "function",
+        ),
+    ],
+)
+def test_name_errors_get_their_own_text_and_number(number: int, message: str, says: str) -> None:
+    text, withheld = run_sql_error_text(pymysql.err.OperationalError(number, message))
+    assert withheld is True
+    assert text == f"{NAME_ERROR_TEXTS[number]} (MySQL error {number})"
+    # It says what kind of name to check, and that the name may not exist.
+    assert says in text
+    assert " or " in text
+    # Nothing from the driver's message: no user, address or name.
+    for private in (_DB_USER, _CLIENT_ADDRESS, "custmers", "nme", "customers", "DATE_TRUNC"):
+        assert private not in text
 
 
 @pytest.mark.parametrize("number", sorted(ACCESS_ERROR_NUMBERS))

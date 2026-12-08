@@ -102,19 +102,41 @@ QUERY_TEXT_ERROR_NUMBERS: frozenset[int] = frozenset(
 )
 
 # Login and privilege errors. Each but 1227 names the database user, a host
-# (the client's address or the account's host part) or both, and several name
-# a database, table, column or routine. 1227 names the missing privilege.
+# (the client's address or the account's host part) or both, and 1044 names a
+# database. 1227 names the missing privilege.
 ACCESS_ERROR_NUMBERS: frozenset[int] = frozenset(
     {
         1044,  # ER_DBACCESS_DENIED_ERROR
         1045,  # ER_ACCESS_DENIED_ERROR
         1130,  # ER_HOST_NOT_PRIVILEGED
-        1142,  # ER_TABLEACCESS_DENIED_ERROR
-        1143,  # ER_COLUMNACCESS_DENIED_ERROR
         1227,  # ER_SPECIFIC_ACCESS_DENIED_ERROR
-        1370,  # ER_PROCACCESS_DENIED_ERROR
     }
 )
+
+# Privilege errors MySQL also sends for a name that does not exist, because it
+# checks the privilege before the name: 1142 for a misspelled table under
+# table-level grants or a table in another schema, 1143 for a misspelled
+# column under column-level grants, and 1370 for a function MySQL does not
+# have, called by a user without EXECUTE (the usual read-only user). Each
+# driver message names the database user and a host, so it is withheld, and
+# the fixed text says which kind of name to check and that it may not exist.
+NAME_ERROR_TEXTS: dict[int, str] = {
+    # ER_TABLEACCESS_DENIED_ERROR
+    1142: (
+        "the database user cannot read a table this query names, or no table has that "
+        "name; see server logs"
+    ),
+    # ER_COLUMNACCESS_DENIED_ERROR
+    1143: (
+        "the database user cannot read a column this query names, or its table has no "
+        "column by that name; see server logs"
+    ),
+    # ER_PROCACCESS_DENIED_ERROR
+    1370: (
+        "the database user cannot run a function this query calls, or MySQL has no "
+        "function by that name; see server logs"
+    ),
+}
 
 # MySQL reserves 2000-2999 for errors the client library raises itself. The
 # ones PyMySQL raises are about the connection: failing to connect (whose
@@ -194,8 +216,9 @@ def run_sql_error_text(exc: Exception) -> RunSqlErrorText:
 
     ``withheld`` is False when ``text`` is ``str(exc)`` unchanged, and True
     when ``text`` is fixed: ``INTERNAL_ERROR_TEXT``, or one of the other
-    ``*_ERROR_TEXT`` constants followed by the MySQL error number when the
-    PyMySQL error has one (``_with_error_number``).
+    ``*_ERROR_TEXT`` constants or a ``NAME_ERROR_TEXTS`` entry, followed by
+    the MySQL error number when the PyMySQL error has one
+    (``_with_error_number``).
 
     Only PyMySQL's exception classes are read for an error number, MySQL being
     the only supported engine. Any other exception that is not one of SQL
@@ -207,7 +230,9 @@ def run_sql_error_text(exc: Exception) -> RunSqlErrorText:
         number = _mysql_error_number(exc)
         if number in QUERY_TEXT_ERROR_NUMBERS:
             return RunSqlErrorText(str(exc), withheld=False)
-        if number in ACCESS_ERROR_NUMBERS:
+        if number in NAME_ERROR_TEXTS:
+            fixed = NAME_ERROR_TEXTS[number]
+        elif number in ACCESS_ERROR_NUMBERS:
             fixed = ACCESS_ERROR_TEXT
         elif isinstance(exc, pymysql.err.InterfaceError) or number in _CLIENT_ERROR_NUMBERS:
             fixed = CONNECTION_ERROR_TEXT

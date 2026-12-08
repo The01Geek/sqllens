@@ -391,11 +391,9 @@ _TOOL_ERRORS_BULLETS = [
     " syntax error, or an unknown table, column or function), or because the error says it"
     ' "could not parse SQL" or that it "selects every column", correct the query and run it'
     " again. Make at most two corrected attempts for one failing query.",
-    '- If a run_sql error says the database reported an error and ends with "(MySQL error N)",'
-    " the database refused your query while running it and its message is withheld. Work out"
-    " from the number N what the database objected to, correct the query and run it again."
-    " This counts toward the two corrected attempts. When the text says the database denied"
-    " access or could not be reached, do not retry.",
+    "- If a run_sql error ends with \"(MySQL error N)\", the database's message is withheld."
+    " Work out from the number N what went wrong, correct the query and run it again. This"
+    " counts toward the two corrected attempts.",
     "- If a tool result says your call was not executed because its arguments were cut off at"
     ' the output token limit, or starts with "Invalid arguments", make the call again with'
     " shorter or corrected arguments, never the identical call. This does not count toward the"
@@ -477,30 +475,20 @@ async def test_tool_errors_bullets(dialect: str | None, with_memory_tools: bool)
     assert not lines[start + 5].startswith("- ")
 
 
-def test_withheld_error_rule_quotes_the_text_run_sql_returns() -> None:
-    """The rule routes on the fixed text ``run_sql`` returns for a withheld database error."""
+@pytest.mark.parametrize("number", [1045, 1142, 1690, 2013])
+def test_withheld_error_rule_quotes_the_ending_run_sql_returns(number: int) -> None:
+    """The rule routes on how ``run_sql`` ends the fixed text of a withheld database error."""
     import pymysql
 
-    from sqllens.agent.tools._errors import (
-        ACCESS_ERROR_TEXT,
-        CONNECTION_ERROR_TEXT,
-        DATABASE_ERROR_TEXT,
-        run_sql_error_text,
-    )
+    from sqllens.agent.tools._errors import run_sql_error_text
 
     rule = _TOOL_ERRORS_BULLETS[2]
-    assert "the database reported an error" in rule
-    assert DATABASE_ERROR_TEXT.startswith("the database reported an error")
-    assert "the database denied access" in rule
-    assert ACCESS_ERROR_TEXT.startswith("the database denied access")
-    assert "could not be reached" in rule
-    assert "could not be reached" in CONNECTION_ERROR_TEXT
-    # The number's wording in the rule is the wording the tool produces.
-    text, withheld = run_sql_error_text(pymysql.err.DataError(1690, "value is out of range"))
+    assert 'ends with "(MySQL error N)"' in rule
+    # The ending the rule quotes is the ending the tool produces, whichever
+    # fixed text the error gets: login, wrong name, any other, or connection.
+    text, withheld = run_sql_error_text(pymysql.err.OperationalError(number, "driver message"))
     assert withheld is True
-    assert text.startswith("the database reported an error")
-    assert text.endswith("(MySQL error 1690)")
-    assert '"(MySQL error N)"' in rule
+    assert text.endswith(f"(MySQL error {number})")
 
 
 @pytest.mark.parametrize("dialect", ["oracle", "postgres", "sqlite"])
