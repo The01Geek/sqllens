@@ -1140,20 +1140,29 @@ function groupsEditor({ ids, remove, addable, unreadable, onDone }) {
       clear: clearBox.checked || (unreadable && add.length > 0),
     };
   };
+  // True from a Save click until its call fails or is cancelled, so neither a
+  // second click nor a checkbox change (sync) can start a second call.
+  let busy = false;
   const sync = () => {
     const c = chosen();
-    save.disabled = !c.clear && c.add.length === 0 && c.remove.length === 0;
+    save.disabled = busy || (!c.clear && c.add.length === 0 && c.remove.length === 0);
   };
   for (const b of [...removeBoxes, ...addBoxes, clearBox]) b.addEventListener("change", sync);
   sync();
   save.addEventListener("click", async () => {
+    if (busy) return;
+    busy = true;
+    sync();
     const c = chosen();
     const ok = await confirmDialog(
       "Change the groups of " + ids.length + " memorie(s)?\n\n" +
       "A memory left with no groups becomes readable by every rule set.",
       { confirmLabel: "Change groups" });
-    if (!ok) return;
-    save.disabled = true;  // no duplicate call while this one is in flight
+    if (!ok) {
+      busy = false;
+      sync();
+      return;
+    }
     const res = await callTool("update_memory_groups", {
       data_source_id: DSID, memory_ids: ids, add: c.add, remove: c.remove, clear: c.clear,
     });
@@ -1170,6 +1179,7 @@ function groupsEditor({ ids, remove, addable, unreadable, onDone }) {
         box.appendChild(err);
       }
       err.textContent = res.message;
+      busy = false;
       sync();
       loadBrowse({ preserveBanner: true });
       onDone(false, res.data);
