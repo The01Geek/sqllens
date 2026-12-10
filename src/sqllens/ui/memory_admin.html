@@ -1022,6 +1022,8 @@ async function openRow(id) {
 
 function showDetail(m, id) {
   modalBody.textContent = "";
+  const detailId = m.memory_id || id;
+  modalBody.dataset.memoryId = detailId;
   renderRow(modalBody, m);
   const gv = modalBody.querySelector("#detailGroups .v");
   const edit = document.createElement("button");
@@ -1042,6 +1044,7 @@ function showDetail(m, id) {
         const updated = ok && data && Array.isArray(data.memories) && data.memories[0];
         // Re-render only when this memory's detail view is still the one open.
         if (updated && rowModal.classList.contains("on")
+            && modalBody.dataset.memoryId === detailId
             && modalBody.querySelector("#detailGroups")) {
           showDetail({ ...m, groups: updated.groups }, id);
         }
@@ -1150,6 +1153,7 @@ function groupsEditor({ ids, remove, addable, unreadable, onDone }) {
       "A memory left with no groups becomes readable by every rule set.",
       { confirmLabel: "Change groups" });
     if (!ok) return;
+    save.disabled = true;  // no duplicate call while this one is in flight
     const res = await callTool("update_memory_groups", {
       data_source_id: DSID, memory_ids: ids, add: c.add, remove: c.remove, clear: c.clear,
     });
@@ -1166,6 +1170,7 @@ function groupsEditor({ ids, remove, addable, unreadable, onDone }) {
         box.appendChild(err);
       }
       err.textContent = res.message;
+      sync();
       loadBrowse({ preserveBanner: true });
       onDone(false, res.data);
       return;

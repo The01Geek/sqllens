@@ -869,7 +869,8 @@ def build_server(cfg: Config) -> MCPServer:
             memory whose groups are unreadable is an ``isError`` result with
             nothing written; so is a failed write-auth check. A memory missing or
             different at read-back is an ``isError`` result naming its id, and
-            other listed memories may have been written; so is a store failure.
+            other listed memories may have been written. Any other failure
+            raises an error that names no ids.
             """
             _memory_write_auth()
             try:
@@ -893,8 +894,8 @@ def build_server(cfg: Config) -> MCPServer:
             except Exception:
                 logger.exception("update_memory_groups tool failed")
                 raise RuntimeError(
-                    "Failed to update memory groups; some listed memories may have "
-                    "been changed. Check the server logs."
+                    "Failed to update memory groups. Listed memories may or may not "
+                    "have been changed; reload them to check, and see the server logs."
                 ) from None
             return json.dumps(result)
 
