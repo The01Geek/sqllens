@@ -162,6 +162,8 @@ def _tool_call(name: str, memory_id: str) -> tuple[str, dict[str, Any]]:
         args["memory_id"] = memory_id
     if name == "add_memories":
         args["sql_pairs"] = [{"question": "list orders", "sql": "SELECT * FROM orders"}]
+    if name == "update_memory_groups":
+        args.update(memory_ids=[memory_id], clear=True)
     return name, args
 
 
@@ -171,6 +173,7 @@ _MEMORY_TOOLS = [
     "delete_memory",
     "clear_memories",
     "add_memories",
+    "update_memory_groups",
     "export_memories",
     "get_memory_stats",
     "import_memory",

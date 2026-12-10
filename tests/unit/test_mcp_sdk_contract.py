@@ -37,7 +37,7 @@ _ALWAYS = {"query_database", "list_data_sources"}
 _IMPORT = {"import_memory"}
 _MEMORY_ADMIN = {
     "list_memories", "get_memory", "delete_memory", "clear_memories",
-    "add_memories", "export_memories", "get_memory_stats",
+    "add_memories", "update_memory_groups", "export_memories", "get_memory_stats",
 }
 _PROFILE_ADMIN = {"list_profiles", "get_profile", "upsert_profile", "delete_profile"}
 _ACCESS_RULES = {"get_access_rules"}
@@ -51,6 +51,7 @@ _ARGUMENTS = {
     "delete_memory": {"data_source_id", "memory_id"},
     "clear_memories": {"data_source_id", "memory_type"},
     "add_memories": {"data_source_id", "sql_pairs", "schema_docs"},
+    "update_memory_groups": {"data_source_id", "memory_ids", "add", "remove", "clear"},
     "export_memories": {"data_source_id", "format"},
     "get_memory_stats": {"data_source_id"},
     "list_profiles": set(),

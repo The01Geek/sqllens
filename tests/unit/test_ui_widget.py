@@ -345,7 +345,7 @@ def test_memory_admin_widget_self_drives_on_mount() -> None:
     # The destructive trio appears too (each section drives its tool).
     driven_tools = (
         '"add_memories"', '"export_memories"',
-        '"delete_memory"', '"clear_memories"', '"get_memory"',
+        '"delete_memory"', '"clear_memories"', '"get_memory"', '"update_memory_groups"',
     )
     for name in driven_tools:
         assert name in html, f"widget no longer drives {name}"

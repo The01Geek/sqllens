@@ -41,7 +41,14 @@ from typing import TYPE_CHECKING, Any, Literal, ParamSpec, TypeVar
 
 from pydantic import ValidationError
 
-from sqllens._memory_groups import is_tagged, record_groups, with_added_groups
+from sqllens._memory_groups import (
+    changed_groups,
+    is_tagged,
+    record_groups,
+    wire_groups,
+    with_added_groups,
+    with_groups,
+)
 from sqllens.agent.core.tool import ToolContext
 from sqllens.agent.core.user.models import User
 from sqllens.agent.integrations.chromadb.agent_memory import ChromaAgentMemory
@@ -121,6 +128,41 @@ class MemoryChangedDuringImportError(RuntimeError):
     """A record an import was merging into vanished before its groups were written."""
 
 
+class MissingMemoriesError(LookupError):
+    """A groups update listed ids the store does not hold; nothing was written."""
+
+    def __init__(self, memory_ids: Sequence[str]) -> None:
+        self.memory_ids = sorted(memory_ids)
+        super().__init__(
+            "No memory has these id(s): " + ", ".join(self.memory_ids)
+            + ". The groups update was refused; no memory's groups were changed."
+        )
+
+
+class UnreadableMemoryGroupsError(ValueError):
+    """A groups update without ``clear`` listed memories whose groups cannot be read."""
+
+    def __init__(self, memory_ids: Sequence[str]) -> None:
+        self.memory_ids = sorted(memory_ids)
+        super().__init__(
+            "These memories' groups are unreadable, so only clear=true can change them: "
+            + ", ".join(self.memory_ids)
+            + ". The groups update was refused; no memory's groups were changed."
+        )
+
+
+@dataclass(frozen=True)
+class GroupsUpdate:
+    """What :meth:`MemoryStore.update_groups` wrote, and which ids did not read back as written.
+
+    ``mismatched`` holds each id that was missing at read-back or whose groups
+    differed from ``groups[id]``.
+    """
+
+    groups: dict[str, list[str]]
+    mismatched: list[str]
+
+
 @dataclass(frozen=True)
 class DedupEntry:
     """One stored SQL pair or schema doc as import dedup sees it.
@@ -133,6 +175,16 @@ class DedupEntry:
     question: str
     text: str
     groups: frozenset[str]
+
+
+def _metadatas_by_id(got: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Each returned id's metadata from a ``collection.get`` result; ``{}`` for none."""
+    ids = got.get("ids") or []
+    metadatas = got.get("metadatas") or []
+    return {
+        memory_id: metadata if isinstance(metadata, dict) else {}
+        for memory_id, metadata in zip(ids, metadatas, strict=False)
+    }
 
 
 class MemoryCorruptionError(RuntimeError):
@@ -252,6 +304,40 @@ class MemoryStore:
         ]
         with self._mem._collection_state.writing():
             collection.update(ids=list(found_ids), metadatas=new_metadatas)
+
+    def update_groups(
+        self,
+        memory_ids: Sequence[str],
+        *,
+        clear: bool,
+        remove: Sequence[str],
+        add: Sequence[str],
+    ) -> GroupsUpdate:
+        """Set each record's groups from its stored groups; call it on the memory worker.
+
+        Reads, computes and writes in this one call, so it starts from the groups
+        stored when it runs. Raises :class:`MissingMemoriesError` or (without
+        ``clear``) :class:`UnreadableMemoryGroupsError` before writing anything.
+        Reads every record back after writing.
+        """
+        collection = self._mem._get_collection()
+        ids = list(memory_ids)
+        stored = _metadatas_by_id(collection.get(ids=ids, include=["metadatas"]))
+        missing = [memory_id for memory_id in ids if memory_id not in stored]
+        if missing:
+            raise MissingMemoriesError(missing)
+        if not clear:
+            unreadable = [i for i in ids if wire_groups(stored[i]) is None]
+            if unreadable:
+                raise UnreadableMemoryGroupsError(unreadable)
+        groups = {
+            i: changed_groups(stored[i], clear=clear, remove=remove, add=add) for i in ids
+        }
+        with self._mem._collection_state.writing():
+            collection.update(ids=ids, metadatas=[with_groups(stored[i], groups[i]) for i in ids])
+        read = _metadatas_by_id(collection.get(ids=ids, include=["metadatas"]))
+        mismatched = [i for i in ids if i not in read or wire_groups(read[i]) != groups[i]]
+        return GroupsUpdate(groups=groups, mismatched=mismatched)
 
     def iter_all(self) -> MemoryBundle:
         """Enumerate the collection into a bundle.

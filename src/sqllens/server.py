@@ -633,7 +633,7 @@ def build_server(cfg: Config) -> MCPServer:
 
     # Opt-in, default OFF: the curation surface for the training set. The
     # read-only tools (list/get/export/stats) enumerate memory; the destructive
-    # subset (delete/clear/add) additionally refuses to run on an unauthenticated
+    # subset (delete/clear/add/update groups) additionally refuses to run on an unauthenticated
     # endpoint unless auth.insecure acknowledges a closed network.
     if cfg.memory.allow_admin_tools:
         from sqllens.memory import (
@@ -644,10 +644,14 @@ def build_server(cfg: Config) -> MCPServer:
         )
         from sqllens.memory import admin as memory_admin
         from sqllens.memory.admin import MemoryNotFoundError
-        from sqllens.memory.store import run_memory_call
+        from sqllens.memory.store import (
+            MissingMemoriesError,
+            UnreadableMemoryGroupsError,
+            run_memory_call,
+        )
 
         # Self-driving memory-administration widget. Gated on the same flag as
-        # the seven backing tools so a host never advertises a widget it can't
+        # its backing tools so a host never advertises a widget it can't
         # power — resources/list shows it iff allow_admin_tools is set.
         @_resource(
             _MEMORY_WIDGET_URI,
@@ -843,6 +847,56 @@ def build_server(cfg: Config) -> MCPServer:
             return json.dumps(result)
 
         @_tool(structured_output=False)
+        async def update_memory_groups(
+            data_source_id: str,
+            memory_ids: list[str],
+            # The SDK's argument model copies these defaults per call, and the
+            # body never mutates them; a None default would drop "default: []"
+            # from the published schema.
+            add: list[str] = [],  # noqa: B006
+            remove: list[str] = [],  # noqa: B006
+            clear: bool = False,
+        ) -> str | CallToolResult:
+            """Change the groups of stored memories (write-guarded — see allow_admin_tools).
+
+            For each id in ``memory_ids`` (1 to 1,000, no repeats) it starts from the
+            groups stored when the call runs, removes every group when ``clear`` is
+            true, then removes each ``remove`` name, then adds each ``add`` name. Each
+            ``add`` name must be listed in some rule set's ``memory_groups``; removal
+            is never refused for its name. A memory left with no groups is untagged,
+            readable by every rule set. Returns ``{"memories": [{"memory_id",
+            "groups"}]}``. Refused input, an unknown id or (without ``clear``) a
+            memory whose groups are unreadable is an ``isError`` result and nothing
+            is written; so is a memory that does not read back as written.
+            """
+            _memory_write_auth()
+            try:
+                async with admin_write_lock:
+                    result = await run_memory_call(
+                        memory_admin.update_memory_groups,
+                        admin_store,
+                        memory_ids=memory_ids,
+                        add=add,
+                        remove=remove,
+                        clear=clear,
+                        known_groups=configured_groups(cfg),
+                    )
+            except memory_admin.MemoryGroupsUpdateError as exc:
+                return _json_error({"error": str(exc)})
+            except (MissingMemoriesError, UnreadableMemoryGroupsError) as exc:
+                return _json_error({"error": str(exc), "memory_ids": exc.memory_ids})
+            except memory_admin.MemoryGroupsVerifyError as exc:
+                logger.error("update_memory_groups: %s", exc)
+                return _json_error({"error": str(exc), "memory_ids": exc.memory_ids})
+            except Exception:
+                logger.exception("update_memory_groups tool failed")
+                raise RuntimeError(
+                    "Failed to update memory groups; some listed memories may have "
+                    "been changed. Check the server logs."
+                ) from None
+            return json.dumps(result)
+
+        @_tool(structured_output=False)
         async def export_memories(
             data_source_id: str, format: str = "json"
         ) -> str | CallToolResult:
@@ -894,9 +948,13 @@ def build_server(cfg: Config) -> MCPServer:
             """Return aggregate memory stats: counts, recent hits, top-hit pairs.
 
             Shape: ``{"tool_usage_count", "text_count", "total_hits_last_30d",
-            "unretrievable_count", "top_hit_memories": [...]}``.
+            "unretrievable_count", "configured_groups", "rule_sets_configured",
+            "top_hit_memories": [...]}``.
             ``unretrievable_count`` counts records whose groups no rule set's
             ``memory_groups`` lists; it is 0 without a rule-set file.
+            ``configured_groups`` is the sorted names any rule set's
+            ``memory_groups`` lists (``[]`` without a rule-set file);
+            ``rule_sets_configured`` is whether a rule-set file is loaded.
             """
             rule_sets = cfg.rule_sets.loaded
             try:
