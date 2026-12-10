@@ -81,7 +81,7 @@ _PROBE = """
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const q = (s) => document.querySelector(s);
 const rowIds = () => [...document.querySelectorAll("#browseBody tbody tr")]
-  .map((tr) => tr.children[3].textContent);
+  .map((tr) => tr.children[4].textContent);
 const pagePos = () => q("#browseBody .pager .meta").textContent;
 const menuLabels = () => [...document.querySelectorAll("#groupMenu label")];
 const clickChoice = (text) => {
@@ -100,11 +100,11 @@ const clickName = (text) => {
   const out = {};
   out.headers = [...document.querySelectorAll("#browseBody th")].map((t) => t.textContent);
   const cells = [...document.querySelectorAll("#browseBody tbody tr")].map((tr) => {
-    const g = tr.children[2];
+    const g = tr.children[3];
     const box = g.firstElementChild;
     const cs = getComputedStyle(box);
     return {
-      question: tr.children[3].textContent,
+      question: tr.children[4].textContent,
       classes: [...tr.children].map((td) => td.className),
       chips: [...g.querySelectorAll(".chip")].map((c) => c.textContent),
       text: g.textContent,
@@ -113,7 +113,7 @@ const clickName = (text) => {
       color: box.firstElementChild ? getComputedStyle(box.firstElementChild).color : "",
       width: box.getBoundingClientRect().width,
       overflow: cs.overflow, textOverflow: cs.textOverflow,
-      hitsAlign: getComputedStyle(tr.children[4]).textAlign,
+      hitsAlign: getComputedStyle(tr.children[5]).textAlign,
     };
   });
   out.cells = cells;
@@ -189,7 +189,7 @@ const clickName = (text) => {
     out.detail[key] = {
       key: row.querySelector(".k").textContent,
       chips: [...row.querySelectorAll(".chip")].map((c) => c.textContent),
-      text: row.querySelector(".v").textContent,
+      text: v.textContent,
       title: v.title || (v.firstElementChild && v.firstElementChild.title) || "",
       capped: v.classList.contains("groups-cap"),
     };
@@ -258,9 +258,9 @@ def _by_q(out: dict[str, Any]) -> dict[int, dict[str, Any]]:
 
 def test_header_order_and_cell_classes(renders: dict[int, dict[str, Any]]) -> None:
     out = renders[1400]
-    assert out["headers"] == ["id", "type", "groups", "preview", "hits", "created"]
+    assert out["headers"] == ["", "id", "type", "groups", "preview", "hits", "created"]
     for c in out["cells"]:
-        assert c["classes"] == ["", "", "groups", "trunc", "num", ""]
+        assert c["classes"] == ["sel", "", "", "groups", "trunc", "num", ""]
         assert c["hitsAlign"] == "right"
 
 
@@ -425,3 +425,261 @@ def test_missing_groups_key_and_type_dropdown(tmp_path: Path) -> None:
     # The type dropdown reloads from the server; the kept group selection still applies.
     assert out["salesText"] == ["doc sales"]
     assert out["btn"] == "groups: 1 selected ▾"
+
+
+# --- groups editing (#448) ------------------------------------------------------
+
+# Answers update_memory_groups explicitly (the generic stub would answer {} and
+# test nothing) and records every call's arguments in window.__args.
+_EDIT_STUB = """
+var App = class { connect() { return Promise.resolve(); }
+  getHostContext() { return null; }
+  callServerTool(req) {
+    window.__calls = (window.__calls || []).concat([req.name]);
+    window.__args = (window.__args || []).concat([[req.name, req.arguments]]);
+    let body;
+    let isError = false;
+    if (req.name === "list_memories") {
+      body = {memories: window.__lists[0], total: window.__lists[0].length};
+    } else if (req.name === "get_memory_stats") {
+      if (window.__statsErr) { isError = true; body = {error: "stats down"}; }
+      else body = {tool_usage_count: 0, text_count: 0, total_hits_last_30d: 0,
+                   top_hit_memories: [], configured_groups: window.__catalog,
+                   rule_sets_configured: true};
+    } else if (req.name === "get_memory") {
+      body = window.__all.find((x) => x.memory_id === req.arguments.memory_id);
+    } else if (req.name === "update_memory_groups") {
+      if (window.__updErr) { isError = true; body = {error: "server refused the groups update"}; }
+      else body = {memories: req.arguments.memory_ids.map(
+        (id) => ({memory_id: id, groups: ["returned-group"]}))};
+    } else { body = {}; }
+    return Promise.resolve({isError, content: [{type: "text", text: JSON.stringify(body)}]});
+  } };
+"""
+
+_EDIT_PROBE = """
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const q = (s) => document.querySelector(s);
+const rows = () => [...document.querySelectorAll("#browseBody tbody tr")];
+const count = (name) => (window.__calls || []).filter((n) => n === name).length;
+const lastUpdate = () => (window.__args || []).filter((a) => a[0] === "update_memory_groups")
+  .map((a) => a[1]).pop() || null;
+const editor = () => q("#rowModal .geditor");
+const names = (cls) => [...editor().querySelectorAll("input." + cls)].map((b) => b.value);
+const tick = (cls, value) => {
+  const b = [...editor().querySelectorAll("input." + cls)].find((x) => x.value === value);
+  b.click();
+};
+const openDetail = async (i) => { rows()[i].click(); await sleep(60); q("#editGroups").click(); };
+(async () => {
+  for (let i = 0; i < 100 && !q("#browseBody tbody tr"); i++) await sleep(20);
+  await sleep(50);
+  const out = {};
+  // Selecting a row does not open the detail view.
+  rows()[0].querySelector("td.sel input").click();
+  await sleep(20);
+  out.modalAfterTick = q("#rowModal").classList.contains("on");
+  out.btnAfterTick = [q("#changeGroups").textContent, q("#changeGroups").disabled];
+  rows()[0].querySelector("td.sel input").click();
+  out.btnAfterUntick = [q("#changeGroups").textContent, q("#changeGroups").disabled];
+  // Readable memory: add offers configured names it lacks; remove offers its own.
+  await openDetail(0);
+  out.readable = {add: names("g-add"), remove: names("g-remove"),
+                  clear: !!editor().querySelector("input.g-clear"),
+                  note: (editor().querySelector(".g-note") || {}).textContent || null,
+                  saveDisabled: editor().querySelector(".g-save").disabled};
+  // Cancelling the confirmation sends nothing.
+  tick("g-remove", "finance");
+  editor().querySelector(".g-save").click();
+  await sleep(20);
+  out.confirmShown = q("#confirmModal").classList.contains("on");
+  out.confirmText = q("#confirmMsg").textContent;
+  q("#confirmCancel").click();
+  await sleep(20);
+  out.updatesAfterCancel = count("update_memory_groups");
+  q("#closeModal").click();
+  // Unreadable memory: no per-group removal; adding sends clear: true.
+  await openDetail(7);
+  out.unreadable = {add: names("g-add"), remove: names("g-remove"),
+                    clear: !!editor().querySelector("input.g-clear")};
+  tick("g-add", "zeta");
+  const listsBefore = count("list_memories");
+  editor().querySelector(".g-save").click();
+  await sleep(20);
+  q("#confirmOk").click();
+  await sleep(80);
+  out.unreadableArgs = lastUpdate();
+  out.ok = q("#okbar").classList.contains("on") ? q("#okbar").textContent : null;
+  out.reloaded = count("list_memories") > listsBefore;
+  out.detailAfter = q("#detailGroups .v").firstElementChild.textContent;
+  q("#closeModal").click();
+  // Stats were marked for refetch.
+  const statsBefore = count("get_memory_stats");
+  q('#tabs button[data-pane="stats"]').click();
+  await sleep(50);
+  out.statsRefetched = count("get_memory_stats") > statsBefore;
+  q('#tabs button[data-pane="browse"]').click();
+  // Bulk: one call listing every selected memory; selection cleared after success.
+  rows()[0].querySelector("td.sel input").click();
+  rows()[1].querySelector("td.sel input").click();
+  q("#changeGroups").click();
+  await sleep(20);
+  out.bulk = {add: names("g-add"), remove: names("g-remove")};
+  tick("g-remove", "finance");
+  tick("g-add", "sales");
+  editor().querySelector(".g-save").click();
+  await sleep(20);
+  out.bulkConfirm = q("#confirmMsg").textContent;
+  q("#confirmOk").click();
+  await sleep(80);
+  out.bulkArgs = lastUpdate();
+  out.bulkModalOpen = q("#rowModal").classList.contains("on");
+  out.btnAfterBulk = [q("#changeGroups").textContent, q("#changeGroups").disabled];
+  // A following edit, with no Stats visit since the write, still offers the catalog.
+  await openDetail(6);
+  out.followingAdd = names("g-add");
+  q("#closeModal").click();
+  // isError: message shown, selection kept, Browse reloaded, stats refetched next visit.
+  window.__updErr = true;
+  rows()[2].querySelector("td.sel input").click();
+  q("#changeGroups").click();
+  await sleep(20);
+  editor().querySelector("input.g-clear").click();
+  const listsBeforeErr = count("list_memories");
+  editor().querySelector(".g-save").click();
+  await sleep(20);
+  q("#confirmOk").click();
+  await sleep(80);
+  out.errArgs = lastUpdate();
+  out.errBanner = q("#errbar").classList.contains("on") ? q("#errbar").textContent : null;
+  out.errInline = (editor() && editor().querySelector(".g-err") || {}).textContent || null;
+  out.errReloaded = count("list_memories") > listsBeforeErr;
+  out.btnAfterErr = [q("#changeGroups").textContent, q("#changeGroups").disabled];
+  q("#closeModal").click();
+  const statsBeforeErr = count("get_memory_stats");
+  q('#tabs button[data-pane="stats"]').click();
+  await sleep(50);
+  out.statsRefetchedAfterErr = count("get_memory_stats") > statsBeforeErr;
+  const pre = document.createElement("pre");
+  pre.id = "probe";
+  pre.textContent = JSON.stringify(out);
+  document.body.append(pre);
+})();
+"""
+
+
+def _edit_page(catalog: list[str] | None, *, stats_error: bool = False,
+               probe: str = _EDIT_PROBE) -> str:
+    setup = (
+        f"window.__catalog = {json.dumps(catalog)};"
+        f"window.__statsErr = {json.dumps(stats_error)};"
+    )
+    return (
+        _page([MEMORIES + FILLER])
+        .replace(_STUB, setup + _EDIT_STUB)
+        .replace(_PROBE, probe)
+    )
+
+
+@pytest.fixture(scope="module")
+def edits(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+    page = _edit_page(["finance", "sales", "zeta"])
+    return _render(tmp_path_factory.mktemp("edits"), page, 1400)
+
+
+def test_row_checkbox_selects_without_opening_the_detail_view(edits) -> None:
+    assert edits["modalAfterTick"] is False
+    assert edits["btnAfterTick"] == ["Change groups (1)", False]
+    assert edits["btnAfterUntick"] == ["Change groups", True]
+
+
+def test_detail_editor_offers_missing_names_held_names_and_remove_all(edits) -> None:
+    assert edits["readable"] == {"add": ["zeta"], "remove": ["finance", "sales"],
+                                 "clear": True, "note": None, "saveDisabled": True}
+    assert edits["unreadable"] == {"add": ["finance", "sales", "zeta"], "remove": [],
+                                   "clear": True}
+
+
+def test_confirmation_states_the_count_and_the_untag_consequence(edits) -> None:
+    assert edits["confirmShown"]
+    for text in (edits["confirmText"], edits["bulkConfirm"]):
+        assert "readable by every rule set" in text
+    assert "1 memorie" in edits["confirmText"]
+    assert "2 memorie" in edits["bulkConfirm"]
+    assert edits["updatesAfterCancel"] == 0
+
+
+def test_unreadable_memory_add_sends_clear(edits) -> None:
+    args = edits["unreadableArgs"]
+    assert args["memory_ids"] == [MEMORIES[7]["memory_id"]]
+    assert (args["add"], args["remove"], args["clear"]) == (["zeta"], [], True)
+
+
+def test_success_reloads_marks_stats_and_shows_returned_groups(edits) -> None:
+    assert edits["ok"] and "1 memorie" in edits["ok"]
+    assert edits["reloaded"] and edits["statsRefetched"]
+    assert edits["detailAfter"] == "returned-group"
+
+
+def test_bulk_change_sends_one_call_for_the_selection(edits) -> None:
+    assert edits["bulk"]["add"] == ["finance", "sales", "zeta"]
+    assert edits["bulk"]["remove"] == sorted({"finance", "sales", *WIDE})
+    args = edits["bulkArgs"]
+    assert args["memory_ids"] == [MEMORIES[0]["memory_id"], MEMORIES[1]["memory_id"]]
+    assert (args["add"], args["remove"], args["clear"]) == (["sales"], ["finance"], False)
+    assert edits["bulkModalOpen"] is False
+    assert edits["btnAfterBulk"] == ["Change groups", True]
+    assert edits["followingAdd"] == ["finance", "sales", "zeta"]
+
+
+def test_error_keeps_selection_and_message_and_reloads(edits) -> None:
+    assert edits["errArgs"]["clear"] is True
+    assert "server refused the groups update" in edits["errBanner"]
+    assert edits["errInline"] == "server refused the groups update"
+    assert edits["errReloaded"] and edits["statsRefetchedAfterErr"]
+    assert edits["btnAfterErr"] == ["Change groups (1)", False]
+
+
+_EMPTY_PROBE = """
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const q = (s) => document.querySelector(s);
+(async () => {
+  for (let i = 0; i < 100 && !q("#browseBody tbody tr"); i++) await sleep(20);
+  await sleep(50);
+  const out = {};
+  const grab = () => {
+    const ed = q("#rowModal .geditor");
+    return {add: ed.querySelectorAll("input.g-add").length,
+            remove: [...ed.querySelectorAll("input.g-remove")].map((b) => b.value),
+            clear: !!ed.querySelector("input.g-clear"),
+            note: (ed.querySelector(".g-note") || {}).textContent || null};
+  };
+  document.querySelectorAll("#browseBody tbody tr")[0].click();
+  await sleep(60);
+  q("#editGroups").click();
+  out.single = grab();
+  q("#closeModal").click();
+  document.querySelectorAll("#browseBody tbody td.sel input")[0].click();
+  q("#changeGroups").click();
+  await sleep(20);
+  out.bulk = grab();
+  const pre = document.createElement("pre");
+  pre.id = "probe";
+  pre.textContent = JSON.stringify(out);
+  document.body.append(pre);
+})();
+"""
+
+
+@pytest.mark.parametrize("stats_error", [False, True])
+def test_no_configured_groups_offers_removal_only(tmp_path: Path, stats_error: bool) -> None:
+    page = _edit_page([], stats_error=stats_error, probe=_EMPTY_PROBE)
+    out = _render(tmp_path, page, 1400)
+    for view in (out["single"], out["bulk"]):
+        assert view["add"] == 0
+        assert view["remove"] == ["finance", "sales"] and view["clear"]
+        if stats_error:
+            # Without a successful stats result the widget cannot know none are configured.
+            assert "No memory groups are configured" not in view["note"]
+        else:
+            assert "No memory groups are configured" in view["note"]
