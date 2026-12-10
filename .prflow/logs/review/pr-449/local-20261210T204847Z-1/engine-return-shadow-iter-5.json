@@ -1,0 +1,528 @@
+{
+ "dispatch_mode": "fanned-out",
+ "root_completeness": "established",
+ "phase3_findings": [
+  {
+   "finding_id": "F-1",
+   "severity": "suggestion",
+   "agents": [
+    "prflow:type-design-analyzer"
+   ],
+   "corroboration": 1,
+   "description": "GroupsUpdate is frozen but its groups dict and mismatched list are mutable; the type does not enforce that mismatched ids are keys of groups or that groups holds exactly the requested ids.",
+   "defect_signature": {
+    "file": "src/sqllens/memory/store.py",
+    "line_range": [
+     154,
+     163
+    ],
+    "kind": "type_design"
+   }
+  },
+  {
+   "finding_id": "F-2",
+   "severity": "suggestion",
+   "agents": [
+    "prflow:type-design-analyzer"
+   ],
+   "corroboration": 1,
+   "description": "Input rules for a groups update are enforced only in admin.update_memory_groups; the public MemoryStore.update_groups accepts any input.",
+   "defect_signature": {
+    "file": "src/sqllens/memory/store.py",
+    "line_range": [
+     308,
+     341
+    ],
+    "kind": "type_design"
+   }
+  },
+  {
+   "finding_id": "F-3",
+   "severity": "suggestion",
+   "agents": [
+    "prflow:pr-test-analyzer"
+   ],
+   "corroboration": 1,
+   "description": "The update_memory_groups catch-all error branch in server.py has no test.",
+   "defect_signature": {
+    "file": "src/sqllens/server.py",
+    "line_range": [
+     894,
+     900
+    ],
+    "kind": "test_gap"
+   }
+  }
+ ],
+ "phase3_dispatched": [
+  "prflow:code-reviewer",
+  "prflow:silent-failure-hunter",
+  "prflow:comment-analyzer",
+  "prflow:requesting-code-review",
+  "prflow:type-design-analyzer",
+  "prflow:pr-test-analyzer"
+ ],
+ "expected_reviewers": [
+  "prflow:code-reviewer",
+  "prflow:silent-failure-hunter",
+  "prflow:comment-analyzer",
+  "prflow:requesting-code-review",
+  "prflow:type-design-analyzer",
+  "prflow:pr-test-analyzer"
+ ],
+ "plan_eligible": [
+  "prflow:code-reviewer",
+  "prflow:silent-failure-hunter",
+  "prflow:comment-analyzer",
+  "prflow:requesting-code-review",
+  "prflow:type-design-analyzer",
+  "prflow:pr-test-analyzer"
+ ],
+ "plan_exclusions": [],
+ "phase3_failed_agents": [],
+ "diff_profile": {
+  "small_diff": false,
+  "config_only": false,
+  "has_new_types": true,
+  "test_relevant": true,
+  "detect_all_audit": false,
+  "checklist_skipped": null
+ },
+ "cap_drops": {
+  "count": 0,
+  "by_category": {}
+ },
+ "phase4_demoted": [],
+ "reject_drivers": [],
+ "criterion_exempt": [],
+ "verdict": "APPROVE with notes",
+ "report": "## Verdict: APPROVE with notes (four Suggestions; three checklist items inconclusive)\nThe PR is ready to merge: no reviewer found a Critical or Important defect, and no checklist item failed at or above the `important` threshold.\nRule applied: rule 6 — only findings below the threshold and inconclusive checklist items remain → APPROVE with notes\n\n## Code Review Findings\n\n### 🟡 Suggestion / Minor (4)\n\n<details><summary>4 items</summary>\n\n1. `src/sqllens/memory/store.py` lines 154-163: `GroupsUpdate` is `frozen=True`, but its `groups` dict and `mismatched` list can still be changed in place. Nothing in the type enforces that every `mismatched` id is a key of `groups`, or that `groups` holds exactly the requested ids, which `admin.update_memory_groups` relies on when it indexes `result.groups[memory_id]`. (raised by 1/6 agents)\n2. `src/sqllens/memory/store.py` lines 308-341: the update's input rules (no repeated ids, 1 to 1,000 ids, no name in both `add` and `remove`, at least one operation, every `add` name configured) are checked only in `admin.update_memory_groups`. The public `MemoryStore.update_groups` accepts any input, so a future direct caller could bypass them. (raised by 1/6 agents)\n3. `src/sqllens/server.py` lines 894-900: the tool's catch-all error branch (any other failure, for example a ChromaDB error in `MemoryStore.update_groups`) has no test, so a change that leaked raw exception text or narrowed the `except` would go unnoticed. (raised by 1/6 agents)\n4. `scripts/memory_admin_preview.html` lines 156-174: the preview mock of `update_memory_groups` skips the server's refusal cases (empty ids, repeated ids, a no-op call, a name in both `add` and `remove`) and checks them in a different order. It is labelled \"Simplified\", but it does not apply the same refusals. (raised by 1/6 agents: checklist item VC-8, stored as inconclusive)\n\n</details>\n\n### ℹ️ Informational — Deferred\n- VC-1: INCONCLUSIVE (important) — ChromaDB's collection update deletes a metadata key set to None and keeps a key the metadata dict omits, so with_groups setting memory_groups and memory_tagged to None untags the record. [src/sqllens/_memory_groups.py:76]\n\n  <details><summary>Evidence</summary>\n\n  src/sqllens/_memory_groups.py:73-82 does set both keys to None for empty groups, matching the docstring. requirements.txt pins chromadb==1.5.9. The item has no dependency_sources, and the head view holds no chromadb source (not vendored), so Collection.update and metadata validation could not be read from the views. Not verified: whether chromadb 1.5.9 deletes None-valued metadata keys on update and keeps omitted keys. Missing evidence: the chromadb 1.5.9 source (api/models/CollectionCommon.py and the segment metadata update path) supplied as a dependency source.\n\n  </details>\n\n- VC-8: INCONCLUSIVE (suggestion) — The preview mock of update_memory_groups mirrors the server: response shape {memories:[{memory_id,groups}]}, refusal JSON shape {error, memory_ids?}, and the same refusal cases. [scripts/memory_admin_preview.html:234]\n\n  <details><summary>Evidence</summary>\n\n  FAIL stored INCONCLUSIVE (requirement quote is missing): Response shape {memories:[{memory_id,groups}]} and refusal shape {error, memory_ids?} match (preview html:164-173 vs server.py:887-900, admin.py:402-407). But refusal cases do not match: admin.update_memory_groups (admin.py:377-398) refuses empty memory_ids, >MAX_GROUPS_UPDATE_IDS ids, repeated ids, add/remove/clear all empty (no-op), and names in both add and remove, all before any store access. The mock (html:156-174) has none of these checks: empty ids returns an empty success, repeated ids and add/remove overlap are accepted, and a no-op is accepted. Ordering also differs: the mock checks missing ids before unknown add names, while the server checks unknown add names (admin.py:393) before the store reads ids. The mock's comment calls it 'Simplified', but the claim says 'same refusal cases', which is not true.\n\n  </details>\n\n- VC-16: INCONCLUSIVE (important) — ChromaDB collection.get(ids=..., include=['metadatas']) returns parallel 'ids' and 'metadatas' lists containing only existing ids (possibly in a different order), so _metadatas_by_id's zip yields a correct id-to-metadata map and absent ids are detected as missing; collection.update(ids, metadatas) replaces each record's metadata so dropped keys are removed rather than merged. [src/sqllens/memory/store.py:180]\n\n  <details><summary>Evidence</summary>\n\n  The claim depends on installed chromadb behavior (Collection.get return shape; Collection.update replacing vs merging metadata). The item has no dependency_sources, and the head view holds no chromadb source (inventory.json only mentions chromadb at lines 334-335, which is not library source). Per the rules I did not read the working-tree .venv. The caller code, _metadatas_by_id at src/sqllens/memory/store.py:180-187, zips get()['ids'] with get()['metadatas'] (strict=False) into an id->metadata dict, so it is correct only if chromadb returns parallel lists. Missing evidence: chromadb Collection.get/update source (e.g. chromadb/api/models/Collection.py and the segment metadata-update implementation) with its version.\n\n  </details>\n\n\n## Run details\n<details><summary>Run details</summary>\n\n- Diff profile: has_new_types + test_relevant, 20 files changed (1,263 lines). Completeness critic not forced.\n- Working tree: skipped (head-override PR mode, clean snapshot); dirty-tree check found no changes.\n- Review prompt extension: PROMPT-EXTENSION-STATUS: content-present. Final-pass extension (`requesting-code-review`): content-present.\n- CI evidence: none held for head 7f825231; no tests were run in this entry.\n- Normalized (wording-only): 0\n- Verified: 44 passed, 0 failed, 3 inconclusive (VC-1 and VC-16 need the chromadb 1.5.9 source, which the views do not include).\n- Phase 3 reviewers: all six returned results (code-reviewer, silent-failure-hunter, comment-analyzer, requesting-code-review, type-design-analyzer, pr-test-analyzer).\n- Command-shape table: `.prflow/tmp/command-shapes.md` was missing. Vendored engine paths were missing, so the running plugin's own engine and helpers were used.\n- Severity threshold: important.\n- Finding rejected lines: none in the PR body.\n- Checklist: 44 passed, 0 failed, 3 inconclusive\n- <details><summary>✅ Passed items (44 of 47)</summary>\n\n  - VC-2: with_groups copies every metadata key other than memory_groups and memory_tagged unchanged, so hit count, last-hit date and timestamps survive the update. [src/sqllens/_memory_groups.py:73]\n  - VC-3: changed_groups starts from record_groups(metadata), drops all when clear is true, then drops remove names, then appends add names and normalizes; group_metadata returns a falsy value for an empty list so with_groups writes None for both keys. [src/sqllens/_memory_groups.py:60]\n  - VC-4: wire_groups returns None for a tagged record with no readable group and [] for an untagged record, matching the prior _record_to_wire expression so list_memories/get_memory output is unchanged. [src/sqllens/_memory_groups.py:85]\n  - VC-5: MemoryStore.update_groups(memory_ids, clear=, remove=, add=) exists with these keyword names and returns an object with .mismatched (list of ids) and .groups (mapping id -> groups list), raising the store's missing/unreadable errors before writing anything. [src/sqllens/memory/admin.py:399]\n  - VC-6: Every store-raised refusal (unknown id, unreadable groups without clear) and MemoryGroupsUpdateError surfaces as an isError tool result naming the ids, with a message describing a groups update and not containing 'bundle' or 'Nothing was imported'. [src/sqllens/memory/admin.py:359]\n  - VC-7: get_memory_stats returns configured_groups sorted from known_groups ([] for None) and rule_sets_configured true exactly when known_groups is not None; server passes None exactly when no rule-set file is loaded. [src/sqllens/memory/admin.py:529]\n  - VC-9: The preview get_memory_stats mock returns the same keys as the real tool, including unretrievable_count, configured_groups and rule_sets_configured. [scripts/memory_admin_preview.html:221]\n  - VC-10: Every refusal (unknown id, unlisted added name, unreadable groups without clear) refuses the whole call with nothing written. [changelog.d/449.added.md:13]\n  - VC-11: Update memory groups keeps each entry's identifier, hit count and dates. [docs/external/managing-memory.md:52]\n  - VC-12: Docs state admin_write_lock serializes update_memory_groups with the other mutating tools and that it is write-guarded by _require_write_auth. [docs/internal/mcp-server/tools.md:178]\n  - VC-13: The tools.md table row says update_memory_groups runs in one run_memory_call, writes inside writing(), reads every record back, and checks only add names against configured_groups(cfg). [docs/internal/mcp-server/tools.md:187]\n  - VC-14: Docs counts of eight memory-admin tools match the tools server.py registers under memory.allow_admin_tools. [docs/internal/agent/memory.md:105]\n  - VC-15: update_groups calls wire_groups, changed_groups and with_groups from sqllens._memory_groups with the signatures used here: wire_groups(metadata) returns None for unreadable groups and the list list_memories returns otherwise; changed_groups(metadata, clear=, remove=, add=) applies clear, then remove, then add; with_groups(metadata, groups) returns metadata with every non-group key kept and both memory_groups and memory_tagged dropped when groups is empty. [src/sqllens/memory/store.py:308]\n  - VC-17: update_groups raises MissingMemoriesError before any write when a listed id is absent and, without clear, UnreadableMemoryGroupsError naming only unreadable ids; it then writes all ids in one collection.update under _collection_state.writing() and returns GroupsUpdate with mismatched ids from read-back. [src/sqllens/memory/store.py:308]\n  - VC-18: The update_memory_groups tool maps memory_admin.MemoryGroupsUpdateError to an isError result with only 'error', and MissingMemoriesError, UnreadableMemoryGroupsError and MemoryGroupsVerifyError to isError results with 'error' and 'memory_ids'; each of these exceptions exists with that attribute, and admin.update_memory_groups accepts the keyword arguments memory_ids, add, remove, clear, known_groups. [src/sqllens/server.py:850]\n  - VC-19: The docstring asserts refused input, an unknown id, or (without clear) an unreadable memory is an isError result with nothing written, and any other failure raises an error that names no ids. [src/sqllens/server.py:866]\n  - VC-20: get_memory_stats returns configured_groups as the sorted names from any rule set's memory_groups ([] without a rule-set file) and rule_sets_configured true exactly when a rule-set file is loaded, as the docstring states. [src/sqllens/server.py:954]\n  - VC-21: The widget reads configured_groups from get_memory_stats into state.catalog only on a successful result, and update_memory_groups success responses carry memories[].groups which the detail view renders. [src/sqllens/ui/memory_admin.html:1386]\n  - VC-22: The bulk Change groups editor offers as removals the union of groups of selected rows with readable groups and passes unreadable:false, so a selection including an unreadable memory with clear false is sent to the server, which refuses it; selected rows not in state.memories contribute no names. [src/sqllens/ui/memory_admin.html:784]\n  - VC-23: After an isError update, the editor sets state.stats = null, shows the error banner and inline message, keeps state.selected, and calls loadBrowse({preserveBanner: true}) which does not replace the banner; loadBrowse prunes selected ids that are no longer loaded. [src/sqllens/ui/memory_admin.html:1170]\n  - VC-24: The widget test stub for update_memory_groups returns {memories:[{memory_id, groups}]} and an isError body {error}, and get_memory_stats with configured_groups/rule_sets_configured, matching the real server tool output shapes and callTool's message extraction. [tests/unit/test_memory_admin_widget_render.py]\n  - VC-25: The test helper _put writes records directly via collection.upsert with memory_groups/memory_tagged keys in the same shape the real write paths (add_memories, import) store, and the 'bad' record (memory_tagged True, no or non-string memory_groups) is read as groups null by list_memories. [tests/unit/test_memory_groups_update.py]\n  - VC-26: test_reads_computes_and_writes_in_one_worker_call patches store_module.run_memory_call but server.py imports run_memory_call by name inside build_server; the test builds a fresh server after patching so the patched function is the one bound, and asserts the worker thread name starts with 'sqllens-memory'. [tests/unit/test_memory_groups_update.py]\n  - VC-27: With `memory.allow_admin_tools` on, the server lists a tool `update_memory_groups` with arguments `data_source_id`, `memory_ids`, `add`, `remove` and `clear`. `add` and `remove` default to empty lists and `clear` defaults to false. With `memory.allow_admin_tools` off, the tool is not listed. [src/sqllens/server.py:638,849-859]\n  - VC-28: A valid call starts from the groups stored when the call runs. For each listed memory it removes every group when `clear` is true, then removes each `remove` name, then adds each `add` name. It returns each memory's id and resulting group list. [src/sqllens/_memory_groups.py:60]\n  - VC-29: A group added to a stored memory after a client read the memory survives a later `update_memory_groups` call that removes a different group from that memory. Each call reads, computes and writes its memories' groups in one memory-worker call, so an `import_memory` group merge never runs between that read and that write. `update_memory_groups` and `add_memories` never run at the same time. [src/sqllens/server.py:850]\n  - VC-30: After a call leaves a memory with no groups, the stored record has neither the `memory_groups` key nor the `memory_tagged` key, and `list_memories` and `get_memory` return `groups: []` for it. A test on a real persistent ChromaDB store proves this by reading the record back. [src/sqllens/_memory_groups.py:73]\n  - VC-31: Every metadata key other than `memory_groups` and `memory_tagged` holds the same value after a call as before it, at minimum the hit count, last-hit date and timestamps. [src/sqllens/_memory_groups.py]\n  - VC-32: The tool refuses the whole call with `isError`, and writes nothing to any listed memory, at minimum in each of these cases. It also refuses on any input no other criterion gives an outcome: - an `add` name that no rule set's `memory_groups` lists, which includes every `add` name when no rule-set file is configured; - a listed id that does not exist; - an empty `memory_ids`, or more than 1,000 ids; - a `memory_ids` list that repeats an id; - empty `add` and `remove` with `clear` false; - a name in both `add` and `remove`; - a listed memory whose groups are unreadable (`groups: null` in `list_memories`) when `clear` is false. The message names those ids. Each refusal message describes a groups update and does not contain \"bundle\" or \"Nothing was imported\". [src/sqllens/memory/admin.py:377]\n  - VC-33: Removing a group that no rule set lists succeeds. Removing a name a listed memory does not hold succeeds and leaves that memory's groups as they are, so a bulk removal over memories of which only some hold the name succeeds. `remove` and `clear` succeed when no rule-set file is configured. [src/sqllens/memory/admin.py]\n  - VC-34: A memory whose groups are unreadable (`groups: null` in `list_memories`) can be cleared, or cleared and given configured groups, in one call. Afterwards `list_memories` returns the new list for it. [src/sqllens/memory/store.py:308-340]\n  - VC-35: When write auth fails (`auth.mode = \"none\"` without `auth.insecure`), `update_memory_groups` refuses the call the same way `delete_memory` does, and writes nothing. [src/sqllens/server.py:875]\n  - VC-36: After writing, the tool reads every listed memory back. It compares each memory's `groups` value as `list_memories` would return it (`null` for a tagged record with unreadable groups) with the list it computed. If any differs, or any listed memory is missing at read-back, the call returns `isError` naming those ids. [src/sqllens/memory/admin.py:400]\n  - VC-37: `get_memory_stats` returns `configured_groups`, the sorted names listed in any rule set's `memory_groups` (`[]` with no rule-set file), and `rule_sets_configured`, which is `true` exactly when a rule-set file is loaded. [src/sqllens/memory/admin.py:529]\n  - VC-38: In the row-detail view the groups row has an edit control. For a memory with a readable list, it offers to add each name in `configured_groups` the memory lacks, to remove each group the memory has, and \"Remove all groups\". For a memory with unreadable groups, it offers \"Remove all groups\" and the names in `configured_groups` to add, and adding names sends `clear: true` with them. Saving sends one `update_memory_groups` call for that memory. [src/sqllens/ui/memory_admin.html:1023-1194]\n  - VC-39: Each Browse row has a selection checkbox. Clicking it selects or deselects the row without opening the detail view. A \"Change groups\" action in the Browse toolbar sends one `update_memory_groups` call whose `memory_ids` lists every selected memory, with the `add`, `remove` and `clear` values the operator chose. [src/sqllens/ui/memory_admin.html:849]\n  - VC-40: When the widget's latest successful `get_memory_stats` result has an empty `configured_groups`, the single-memory and bulk edit controls offer no name to add and show that no memory groups are configured. Removal and \"Remove all groups\" stay available. The controls never show that no memory groups are configured without such a result. [src/sqllens/ui/memory_admin.html]\n  - VC-41: Before every `update_memory_groups` call, the widget shows a confirmation dialog. The dialog states how many memories the call lists and that a memory left with no groups becomes readable by every rule set. Cancelling sends no call. [src/sqllens/ui/memory_admin.html:1157-1166]\n  - VC-42: After a successful call, the widget shows a success message, reloads Browse (rows, groups column and group-filter choices) and clears the selection. The next Stats visit fetches `get_memory_stats` again. An open detail view shows the groups the tool returned. A following edit, without a Stats visit, still offers the names in `configured_groups` to add. [src/sqllens/ui/memory_admin.html:1170]\n  - VC-43: When the call returns `isError`, the widget shows the server's error message and keeps the selection. It reloads Browse without replacing that message, and the next Stats visit fetches `get_memory_stats` again. [src/sqllens/ui/memory_admin.html:1152-1192]\n  - VC-44: The change adds no per-caller or per-rule-set check to `update_memory_groups` beyond the write-auth check and the `memory.allow_admin_tools` switch. Any caller who passes them can move a memory into any configured group or untag it. [src/sqllens/server.py:850-900]\n  - VC-45: The change adds no coordination between `update_memory_groups` and these other writers: `import_memory` (which takes its own lock), a separate `sqllens import-memory` process, and the agent's hit-count write-back (which runs only when no rule-set file is configured). It also records no removal, so a later import of a matching item merges groups back. [src/sqllens/server.py:850-900]\n  - VC-46: The change adds no selection of memories beyond the rows Browse has loaded (the newest 1,000 of the selected type). [src/sqllens/ui/memory_admin.html:760-799,952-953]\n  - VC-47: The change leaves `add_groups` and imports add-only. It adds no editing of a memory's question, SQL or note text, no undo of a groups change, no migration of stored records and no group filter on `get_recent_memories` or `get_recent_text_memories`. It also adds no retrieval scoping when no rule-set file is configured. [src/sqllens/memory/store.py]\n\n  </details>\n- Reviewed against issue #448 — criteria from the workpad; scope unchanged.\n\n</details>\n",
+ "acceptance_criteria": "- [ ] With `memory.allow_admin_tools` on, the server lists a tool `update_memory_groups` with arguments `data_source_id`, `memory_ids`, `add`, `remove` and `clear`. `add` and `remove` default to empty lists and `clear` defaults to false. With `memory.allow_admin_tools` off, the tool is not listed.\n- [ ] A valid call starts from the groups stored when the call runs. For each listed memory it removes every group when `clear` is true, then removes each `remove` name, then adds each `add` name. It returns each memory's id and resulting group list.\n- [ ] A group added to a stored memory after a client read the memory survives a later `update_memory_groups` call that removes a different group from that memory. Each call reads, computes and writes its memories' groups in one memory-worker call, so an `import_memory` group merge never runs between that read and that write. `update_memory_groups` and `add_memories` never run at the same time.\n- [ ] After a call leaves a memory with no groups, the stored record has neither the `memory_groups` key nor the `memory_tagged` key, and `list_memories` and `get_memory` return `groups: []` for it. A test on a real persistent ChromaDB store proves this by reading the record back.\n- [ ] Every metadata key other than `memory_groups` and `memory_tagged` holds the same value after a call as before it, at minimum the hit count, last-hit date and timestamps.\n- [ ] The tool refuses the whole call with `isError`, and writes nothing to any listed memory, at minimum in each of these cases. It also refuses on any input no other criterion gives an outcome: - an `add` name that no rule set's `memory_groups` lists, which includes every `add` name when no rule-set file is configured; - a listed id that does not exist; - an empty `memory_ids`, or more than 1,000 ids; - a `memory_ids` list that repeats an id; - empty `add` and `remove` with `clear` false; - a name in both `add` and `remove`; - a listed memory whose groups are unreadable (`groups: null` in `list_memories`) when `clear` is false. The message names those ids. Each refusal message describes a groups update and does not contain \"bundle\" or \"Nothing was imported\".\n- [ ] Removing a group that no rule set lists succeeds. Removing a name a listed memory does not hold succeeds and leaves that memory's groups as they are, so a bulk removal over memories of which only some hold the name succeeds. `remove` and `clear` succeed when no rule-set file is configured.\n- [ ] A memory whose groups are unreadable (`groups: null` in `list_memories`) can be cleared, or cleared and given configured groups, in one call. Afterwards `list_memories` returns the new list for it.\n- [ ] When write auth fails (`auth.mode = \"none\"` without `auth.insecure`), `update_memory_groups` refuses the call the same way `delete_memory` does, and writes nothing.\n- [ ] After writing, the tool reads every listed memory back. It compares each memory's `groups` value as `list_memories` would return it (`null` for a tagged record with unreadable groups) with the list it computed. If any differs, or any listed memory is missing at read-back, the call returns `isError` naming those ids.\n- [ ] `get_memory_stats` returns `configured_groups`, the sorted names listed in any rule set's `memory_groups` (`[]` with no rule-set file), and `rule_sets_configured`, which is `true` exactly when a rule-set file is loaded.\n- [ ] In the row-detail view the groups row has an edit control. For a memory with a readable list, it offers to add each name in `configured_groups` the memory lacks, to remove each group the memory has, and \"Remove all groups\". For a memory with unreadable groups, it offers \"Remove all groups\" and the names in `configured_groups` to add, and adding names sends `clear: true` with them. Saving sends one `update_memory_groups` call for that memory.\n- [ ] Each Browse row has a selection checkbox. Clicking it selects or deselects the row without opening the detail view. A \"Change groups\" action in the Browse toolbar sends one `update_memory_groups` call whose `memory_ids` lists every selected memory, with the `add`, `remove` and `clear` values the operator chose.\n- [ ] When the widget's latest successful `get_memory_stats` result has an empty `configured_groups`, the single-memory and bulk edit controls offer no name to add and show that no memory groups are configured. Removal and \"Remove all groups\" stay available. The controls never show that no memory groups are configured without such a result.\n- [ ] Before every `update_memory_groups` call, the widget shows a confirmation dialog. The dialog states how many memories the call lists and that a memory left with no groups becomes readable by every rule set. Cancelling sends no call.\n- [ ] After a successful call, the widget shows a success message, reloads Browse (rows, groups column and group-filter choices) and clears the selection. The next Stats visit fetches `get_memory_stats` again. An open detail view shows the groups the tool returned. A following edit, without a Stats visit, still offers the names in `configured_groups` to add.\n- [ ] When the call returns `isError`, the widget shows the server's error message and keeps the selection. It reloads Browse without replacing that message, and the next Stats visit fetches `get_memory_stats` again.\n- [ ] The change adds no per-caller or per-rule-set check to `update_memory_groups` beyond the write-auth check and the `memory.allow_admin_tools` switch. Any caller who passes them can move a memory into any configured group or untag it.\n- [ ] The change adds no coordination between `update_memory_groups` and these other writers: `import_memory` (which takes its own lock), a separate `sqllens import-memory` process, and the agent's hit-count write-back (which runs only when no rule-set file is configured). It also records no removal, so a later import of a matching item merges groups back.\n- [ ] The change adds no selection of memories beyond the rows Browse has loaded (the newest 1,000 of the selected type).\n- [ ] The change leaves `add_groups` and imports add-only. It adds no editing of a memory's question, SQL or note text, no undo of a groups change, no migration of stored records and no group filter on `get_recent_memories` or `get_recent_text_memories`. It also adds no retrieval scoping when no rule-set file is configured.",
+ "diff_produced_at_head": "7f825231507f4843039856b01ae3d044a49c838c",
+ "checklist": [
+  {
+   "id": "VC-1",
+   "category": "dependency_interaction",
+   "claim": "ChromaDB's collection update deletes a metadata key set to None and keeps a key the metadata dict omits, so with_groups setting memory_groups and memory_tagged to None untags the record.",
+   "claim_provenance": "source_authored",
+   "source_excerpt": "For no groups both keys are set to ``None``: ChromaDB's ``update`` keeps a key\n    the dict leaves out and deletes one set to ``None``, so leaving them out would\n    keep the record tagged.",
+   "source_file": "src/sqllens/_memory_groups.py",
+   "source_line": 76,
+   "source_line_end": 78,
+   "verify_against": "Locked chromadb version in requirements.txt and its Collection.update / metadata validation source",
+   "verify_hint": "Check chromadb's Collection.update and the metadata validator (validate_metadata / update_metadata path) for None values, in the installed chromadb package",
+   "claim_signature": "dependency_interaction:_memory_groups.py:chroma-update-none-deletes:76",
+   "verification_mode": "agent",
+   "merged_from": [
+    "batch1:VC-1"
+   ],
+   "reused_from_iter_prev": false,
+   "verdict": "INCONCLUSIVE",
+   "raw_verdict": "INCONCLUSIVE",
+   "normalized": false,
+   "evidence": "src/sqllens/_memory_groups.py:73-82 does set both keys to None for empty groups, matching the docstring. requirements.txt pins chromadb==1.5.9. The item has no dependency_sources, and the head view holds no chromadb source (not vendored), so Collection.update and metadata validation could not be read from the views. Not verified: whether chromadb 1.5.9 deletes None-valued metadata keys on update and keeps omitted keys. Missing evidence: the chromadb 1.5.9 source (api/models/CollectionCommon.py and the segment metadata update path) supplied as a dependency source.",
+   "file_checked": "src/sqllens/_memory_groups.py:73-82",
+   "normalization_ineligible": null,
+   "severity": "important"
+  },
+  {
+   "id": "VC-2",
+   "claim_signature": "data_format_assumption:_memory_groups.py:preserve-other-metadata:73",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-3",
+   "claim_signature": "data_format_assumption:_memory_groups.py:changed-groups-order:60",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-4",
+   "claim_signature": "api_contract:_memory_groups.py:wire-groups-null:85",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-5",
+   "claim_signature": "dependency_interaction:admin.py:store-update-groups-result:399",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-6",
+   "claim_signature": "api_contract:admin.py:refusal-iserror-messages:359",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-7",
+   "claim_signature": "api_contract:admin.py:stats-configured-groups:529",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-8",
+   "category": "test_mock_alignment",
+   "claim": "The preview mock of update_memory_groups mirrors the server: response shape {memories:[{memory_id,groups}]}, refusal JSON shape {error, memory_ids?}, and the same refusal cases.",
+   "claim_provenance": "generated_paraphrase",
+   "source_file": "scripts/memory_admin_preview.html",
+   "source_line": 234,
+   "source_line_end": 252,
+   "verify_against": "update_memory_groups in src/sqllens/memory/admin.py and server.py handler",
+   "verify_hint": "Compare mock refusals (no empty/over-limit/repeat/both/no-op checks) and ordering with admin.update_memory_groups",
+   "claim_signature": "test_mock_alignment:memory_admin_preview.html:update-groups-mock:234",
+   "verification_mode": "agent",
+   "merged_from": [
+    "batch1:VC-8"
+   ],
+   "reused_from_iter_prev": false,
+   "verdict": "INCONCLUSIVE",
+   "raw_verdict": "FAIL",
+   "normalized": false,
+   "evidence": "FAIL stored INCONCLUSIVE (requirement quote is missing): Response shape {memories:[{memory_id,groups}]} and refusal shape {error, memory_ids?} match (preview html:164-173 vs server.py:887-900, admin.py:402-407). But refusal cases do not match: admin.update_memory_groups (admin.py:377-398) refuses empty memory_ids, >MAX_GROUPS_UPDATE_IDS ids, repeated ids, add/remove/clear all empty (no-op), and names in both add and remove, all before any store access. The mock (html:156-174) has none of these checks: empty ids returns an empty success, repeated ids and add/remove overlap are accepted, and a no-op is accepted. Ordering also differs: the mock checks missing ids before unknown add names, while the server checks unknown add names (admin.py:393) before the store reads ids. The mock's comment calls it 'Simplified', but the claim says 'same refusal cases', which is not true.",
+   "file_checked": "scripts/memory_admin_preview.html:156-174",
+   "normalization_ineligible": null,
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-9",
+   "claim_signature": "test_mock_alignment:memory_admin_preview.html:stats-mock-keys:221",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-10",
+   "claim_signature": "absolute_claim:449.added.md:nothing-written-refusal:13",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-11",
+   "claim_signature": "absolute_claim:managing-memory.md:keeps-hit-dates:52",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-12",
+   "claim_signature": "api_contract:tools.md:write-lock-auth:178",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-13",
+   "claim_signature": "api_contract:tools.md:update-groups-row:187",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-14",
+   "claim_signature": "api_contract:repo:admin-tool-count",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-15",
+   "claim_signature": "dependency_interaction:store.py:memory-groups-helper-contract",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-16",
+   "category": "dependency_interaction",
+   "claim": "ChromaDB collection.get(ids=..., include=['metadatas']) returns parallel 'ids' and 'metadatas' lists containing only existing ids (possibly in a different order), so _metadatas_by_id's zip yields a correct id-to-metadata map and absent ids are detected as missing; collection.update(ids, metadatas) replaces each record's metadata so dropped keys are removed rather than merged.",
+   "claim_provenance": "generated_paraphrase",
+   "source_file": "src/sqllens/memory/store.py",
+   "source_line": 180,
+   "verify_against": "chromadb Collection.get / Collection.update in the installed chromadb dependency",
+   "verify_hint": "Check chromadb's Collection.update metadata semantics (merge vs replace, and how a missing key or None value is handled) and Collection.get return shape",
+   "claim_signature": "dependency_interaction:store.py:chroma-get-update-semantics",
+   "verification_mode": "agent",
+   "merged_from": [
+    "batch2:VC-2"
+   ],
+   "reused_from_iter_prev": false,
+   "verdict": "INCONCLUSIVE",
+   "raw_verdict": "INCONCLUSIVE",
+   "normalized": false,
+   "evidence": "The claim depends on installed chromadb behavior (Collection.get return shape; Collection.update replacing vs merging metadata). The item has no dependency_sources, and the head view holds no chromadb source (inventory.json only mentions chromadb at lines 334-335, which is not library source). Per the rules I did not read the working-tree .venv. The caller code, _metadatas_by_id at src/sqllens/memory/store.py:180-187, zips get()['ids'] with get()['metadatas'] (strict=False) into an id->metadata dict, so it is correct only if chromadb returns parallel lists. Missing evidence: chromadb Collection.get/update source (e.g. chromadb/api/models/Collection.py and the segment metadata-update implementation) with its version.",
+   "file_checked": "src/sqllens/memory/store.py:180-187",
+   "normalization_ineligible": null,
+   "severity": "important"
+  },
+  {
+   "id": "VC-17",
+   "claim_signature": "api_contract:store.py:update-groups-error-order",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-18",
+   "claim_signature": "api_contract:server.py:update-tool-error-mapping",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-19",
+   "claim_signature": "absolute_claim:server.py:update-docstring-refusal-isError",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-20",
+   "claim_signature": "api_contract:server.py:stats-configured-groups",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-21",
+   "claim_signature": "api_contract:memory_admin.html:catalog-and-result-shape",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-22",
+   "claim_signature": "data_format_assumption:memory_admin.html:bulk-unreadable-selection",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-23",
+   "claim_signature": "api_contract:memory_admin.html:error-path-reload",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-24",
+   "claim_signature": "test_mock_alignment:test_memory_admin_widget_render.py:edit-stub-shapes",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-25",
+   "claim_signature": "test_mock_alignment:test_memory_groups_update.py:put-record-shape",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-26",
+   "claim_signature": "test_mock_alignment:test_memory_groups_update.py:run-memory-call-patch",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-1",
+   "id": "VC-27",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-2",
+   "id": "VC-28",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-3",
+   "id": "VC-29",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-4",
+   "id": "VC-30",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-5",
+   "id": "VC-31",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-6",
+   "id": "VC-32",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-7",
+   "id": "VC-33",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-8",
+   "id": "VC-34",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-9",
+   "id": "VC-35",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-10",
+   "id": "VC-36",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-11",
+   "id": "VC-37",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-12",
+   "id": "VC-38",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-13",
+   "id": "VC-39",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-14",
+   "id": "VC-40",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-15",
+   "id": "VC-41",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-16",
+   "id": "VC-42",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-17",
+   "id": "VC-43",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-18",
+   "id": "VC-44",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-19",
+   "id": "VC-45",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-20",
+   "id": "VC-46",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-21",
+   "id": "VC-47",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  }
+ ]
+}
