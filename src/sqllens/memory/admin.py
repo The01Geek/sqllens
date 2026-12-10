@@ -4,9 +4,10 @@
 """Memory-administration operations backing the curation MCP tools.
 
 These build the wire contract for ``list_memories`` / ``get_memory`` /
-``delete_memory`` / ``clear_memories`` / ``add_memories`` / ``export_memories``
-/ ``get_memory_stats``. They sit on top of :class:`~sqllens.memory.store.MemoryStore`
-(which owns the only seam into the vendored Chroma engine) and reshape its raw
+``delete_memory`` / ``clear_memories`` / ``add_memories`` / ``update_memory_groups``
+/ ``export_memories`` / ``get_memory_stats``. They sit on top of
+:class:`~sqllens.memory.store.MemoryStore` (which owns the only seam into the
+vendored Chroma engine) and reshape its raw
 :class:`~sqllens.memory.store.MemoryRecord` rows into the JSON shapes the admin
 panel consumes.
 
@@ -25,6 +26,7 @@ from __future__ import annotations
 import heapq
 import json
 import logging
+from collections import Counter
 from collections.abc import Collection
 from datetime import datetime, timedelta
 from typing import Any, Literal
@@ -32,7 +34,7 @@ from typing import Any, Literal
 from pydantic import ValidationError
 
 from sqllens._errors import validation_error_lines
-from sqllens._memory_groups import is_tagged, record_groups
+from sqllens._memory_groups import is_tagged, record_groups, wire_groups
 from sqllens.memory.exporter import csv_groups_dropped_warning
 from sqllens.memory.importer import import_bundle
 from sqllens.memory.io import serialize_csv
@@ -70,6 +72,30 @@ class MemoryNotFoundError(LookupError):
     """A get/delete targeted a ``memory_id`` that does not exist in the store."""
 
 
+class MemoryGroupsUpdateError(ValueError):
+    """An ``update_memory_groups`` call was refused before anything was written."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(
+            f"Memory groups update refused: {reason} No memory's groups were changed."
+        )
+
+
+class MemoryGroupsVerifyError(RuntimeError):
+    """Memories whose groups did not read back as written, or were missing at read-back."""
+
+    def __init__(self, memory_ids: list[str]) -> None:
+        self.memory_ids = memory_ids
+        super().__init__(
+            "Memory groups update could not be verified: these memories were missing or "
+            "did not read back with the groups written: " + ", ".join(memory_ids)
+            + ". Other listed memories may have been changed."
+        )
+
+
+MAX_GROUPS_UPDATE_IDS = 1000
+
+
 def _classify(metadata: dict[str, Any]) -> MemoryType:
     """A row is a text memory iff it carries the ``is_text_memory`` discriminator."""
     return "text" if metadata.get("is_text_memory") else "tool_usage"
@@ -90,7 +116,7 @@ def _record_to_wire(
         "memory_type": memory_type,
         "timestamp": metadata.get("timestamp"),
         # None, not [], so a corrupt tagged record is not shown as untagged.
-        "groups": record_groups(metadata) or (None if is_tagged(metadata) else []),
+        "groups": wire_groups(metadata),
     }
 
     if memory_type == "text":
@@ -330,6 +356,57 @@ async def add_memories(
     }
 
 
+def update_memory_groups(
+    store: MemoryStore,
+    *,
+    memory_ids: list[str],
+    add: list[str],
+    remove: list[str],
+    clear: bool,
+    known_groups: Collection[str],
+) -> dict[str, Any]:
+    """Change the groups of the listed memories; returns ``{"memories": [{memory_id, groups}]}``.
+
+    Clears (if ``clear``), then removes each ``remove`` name, then adds each ``add``
+    name, starting from the groups stored when :meth:`MemoryStore.update_groups`
+    runs. Only ``add`` names are checked against ``known_groups``. Raises
+    :class:`MemoryGroupsUpdateError` (nothing written) on invalid input,
+    the store's missing/unreadable errors (nothing written), and
+    :class:`MemoryGroupsVerifyError` when a memory does not read back as written.
+    """
+    if not memory_ids:
+        raise MemoryGroupsUpdateError("memory_ids is empty.")
+    if len(memory_ids) > MAX_GROUPS_UPDATE_IDS:
+        raise MemoryGroupsUpdateError(
+            f"memory_ids lists {len(memory_ids)} ids; at most {MAX_GROUPS_UPDATE_IDS} are allowed."
+        )
+    repeated = sorted(i for i, n in Counter(memory_ids).items() if n > 1)
+    if repeated:
+        raise MemoryGroupsUpdateError("memory_ids repeats id(s): " + ", ".join(repeated) + ".")
+    if not add and not remove and not clear:
+        raise MemoryGroupsUpdateError("add and remove are empty and clear is false.")
+    both = sorted(set(add) & set(remove))
+    if both:
+        raise MemoryGroupsUpdateError(
+            "these names are in both add and remove: " + ", ".join(repr(g) for g in both) + "."
+        )
+    unknown = sorted(set(add).difference(known_groups))
+    if unknown:
+        raise MemoryGroupsUpdateError(
+            "no rule set's memory_groups lists these names to add: "
+            + ", ".join(repr(g) for g in unknown) + "."
+        )
+    result = store.update_groups(memory_ids, clear=clear, remove=remove, add=add)
+    if result.mismatched:
+        raise MemoryGroupsVerifyError(result.mismatched)
+    return {
+        "memories": [
+            {"memory_id": memory_id, "groups": result.groups[memory_id]}
+            for memory_id in memory_ids
+        ]
+    }
+
+
 def export_memories(store: MemoryStore, fmt: Literal["json", "csv"]) -> dict[str, Any]:
     """Serialize the store to a JSON or CSV blob.
 
@@ -401,7 +478,9 @@ def get_memory_stats(
 
     ``unretrievable_count`` is the number of tagged records none of whose groups
     is in ``known_groups`` (the loaded rule sets' groups); ``None`` (no rule-set
-    file, so every record is retrievable) makes it 0.
+    file, so every record is retrievable) makes it 0. ``configured_groups`` is
+    ``known_groups`` sorted (``[]`` for ``None``); ``rule_sets_configured`` is
+    whether ``known_groups`` is not ``None``.
     """
     records = store.get_all()
     tool_usage_count = 0
@@ -447,5 +526,7 @@ def get_memory_stats(
         "text_count": text_count,
         "total_hits_last_30d": total_hits_last_30d,
         "unretrievable_count": unretrievable_count,
+        "configured_groups": sorted(known_groups or ()),
+        "rule_sets_configured": known_groups is not None,
         "top_hit_memories": top_hit_memories,
     }

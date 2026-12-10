@@ -71,6 +71,9 @@ function plainError(msg) {
   return { content: [{ type: "text", text: msg }], isError: true };
 }
 
+// What get_memory_stats reports as configured_groups (rule sets' memory_groups).
+const CONFIGURED_GROUPS = ["finance", "sales"];
+
 function handleCallTool(name, args) {
   if (name === "list_memories") {
     let rows = STORE.memories.slice();
@@ -150,6 +153,25 @@ function handleCallTool(name, args) {
       skipped_count: 0, errors: [],
     });
   }
+  if (name === "update_memory_groups") {
+    // Simplified mock of server.update_memory_groups: applies clear, remove,
+    // add, and refuses unknown ids, unlisted add names and unreadable groups.
+    const ids = args.memory_ids || [];
+    const add = args.add || [];
+    const remove = args.remove || [];
+    const rows = ids.map((id) => STORE.memories.find((m) => m.memory_id === id));
+    const missing = ids.filter((_, i) => !rows[i]);
+    if (missing.length) return jsonError({ error: "Memory groups update refused: unknown id(s) " + missing.join(", "), memory_ids: missing });
+    const unknown = add.filter((g) => !CONFIGURED_GROUPS.includes(g));
+    if (unknown.length) return jsonError({ error: "Memory groups update refused: no rule set lists " + unknown.join(", ") });
+    const unreadable = ids.filter((_, i) => !Array.isArray(rows[i].groups));
+    if (!args.clear && unreadable.length) return jsonError({ error: "Memory groups update refused: unreadable groups on " + unreadable.join(", "), memory_ids: unreadable });
+    for (const m of rows) {
+      const kept = args.clear ? [] : m.groups.filter((g) => !remove.includes(g));
+      m.groups = [...new Set([...kept, ...add])].sort();
+    }
+    return jsonResult({ memories: rows.map((m) => ({ memory_id: m.memory_id, groups: m.groups })) });
+  }
   if (name === "export_memories") {
     const fmt = args.format || "json";
     // Server returns `data` as a SERIALIZED STRING for both formats — the
@@ -199,6 +221,9 @@ function handleCallTool(name, args) {
       tool_usage_count: STORE.memories.filter((m) => m.memory_type === "tool_usage").length,
       text_count: STORE.memories.filter((m) => m.memory_type === "text").length,
       total_hits_last_30d: STORE.memories.reduce((s, m) => s + (m.hit_count || 0), 0),
+      unretrievable_count: 0,
+      configured_groups: CONFIGURED_GROUPS.slice().sort(),
+      rule_sets_configured: true,
       top_hit_memories: topHits,
     });
   }

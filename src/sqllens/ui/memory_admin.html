@@ -5,7 +5,8 @@
 <!--
   Self-driving MCP App widget for the memory-administration surface
   (list_memories / get_memory / delete_memory / clear_memories / add_memories /
-   export_memories / get_memory_stats — see src/sqllens/server.py).
+   update_memory_groups / export_memories / get_memory_stats — see
+   src/sqllens/server.py).
 
   Unlike query_results.html — which is *pushed* a CallToolResult by the host
   via ontoolresult — this widget *pulls* its own data on mount via
@@ -25,7 +26,7 @@
   which renders a loud red banner on isError. Partial add_memories
   (errors[] non-empty) and lossy export_memories (lossy: true) reach the
   client with isError=true and must paint red, not green. Destructive
-  tools (delete / clear / add) are confirm-gated client-side; the server's
+  tools (delete / clear / add / update groups) are confirm-gated client-side; the server's
   _require_write_auth refusal (RuntimeError) surfaces through the same
   banner — the widget does not replicate auth logic.
 
@@ -244,6 +245,12 @@
   }
   .danger-block { border-color: var(--err-line); }
   .danger-block h3 { color: var(--err-fg); }
+  td.sel, th.sel { width: 1%; padding-right: 0; }
+  .geditor { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; }
+  .geditor h4 { margin: 6px 0 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .geditor label { display: flex; gap: 6px; align-items: center; padding: 1px 0; }
+  .geditor .bar { margin: 8px 0 0; }
+  .geditor .g-err { color: var(--err-fg); margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -271,6 +278,7 @@
       <div id="groupMenu" class="gmenu" role="menu"></div>
     </span>
     <button id="refresh">Refresh</button>
+    <button id="changeGroups" type="button" disabled>Change groups</button>
     <span class="meta" id="browseMeta"></span>
   </div>
   <div id="browseBody"><div class="empty">Loading memories…</div></div>
@@ -410,9 +418,15 @@ const state = {
   // group literally named "untagged" or "unreadable" never aliases them.
   groupSel: { untagged: false, unreadable: false, names: new Set() },
   page: 0,
+  // Ids of the Browse rows ticked for "Change groups"; only loaded rows.
+  selected: new Set(),
   // Stats
   stats: null,
   chart: null,
+  // configured_groups from the latest successful get_memory_stats, or null
+  // before one. Kept apart from `stats`, which a write nulls to force a refetch,
+  // so the groups editors keep offering names after a write.
+  catalog: null,
 };
 
 // ───────────────────────────── tool call layer ──────────────────────────────
@@ -734,6 +748,7 @@ function filteredMemories() {
 // A cell class belongs to its column entry, not a position, so adding or moving
 // a column cannot shift `num`/`trunc` onto the wrong cell.
 const BROWSE_COLUMNS = [
+  { header: "", cls: "sel", render: (m) => selectBox(m.memory_id) },
   { header: "id", render: (m) => shortId(m.memory_id) },
   { header: "type", render: (m) => typeLabel(m.memory_type) },
   { header: "groups", cls: "groups", render: (m) => renderGroups(m.groups, true) },
@@ -741,6 +756,47 @@ const BROWSE_COLUMNS = [
   { header: "hits", cls: "num", render: (m) => (m.hit_count == null ? "" : String(m.hit_count)) },
   { header: "created", render: (m) => m.timestamp || "" },
 ];
+
+function selectBox(id) {
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.checked = state.selected.has(id);
+  box.setAttribute("aria-label", "Select memory " + id);
+  box.addEventListener("change", () => {
+    if (box.checked) state.selected.add(id); else state.selected.delete(id);
+    renderSelection();
+  });
+  return box;
+}
+
+const changeGroupsBtn = document.getElementById("changeGroups");
+
+function renderSelection() {
+  const n = state.selected.size;
+  changeGroupsBtn.disabled = n === 0;
+  changeGroupsBtn.textContent = n > 0 ? "Change groups (" + n + ")" : "Change groups";
+}
+
+changeGroupsBtn.addEventListener("click", () => {
+  const ids = [...state.selected];
+  if (ids.length === 0) return;
+  const rows = state.memories.filter((m) => state.selected.has(m.memory_id));
+  const held = new Set();
+  for (const m of rows) if (Array.isArray(m.groups)) for (const g of m.groups) held.add(String(g));
+  modalBody.textContent = "";
+  const head = document.createElement("div");
+  head.className = "meta";
+  head.textContent = "Change the groups of " + ids.length + " selected memorie(s).";
+  modalBody.appendChild(head);
+  modalBody.appendChild(groupsEditor({
+    ids,
+    remove: [...held].sort((a, b) => a.localeCompare(b)),
+    addable: (state.catalog || []).slice(),
+    unreadable: false,
+    onDone: (ok) => { if (ok) rowModal.classList.remove("on"); },
+  }));
+  rowModal.classList.add("on");
+});
 
 function renderBrowse() {
   const filtered = filteredMemories();
@@ -774,6 +830,7 @@ function renderBrowse() {
   for (const col of BROWSE_COLUMNS) {
     const th = document.createElement("th");
     th.textContent = col.header;
+    if (col.cls === "sel") th.className = "sel";
     htr.appendChild(th);
   }
   thead.appendChild(htr);
@@ -788,6 +845,8 @@ function renderBrowse() {
       const v = col.render(m);
       if (typeof v === "string") td.textContent = v;
       else td.appendChild(v);
+      // Without this, ticking the box also opens the detail view.
+      if (col.cls === "sel") td.addEventListener("click", (ev) => ev.stopPropagation());
       tr.appendChild(td);
     }
     tr.addEventListener("click", () => openRow(m.memory_id));
@@ -890,6 +949,9 @@ async function loadBrowse(opts) {
   state.memories = Array.isArray(payload.memories) ? payload.memories : [];
   state.total = typeof payload.total === "number" ? payload.total : state.memories.length;
   state.page = 0;
+  const loaded = new Set(state.memories.map((m) => m.memory_id));
+  for (const id of [...state.selected]) if (!loaded.has(id)) state.selected.delete(id);
+  renderSelection();
   renderGroupMenu();
   renderBrowse();
 }
@@ -955,8 +1017,41 @@ async function openRow(id) {
     modalBody.appendChild(note);
     return;
   }
-  const m = res.data || {};
+  showDetail(res.data || {}, id);
+}
+
+function showDetail(m, id) {
+  modalBody.textContent = "";
+  const detailId = m.memory_id || id;
+  modalBody.dataset.memoryId = detailId;
   renderRow(modalBody, m);
+  const gv = modalBody.querySelector("#detailGroups .v");
+  const edit = document.createElement("button");
+  edit.id = "editGroups";
+  edit.type = "button";
+  edit.textContent = "Edit groups";
+  edit.style.marginLeft = "8px";
+  edit.addEventListener("click", () => {
+    edit.remove();
+    const unreadable = !Array.isArray(m.groups);
+    const held = unreadable ? [] : m.groups.map(String);
+    gv.appendChild(groupsEditor({
+      ids: [m.memory_id || id],
+      remove: held,
+      addable: (state.catalog || []).filter((g) => !held.includes(g)),
+      unreadable,
+      onDone: (ok, data) => {
+        const updated = ok && data && Array.isArray(data.memories) && data.memories[0];
+        // Re-render only when this memory's detail view is still the one open.
+        if (updated && rowModal.classList.contains("on")
+            && modalBody.dataset.memoryId === detailId
+            && modalBody.querySelector("#detailGroups")) {
+          showDetail({ ...m, groups: updated.groups }, id);
+        }
+      },
+    }));
+  });
+  gv.appendChild(edit);
   const actions = document.createElement("div");
   actions.className = "bar";
   actions.style.marginTop = "8px";
@@ -981,6 +1076,121 @@ async function openRow(id) {
   });
   actions.appendChild(del);
   modalBody.appendChild(actions);
+}
+
+// The add/remove/"Remove all groups" form behind both "Edit groups" (one memory)
+// and "Change groups" (the Browse selection). `unreadable`: the memory's groups
+// cannot be read, so the form offers no per-group removal and always sends
+// clear: true, which the server requires for such a memory.
+function groupsEditor({ ids, remove, addable, unreadable, onDone }) {
+  const box = document.createElement("div");
+  box.className = "geditor";
+  const picks = (title, names, cls) => {
+    const boxes = [];
+    if (names.length === 0) return boxes;
+    const h = document.createElement("h4");
+    h.textContent = title;
+    box.appendChild(h);
+    for (const name of names) {
+      const lab = document.createElement("label");
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.className = cls;
+      cb.value = name;
+      lab.append(cb, makeChip(name));
+      box.appendChild(lab);
+      boxes.push(cb);
+    }
+    return boxes;
+  };
+  const removeBoxes = unreadable ? [] : picks("Remove", remove, "g-remove");
+  const clearLab = document.createElement("label");
+  const clearBox = document.createElement("input");
+  clearBox.type = "checkbox";
+  clearBox.className = "g-clear";
+  clearLab.append(clearBox, document.createTextNode("Remove all groups"));
+  box.appendChild(clearLab);
+  const addBoxes = picks("Add", addable, "g-add");
+  if (addable.length === 0) {
+    const note = document.createElement("div");
+    note.className = "meta g-note";
+    // "None configured" only on a successful get_memory_stats with an empty list.
+    if (state.catalog === null) {
+      note.textContent = "The configured groups are not loaded yet; open Stats to load them.";
+    } else if (state.catalog.length === 0) {
+      note.textContent = "No memory groups are configured, so there are none to add.";
+    } else {
+      note.textContent = "This memory already has every configured group.";
+    }
+    box.appendChild(note);
+  }
+  const bar = document.createElement("div");
+  bar.className = "bar";
+  const save = document.createElement("button");
+  save.type = "button";
+  save.className = "g-save";
+  save.textContent = "Save groups";
+  bar.appendChild(save);
+  box.appendChild(bar);
+  const chosen = () => {
+    const add = addBoxes.filter((b) => b.checked).map((b) => b.value);
+    return {
+      add,
+      remove: removeBoxes.filter((b) => b.checked).map((b) => b.value),
+      clear: clearBox.checked || (unreadable && add.length > 0),
+    };
+  };
+  // True from a Save click until its call fails or is cancelled, so neither a
+  // second click nor a checkbox change (sync) can start a second call.
+  let busy = false;
+  const sync = () => {
+    const c = chosen();
+    save.disabled = busy || (!c.clear && c.add.length === 0 && c.remove.length === 0);
+  };
+  for (const b of [...removeBoxes, ...addBoxes, clearBox]) b.addEventListener("change", sync);
+  sync();
+  save.addEventListener("click", async () => {
+    if (busy) return;
+    busy = true;
+    sync();
+    const c = chosen();
+    const ok = await confirmDialog(
+      "Change the groups of " + ids.length + " memorie(s)?\n\n" +
+      "A memory left with no groups becomes readable by every rule set.",
+      { confirmLabel: "Change groups" });
+    if (!ok) {
+      busy = false;
+      sync();
+      return;
+    }
+    const res = await callTool("update_memory_groups", {
+      data_source_id: DSID, memory_ids: ids, add: c.add, remove: c.remove, clear: c.clear,
+    });
+    // A write may have landed before an error, so both outcomes refresh.
+    state.stats = null;
+    if (res.isError) {
+      showError("Groups update failed", res.message, res.data);
+      // The banner sits behind this modal's overlay; repeat the message here.
+      let err = box.querySelector(".g-err");
+      if (!err) {
+        err = document.createElement("div");
+        err.className = "g-err";
+        err.setAttribute("role", "alert");
+        box.appendChild(err);
+      }
+      err.textContent = res.message;
+      busy = false;
+      sync();
+      loadBrowse({ preserveBanner: true });
+      onDone(false, res.data);
+      return;
+    }
+    showOk("Updated the groups of " + ids.length + " memorie(s).");
+    state.selected.clear();
+    loadBrowse();
+    onDone(true, res.data);
+  });
+  return box;
 }
 
 function renderRow(host, m) {
@@ -1173,6 +1383,7 @@ async function loadStats() {
   }
   const s = res.data || {};
   state.stats = s;
+  if (Array.isArray(s.configured_groups)) state.catalog = s.configured_groups.map(String);
   statsCards.textContent = "";
   const counts = [
     [typeLabel("tool_usage"), s.tool_usage_count ?? 0],

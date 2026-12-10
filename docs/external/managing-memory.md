@@ -221,21 +221,22 @@ The same 10 MiB, 10,000-item and 64-level limits described under [Bundle size li
 
 ## Memory-Administration Tools for the Assistant
 
-For deeper curation than a one-shot import, SQL Lens can expose a set of memory-administration tools to the connected assistant. Set `allow_admin_tools = true` in the `[memory]` section (or `SQLLENS_MEMORY__ALLOW_ADMIN_TOOLS=1`) to enable them. They are off by default. Once enabled, the assistant can list, inspect, add, delete, clear, export and summarize the saved memory through the same connection it uses to answer questions.
+For deeper curation than a one-shot import, SQL Lens can expose a set of memory-administration tools to the connected assistant. Set `allow_admin_tools = true` in the `[memory]` section (or `SQLLENS_MEMORY__ALLOW_ADMIN_TOOLS=1`) to enable them. They are off by default. Once enabled, the assistant can list, inspect, add, regroup, delete, clear, export and summarize the saved memory through the same connection it uses to answer questions.
 
-The seven tools are:
+The eight tools are:
 
 - **List memories**: returns the saved entries, newest first, with a total count. Each entry shows its groups. You can filter to question-and-answer pairs or free-form notes, and limit how many are returned.
 - **Get memory**: returns a single entry by its identifier, with its groups.
 - **Delete memory**: removes a single entry by its identifier.
 - **Clear memories**: removes all entries, or only one kind, and reports how many were deleted.
 - **Add memories**: bulk-adds curated question-and-answer pairs and free-form notes, which may carry `groups`, merging duplicates as an import does and reporting how many entries it updated. If any entry fails, the tool reports an error to the assistant rather than a success, and lists which entries failed.
+- **Update memory groups**: adds or removes groups on up to 1,000 saved entries in one call, or removes all their groups, keeping each entry's identifier, hit count and dates. It starts from the groups stored when it runs. Each group it adds must be listed in some rule set's `memory_groups`; a group it removes need not be. An entry left with no groups is untagged, so every rule set can read it. The whole call is refused, with nothing changed, for an unknown identifier, a group no rule set lists, or (unless it removes all groups) an entry whose stored groups are damaged.
 - **Export memories**: returns the saved memory as a JSON or CSV blob. The JSON form can be fed straight back into the add tool. The JSON form keeps each entry's groups. If the export would leave anything out, for example free-form notes or groups in a CSV export, the tool reports it as an error so a partial backup is never mistaken for a complete one. CSV formula-prefix additions produce a nonfatal warning; they do not set the dropped-record `lossy` flag.
-- **Memory statistics**: returns counts of each kind of entry, how often saved patterns were reused in the last 30 days, and the most-reused patterns. With a rule-set file configured, it also counts entries whose groups no rule set lists, which no request can read.
+- **Memory statistics**: returns counts of each kind of entry, how often saved patterns were reused in the last 30 days, and the most-reused patterns. With a rule-set file configured, it also counts entries whose groups no rule set lists, which no request can read. It also lists the group names the rule sets configure.
 
 Each entry has a stable identifier you can pass to the get and delete tools. SQL Lens connects to a single database per instance, so although the tools accept a data-source identifier for compatibility, the value does not change which database is used.
 
-**Note:** The tools that change memory (delete, clear and add) refuse to run when the server requires no authentication. To use them, configure authentication (see the [Configuration reference](configuration.md#section-auth)), or set `auth.insecure` to acknowledge that the server runs on a closed, trusted network.
+**Note:** The tools that change memory (delete, clear, add and update groups) refuse to run when the server requires no authentication. To use them, configure authentication (see the [Configuration reference](configuration.md#section-auth)), or set `auth.insecure` to acknowledge that the server runs on a closed, trusted network.
 
 **Warning:** Leave `allow_admin_tools` off unless you trust every client that can reach the server. These tools can read and permanently delete the saved memory, and adding entries can influence the SQL that SQL Lens generates for future questions.
 
@@ -247,16 +248,16 @@ memory directory; Chroma does not support that deployment.
 
 ### Interactive Memory-Administration Panel
 
-When `allow_admin_tools` is enabled, SQL Lens also ships a packaged interactive panel that compatible assistants can render inline alongside the chat. The panel groups the seven tools into four sections:
+When `allow_admin_tools` is enabled, SQL Lens also ships a packaged interactive panel that compatible assistants can render inline alongside the chat. The panel groups the eight tools into four sections:
 
-- **Browse**: lists saved memories newest first with a search filter and a row-detail view that exposes a per-row delete action. A groups column shows each memory's [memory groups](#memory-groups) (`untagged` when it has none, `⚠ unreadable` when its stored group list is damaged), the row-detail view shows its groups, and a groups filter lists only the memories in one or more chosen groups, untagged memories or unreadable ones. The filter covers the memories Browse has loaded (the newest 1,000 of the selected type).
+- **Browse**: lists saved memories newest first with a search filter and a row-detail view that exposes a per-row delete action and an edit control for the memory's groups. A checkbox on each row selects it, and a "Change groups" action changes the groups of every selected memory in one step. Every groups change asks for confirmation first, because a memory left with no groups becomes readable by every rule set. A groups column shows each memory's [memory groups](#memory-groups) (`untagged` when it has none, `⚠ unreadable` when its stored group list is damaged), the row-detail view shows its groups, and a groups filter lists only the memories in one or more chosen groups, untagged memories or unreadable ones. The filter covers the memories Browse has loaded (the newest 1,000 of the selected type).
 - **Import**: accepts a pasted or uploaded JSON bundle and adds it through the same add-memories path as the tool, where a duplicate is not saved again: its groups are added to every entry it matches and it is counted as updated, and a duplicate that changes nothing is skipped (see the duplicate rule above). Any failures are surfaced as an explicit error.
 - **Stats**: shows count cards for each kind of entry and a top-hits chart for the last 30 days.
 - **Danger zone**: exposes export (JSON or CSV), delete one memory by identifier, and clear all or one type. Destructive actions are gated by a type-`CLEAR`-to-confirm box for clear-all and a click-to-confirm dialog for every delete.
 
 The panel runs entirely through your assistant: it makes no direct network connection to the SQL Lens server, so it renders identically whether your assistant reaches SQL Lens directly or through a private proxy. The panel is only advertised when `allow_admin_tools` is enabled, the destructive actions still require authentication (or `auth.insecure = true`) just like the underlying tools, and partial imports or lossy exports are surfaced as an explicit error rather than as a silent success.
 
-**Note:** The interactive panel is supported only by assistants that render MCP App widgets (currently Claude Desktop and claude.ai). Every other assistant continues to use the seven memory-administration tools exactly as before, with no configuration change required on your side.
+**Note:** The interactive panel is supported only by assistants that render MCP App widgets (currently Claude Desktop and claude.ai). Every other assistant continues to use the eight memory-administration tools exactly as before, with no configuration change required on your side.
 
 ## See Also
 

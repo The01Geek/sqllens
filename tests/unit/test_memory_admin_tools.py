@@ -3,7 +3,7 @@
 
 """The memory-administration MCP tools, gated by SQLLENS_MEMORY__ALLOW_ADMIN_TOOLS.
 
-These tools (list/get/delete/clear/add/export/stats) curate the training set.
+These tools (list/get/delete/clear/add/update groups/export/stats) curate the training set.
 The destructive subset additionally refuses to run on an unauthenticated
 endpoint. The tool closures are invoked directly via the tool manager's ``.fn``
 (the established pattern in test_server.py): MCPServer.call_tool converts the
@@ -37,6 +37,7 @@ _ADMIN_TOOLS = {
     "delete_memory",
     "clear_memories",
     "add_memories",
+    "update_memory_groups",
     "export_memories",
     "get_memory_stats",
 }
@@ -87,7 +88,7 @@ async def test_admin_tools_present_when_enabled(tmp_path) -> None:
 # --- Self-driving memory-admin widget resource (#188) ------------------------
 #
 # The widget URI is registered only inside the same `allow_admin_tools` gate
-# as the seven backing tools, so a host never advertises a panel it cannot
+# as its backing tools, so a host never advertises a panel it cannot
 # power. The two tests below pin: (a) the gate works in both directions, and
 # (b) the served HTML is the inlined, self-contained payload.
 
@@ -534,6 +535,7 @@ async def test_destructive_tools_blocked_without_auth(tmp_path, monkeypatch) -> 
         ("add_memories", {"sql_pairs": [{"question": "q", "sql": "SELECT 1"}]}),
         ("delete_memory", {"memory_id": "x"}),
         ("clear_memories", {}),
+        ("update_memory_groups", {"memory_ids": ["x"], "clear": True}),
     ):
         with pytest.raises(ToolError) as excinfo:
             await _fn(mcp, name)(data_source_id=_DSID, **kwargs)

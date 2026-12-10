@@ -57,6 +57,36 @@ def with_added_groups(metadata: Mapping[str, Any], groups: Iterable[str]) -> dic
     return merged
 
 
+def changed_groups(
+    metadata: Mapping[str, Any],
+    *,
+    clear: bool,
+    remove: Iterable[str],
+    add: Iterable[str],
+) -> list[str]:
+    """The groups a record lists after clearing (if ``clear``), then removing, then adding."""
+    removed = set(remove)
+    kept = [] if clear else [g for g in record_groups(metadata) if g not in removed]
+    return normalize_groups([*kept, *add])
+
+
+def with_groups(metadata: Mapping[str, Any], groups: Iterable[str]) -> dict[str, Any]:
+    """An ``update`` metadata dict that sets the record's groups to exactly ``groups``.
+
+    For no groups both keys are set to ``None``: ChromaDB's ``update`` keeps a key
+    the dict leaves out and deletes one set to ``None``, so leaving them out would
+    keep the record tagged.
+    """
+    updated = {k: v for k, v in metadata.items() if k not in (_GROUPS_KEY, _TAGGED_KEY)}
+    updated.update(group_metadata(groups) or {_GROUPS_KEY: None, _TAGGED_KEY: None})
+    return updated
+
+
+def wire_groups(metadata: Mapping[str, Any]) -> list[str] | None:
+    """The groups the admin tools report: ``None`` for a tagged record with no readable group."""
+    return record_groups(metadata) or (None if is_tagged(metadata) else [])
+
+
 def record_groups(metadata: Mapping[str, Any]) -> list[str]:
     """The groups a stored record lists; ``[]`` when it is untagged.
 

@@ -252,7 +252,7 @@ A set with no `memory_groups` reads untagged records only. The filter runs insid
 
 `sqllens verify-memory` under `--rule-set S` reads exactly what a `query_database` request under `S` reads.
 
-Every group a memory import names must be listed in some rule set's `memory_groups`; an import naming any other group is refused and changes nothing. The `get_memory_stats` administration tool reports, as `unretrievable_count`, how many records list only groups that no rule set names; no request can read those records. The `get_access_rules` tool lists each set's `memory_groups`.
+Every group a memory import names must be listed in some rule set's `memory_groups`; an import naming any other group is refused and changes nothing. The same holds for each group the `update_memory_groups` administration tool adds to a memory; a group it removes need not be. The `get_memory_stats` administration tool reports, as `unretrievable_count`, how many records list only groups that no rule set names; no request can read those records. The `get_access_rules` tool lists each set's `memory_groups`.
 
 ## Verifying Memory Under a Rule Set
 
