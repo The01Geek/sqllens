@@ -1,0 +1,1154 @@
+[
+  {
+    "id": "VC-1",
+    "category": "dependency_interaction",
+    "claim": "admin.update_memory_groups calls MemoryStore.update_groups(memory_ids, clear=..., remove=..., add=...) and expects a result object exposing a `mismatched` list and a `groups` mapping.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/memory/admin.py",
+    "source_line": 399,
+    "source_line_end": 401,
+    "verify_against": "The update_groups method and its return type in src/sqllens/memory/store.py",
+    "verify_hint": "Check `MemoryStore.update_groups` in `src/sqllens/memory/store.py`: the keyword names `clear`/`remove`/`add` and the returned dataclass fields `mismatched` and `groups`.",
+    "claim_signature": "dependency_interaction:admin.py:update-groups-call-signature:399",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-2",
+    "category": "data_format_assumption",
+    "claim": "result.groups is keyed by every id in the caller's memory_ids, so indexing result.groups[memory_id] for each requested id cannot raise KeyError.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/memory/admin.py",
+    "source_line": 402,
+    "source_line_end": 407,
+    "verify_against": "How update_groups populates its groups mapping in src/sqllens/memory/store.py",
+    "verify_hint": "Check that `MemoryStore.update_groups` in `src/sqllens/memory/store.py` fills `groups` for every requested id, including ids that mismatched or were missing at read-back.",
+    "claim_signature": "data_format_assumption:admin.py:groups-mapping-complete:402",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-3",
+    "category": "dependency_interaction",
+    "claim": "The helpers `changed_groups` and `with_groups` are the names the store's group-update path imports and calls with these keyword-only parameters (clear, remove, add).",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/_memory_groups.py",
+    "source_line": 60,
+    "source_line_end": 82,
+    "verify_against": "Callers of these helpers in src/sqllens/memory/store.py",
+    "verify_hint": "Grep for `changed_groups` and `with_groups` in `src/sqllens/memory/store.py` (the PR body calls the helper `with_changed_groups`) and compare the call keywords.",
+    "claim_signature": "dependency_interaction:_memory_groups.py:group-helper-names:60",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-4",
+    "category": "dependency_interaction",
+    "claim": "Setting metadata keys to None in a ChromaDB collection `update` deletes those keys, while omitting a key leaves its stored value in place, so writing {memory_groups: None, memory_tagged: None} untags a record.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/_memory_groups.py",
+    "source_line": 81,
+    "verify_against": "ChromaDB's collection.update metadata semantics at the version pinned in requirements.txt, and the write path that consumes this dict",
+    "verify_hint": "Check the pinned chromadb version in `requirements.txt`/`pyproject.toml` and the caller of `with_groups` in `src/sqllens/memory/store.py` (does it reach `collection.update` or `collection.upsert`?).",
+    "claim_signature": "dependency_interaction:_memory_groups.py:none-deletes-metadata-key:81",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-5",
+    "category": "absolute_claim",
+    "claim": "The docstring asserts ChromaDB's update always keeps a key the dict leaves out and always deletes one set to None.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "For no groups both keys are set to ``None``: ChromaDB's ``update`` keeps a key\n    the dict leaves out and deletes one set to ``None``, so leaving them out would\n    keep the record tagged.",
+    "source_file": "src/sqllens/_memory_groups.py",
+    "source_line": 75,
+    "source_line_end": 78,
+    "verify_against": "ChromaDB update behavior for None metadata values at the pinned version",
+    "verify_hint": "Falsifying input: a record updated with memory_groups=None on the pinned chromadb (see `requirements.txt`) where the key survives or the update raises; check ChromaDB's metadata validation for None values.",
+    "claim_signature": "absolute_claim:_memory_groups.py:chromadb-none-delete-doc:75",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-6",
+    "category": "data_format_assumption",
+    "claim": "wire_groups(metadata) returns exactly what the previous inline expression returned for _record_to_wire's `groups` field: the record's groups, None for a tagged record with no readable group, [] for untagged.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/_memory_groups.py",
+    "source_line": 85,
+    "source_line_end": 87,
+    "verify_against": "The base-revision expression in _record_to_wire and the list_memories/get_memory wire contract",
+    "verify_hint": "Compare `wire_groups` with the `record_groups(metadata) or (None if is_tagged(metadata) else [])` expression now at `_record_to_wire` in `src/sqllens/memory/admin.py` line 119.",
+    "claim_signature": "data_format_assumption:_memory_groups.py:wire-groups-equivalence:85",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-7",
+    "category": "api_contract",
+    "claim": "get_memory_stats' two new fields are named `configured_groups` and `rule_sets_configured` and are the names the widget and the server's stats handler read.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/memory/admin.py",
+    "source_line": 529,
+    "source_line_end": 530,
+    "verify_against": "The get_memory_stats handler in src/sqllens/server.py and the stats consumer in src/sqllens/ui/memory_admin.html",
+    "verify_hint": "Grep `configured_groups` and `rule_sets_configured` in `src/sqllens/server.py` and `src/sqllens/ui/memory_admin.html`.",
+    "claim_signature": "api_contract:admin.py:stats-catalog-field-names:529",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-8",
+    "category": "data_format_assumption",
+    "claim": "`known_groups` is a Collection[str] or None such that `sorted(known_groups or ())` yields the sorted configured group names and an empty known_groups set is reported identically to None by configured_groups while rule_sets_configured still distinguishes them.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/memory/admin.py",
+    "source_line": 529,
+    "source_line_end": 530,
+    "verify_against": "What the server passes as known_groups (configured_groups(cfg) / loaded rule sets)",
+    "verify_hint": "Check how `known_groups` is computed for `get_memory_stats` in `src/sqllens/server.py` and whether a loaded rule-set file with no memory_groups yields an empty collection.",
+    "claim_signature": "data_format_assumption:admin.py:known-groups-empty-vs-none:529",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-9",
+    "category": "dependency_interaction",
+    "claim": "update_memory_groups receives `known_groups` as a non-optional Collection[str] (not None) from its caller, so `set(add).difference(known_groups)` rejects every add name when no rule-set file is configured.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/memory/admin.py",
+    "source_line": 366,
+    "verify_against": "The update_memory_groups registration in src/sqllens/server.py and configured_groups(cfg)",
+    "verify_hint": "Check the `update_memory_groups` tool handler in `src/sqllens/server.py` and the `configured_groups` helper it passes (returns [] vs None without a rule-set file).",
+    "claim_signature": "dependency_interaction:admin.py:known-groups-not-optional:366",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-10",
+    "category": "api_contract",
+    "claim": "MemoryGroupsUpdateError and MemoryGroupsVerifyError are the exception types the server's update_memory_groups handler catches and turns into an isError payload carrying `error` and `memory_ids`.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/memory/admin.py",
+    "source_line": 75,
+    "source_line_end": 93,
+    "verify_against": "The update_memory_groups handler's except clauses in src/sqllens/server.py",
+    "verify_hint": "Check which exceptions the `update_memory_groups` handler in `src/sqllens/server.py` catches, including the store's missing-id/unreadable-groups errors raised from `MemoryStore.update_groups`.",
+    "claim_signature": "api_contract:admin.py:groups-error-types-handled:75",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-10"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-11",
+    "category": "absolute_claim",
+    "claim": "Every MemoryGroupsUpdateError message ends with the assertion that no memory's groups were changed.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "f\"Memory groups update refused: {reason} No memory's groups were changed.\"",
+    "source_file": "src/sqllens/memory/admin.py",
+    "source_line": 80,
+    "verify_against": "Every raise site of MemoryGroupsUpdateError and the store's write ordering",
+    "verify_hint": "Falsifying input: a call that raises this error after `MemoryStore.update_groups` has written some record; check whether any MemoryGroupsUpdateError is raised post-write in `src/sqllens/memory/store.py` or `server.py`.",
+    "claim_signature": "absolute_claim:admin.py:no-groups-changed-message:80",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-11"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-12",
+    "category": "test_mock_alignment",
+    "claim": "The preview mock's update_memory_groups success payload {\"memories\": [{memory_id, groups}]} and ordering match what the real server tool returns.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "scripts/memory_admin_preview.html",
+    "source_line": 173,
+    "verify_against": "admin.update_memory_groups return shape and the server handler's json.dumps",
+    "verify_hint": "Compare with `update_memory_groups` in `src/sqllens/memory/admin.py` (lines 402-407) and its handler in `src/sqllens/server.py`.",
+    "claim_signature": "test_mock_alignment:memory_admin_preview.html:update-groups-success-shape:173",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-12"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-13",
+    "category": "test_mock_alignment",
+    "claim": "The preview mock's refusal payloads ({error, memory_ids} with isError) match the real server's refusal payload shape and the keys the widget reads.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "scripts/memory_admin_preview.html",
+    "source_line": 164,
+    "source_line_end": 168,
+    "verify_against": "The _json_error payload the server builds for update_memory_groups",
+    "verify_hint": "Check the `update_memory_groups` error payload built in `src/sqllens/server.py` (`_json_error`) and how `src/sqllens/ui/memory_admin.html` reads `error`/`memory_ids`.",
+    "claim_signature": "test_mock_alignment:memory_admin_preview.html:update-groups-error-shape:164",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-13"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-14",
+    "category": "test_mock_alignment",
+    "claim": "The preview mock refuses on the same conditions and in the same order as the server (missing ids, unlisted add names, unreadable groups without clear), and omits no refusal the widget's flows exercise (empty memory_ids, duplicate ids, nothing-to-do, name in both add and remove).",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "scripts/memory_admin_preview.html",
+    "source_line": 156,
+    "source_line_end": 174,
+    "verify_against": "The validation order in admin.update_memory_groups and MemoryStore.update_groups",
+    "verify_hint": "Compare with `update_memory_groups` in `src/sqllens/memory/admin.py` lines 377-401 and the store's missing/unreadable checks in `src/sqllens/memory/store.py`.",
+    "claim_signature": "test_mock_alignment:memory_admin_preview.html:refusal-case-parity:156",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-14"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-15",
+    "category": "test_mock_alignment",
+    "claim": "The preview mock's get_memory_stats result now carries unretrievable_count, configured_groups and rule_sets_configured with the types the real tool returns.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "scripts/memory_admin_preview.html",
+    "source_line": 224,
+    "source_line_end": 226,
+    "verify_against": "The get_memory_stats return dict in src/sqllens/memory/admin.py",
+    "verify_hint": "Compare with `get_memory_stats` in `src/sqllens/memory/admin.py` lines 524-532.",
+    "claim_signature": "test_mock_alignment:memory_admin_preview.html:stats-fields-parity:224",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-15"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-16",
+    "category": "test_mock_alignment",
+    "claim": "The preview mock leaves a cleared memory with `groups: []`, matching what the real tool and list_memories report for an untagged record (rather than null).",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "scripts/memory_admin_preview.html",
+    "source_line": 169,
+    "source_line_end": 172,
+    "verify_against": "wire_groups in src/sqllens/_memory_groups.py and the store's read-back",
+    "verify_hint": "Compare with `wire_groups` in `src/sqllens/_memory_groups.py` line 85 and the groups value `MemoryStore.update_groups` returns for an untagged result.",
+    "claim_signature": "test_mock_alignment:memory_admin_preview.html:cleared-groups-empty-list:169",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-16"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-17",
+    "category": "absolute_claim",
+    "claim": "The release note asserts the tool keeps each memory's id, hit count and dates, and that an unknown id, an unlisted added name, or (without clear) a memory with unreadable groups refuses the whole call with nothing written.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "stored when it runs, and keeps each memory's id, hit count and dates. Each added\nname must be listed in some rule set's `memory_groups`; a removed name need not\nbe. A memory left with no groups is untagged and readable by every\nrule set. An unknown id, an unlisted added name, or (without `clear`) a memory\nwhose groups are unreadable refuses the whole call with nothing written.",
+    "source_file": "changelog.d/449.added.md",
+    "source_line": 3,
+    "source_line_end": 8,
+    "verify_against": "MemoryStore.update_groups and admin.update_memory_groups behavior",
+    "verify_hint": "Falsifying input: a batch whose second id is unknown or unreadable after the first id was already written; check the ordering of checks and writes in `MemoryStore.update_groups` in `src/sqllens/memory/store.py`, and that `with_groups` preserves hit_count/timestamp keys.",
+    "claim_signature": "absolute_claim:449.added.md:nothing-written-and-metadata-kept:3",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-17"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-18",
+    "category": "absolute_claim",
+    "claim": "The external doc asserts the whole call is refused with nothing changed for an unknown identifier, a group no rule set lists, or (unless it removes all groups) an entry whose stored groups are damaged, and that an entry left with no groups is readable by every rule set.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The whole call is refused, with nothing changed, for an unknown identifier, a group no rule set lists, or (unless it removes all groups) an entry whose stored groups are damaged.",
+    "source_file": "docs/external/managing-memory.md",
+    "source_line": 233,
+    "verify_against": "admin.update_memory_groups and MemoryStore.update_groups",
+    "verify_hint": "Falsifying input: a mixed batch where one entry has damaged groups and clear is false — check whether `MemoryStore.update_groups` in `src/sqllens/memory/store.py` validates all records before any write.",
+    "claim_signature": "absolute_claim:managing-memory.md:refusal-nothing-changed:233",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-18"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-19",
+    "category": "absolute_claim",
+    "claim": "The external doc asserts that update groups, like delete/clear/add, refuses to run when the server requires no authentication.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "**Note:** The tools that change memory (delete, clear, add and update groups) refuse to run when the server requires no authentication.",
+    "source_file": "docs/external/managing-memory.md",
+    "source_line": 239,
+    "verify_against": "_require_write_auth usage in src/sqllens/server.py",
+    "verify_hint": "Falsifying input: a call with auth.mode='none' and no auth.insecure — check that the `update_memory_groups` handler in `src/sqllens/server.py` calls `_require_write_auth` before any store work.",
+    "claim_signature": "absolute_claim:managing-memory.md:update-groups-write-auth:239",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-19"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-20",
+    "category": "absolute_claim",
+    "claim": "The external doc asserts the panel's Browse section has a per-row selection checkbox, a \"Change groups\" action over every selected memory, a detail-view groups edit control, and that every groups change asks for confirmation first.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "A checkbox on each row selects it, and a \"Change groups\" action changes the groups of every selected memory in one step. Every groups change asks for confirmation first, because a memory left with no groups becomes readable by every rule set.",
+    "source_file": "docs/external/managing-memory.md",
+    "source_line": 253,
+    "verify_against": "The widget source src/sqllens/ui/memory_admin.html",
+    "verify_hint": "Falsifying input: a save from the detail-view editor — check whether every `update_memory_groups` call site in `src/sqllens/ui/memory_admin.html` goes through the confirmation dialog.",
+    "claim_signature": "absolute_claim:managing-memory.md:every-change-confirmed:253",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-20"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-21",
+    "category": "absolute_claim",
+    "claim": "The configuration reference asserts allow_admin_tools exposes exactly eight memory-administration tools and that delete, clear, add and change groups are the ones refusing an unauthenticated server.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "When set to `true`, SQL Lens exposes eight memory-administration tools to the connected assistant for inspecting and curating the saved memory: list, get, delete, clear, add, change groups, export and statistics.",
+    "source_file": "docs/external/configuration.md",
+    "source_line": 85,
+    "verify_against": "The if cfg.memory.allow_admin_tools block in src/sqllens/server.py",
+    "verify_hint": "Count the tools registered inside `if cfg.memory.allow_admin_tools:` in `src/sqllens/server.py` and which call `_require_write_auth`.",
+    "claim_signature": "absolute_claim:configuration.md:eight-admin-tools-count:85",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-21"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-22",
+    "category": "absolute_claim",
+    "claim": "The internal doc asserts the admin_write_lock serializes delete_memory, clear_memories, add_memories and update_memory_groups, and that list/get/export/stats take no lock.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "- **A single `admin_write_lock` (`asyncio.Lock`)** serializes the mutating tools (`delete_memory` / `clear_memories` / `add_memories` / `update_memory_groups`) so concurrent calls can't race the dedup baseline or each other's deletes.",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 489,
+    "verify_against": "The admin_write_lock acquisitions in src/sqllens/server.py",
+    "verify_hint": "Falsifying input: an update_memory_groups call concurrent with add_memories — check that the `update_memory_groups` handler in `src/sqllens/server.py` acquires `admin_write_lock` around the store call.",
+    "claim_signature": "absolute_claim:tools.md:admin-write-lock-members:489",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-22"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-23",
+    "category": "absolute_claim",
+    "claim": "The internal doc asserts the seven admin tools other than add_memories each pass their whole synchronous memory.admin function to run_memory_call as one call, and that update_groups is one of MemoryStore's own synchronous Chroma-direct methods.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The seven admin tools other than `add_memories` pass their whole synchronous `memory.admin` function as one call;",
+    "source_file": "docs/internal/agent/memory.md",
+    "source_line": 152,
+    "verify_against": "The run_memory_call usage in each admin tool handler in src/sqllens/server.py",
+    "verify_hint": "Falsifying input: the update_memory_groups handler — check whether it passes `admin.update_memory_groups` whole to `run_memory_call` or splits validation from `store.update_groups`.",
+    "claim_signature": "absolute_claim:memory.md:seven-tools-one-call:152",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-23"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-24",
+    "category": "absolute_claim",
+    "claim": "The rule-sets doc asserts each group update_memory_groups adds must be listed in some rule set's memory_groups while a group it removes need not be.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The same holds for each group the `update_memory_groups` administration tool adds to a memory; a group it removes need not be.",
+    "source_file": "docs/external/rule-sets.md",
+    "source_line": 255,
+    "verify_against": "The known_groups check in admin.update_memory_groups",
+    "verify_hint": "Falsifying input: remove=['unlisted'] with no rule-set file — check lines 386-398 of `src/sqllens/memory/admin.py` and the store's remove path.",
+    "claim_signature": "absolute_claim:rule-sets.md:add-names-must-be-listed:255",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-24"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-25",
+    "category": "dependency_interaction",
+    "claim": "`collection.get(ids=..., include=[\"metadatas\"])` returns a mapping whose \"ids\" and \"metadatas\" lists are positionally aligned and omit ids the store does not hold, so `_metadatas_by_id` can detect missing ids by absence.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/memory/store.py",
+    "source_line": 180,
+    "source_line_end": 187,
+    "verify_against": "ChromaDB collection API as used elsewhere in this module",
+    "verify_hint": "Compare with `MemoryStore.add_groups` and `dedup_entries` in `src/sqllens/memory/store.py`, which read `got.get(\"ids\")`/`got.get(\"metadatas\")` from the same `collection.get` call",
+    "claim_signature": "dependency_interaction:store.py:chroma-get-ids-metadatas-aligned:180",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-26",
+    "category": "dependency_interaction",
+    "claim": "`collection.update(ids=..., metadatas=[...])` with a metadata value of `None` deletes that key, so `with_groups` writing `memory_groups: None` / `memory_tagged: None` untags the record rather than storing nulls.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/memory/store.py",
+    "source_line": 336,
+    "source_line_end": 337,
+    "verify_against": "ChromaDB update semantics and `with_groups`",
+    "verify_hint": "Check `with_groups` in `src/sqllens/_memory_groups.py` and the installed ChromaDB `Collection.update` metadata-merge behavior",
+    "claim_signature": "dependency_interaction:store.py:update-none-deletes-key:336",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-27",
+    "category": "dependency_interaction",
+    "claim": "`changed_groups(metadata, clear=..., remove=..., add=...)` and `wire_groups(metadata)` exist in `sqllens._memory_groups` with those keyword-only parameters and return a sorted `list[str]` / `list[str] | None` respectively.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/memory/store.py",
+    "source_line": 329,
+    "source_line_end": 335,
+    "verify_against": "src/sqllens/_memory_groups.py",
+    "verify_hint": "Check `changed_groups`, `with_groups` and `wire_groups` in `src/sqllens/_memory_groups.py`",
+    "claim_signature": "dependency_interaction:store.py:memory-groups-helper-signatures:329",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-28",
+    "category": "data_format_assumption",
+    "claim": "Read-back comparison `wire_groups(read[i]) != groups[i]` assumes the value `wire_groups` derives from freshly stored metadata is comparable element-for-element with the sorted list `changed_groups` computed, for both the untagged (`[]`) and tagged cases.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/memory/store.py",
+    "source_line": 338,
+    "source_line_end": 340,
+    "verify_against": "src/sqllens/_memory_groups.py normalization",
+    "verify_hint": "Check that `wire_groups`/`record_groups` return the same ordering and deduplication as `normalize_groups` used by `changed_groups` in `src/sqllens/_memory_groups.py`",
+    "claim_signature": "data_format_assumption:store.py:readback-groups-comparable:338",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-29",
+    "category": "absolute_claim",
+    "claim": "`update_groups` raises `MissingMemoriesError` or (without `clear`) `UnreadableMemoryGroupsError` before anything at all is written.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Reads, computes and writes in this one call, so it starts from the groups\n        stored when it runs. Raises :class:`MissingMemoriesError` or (without\n        ``clear``) :class:`UnreadableMemoryGroupsError` before writing anything.",
+    "source_file": "src/sqllens/memory/store.py",
+    "source_line": 316,
+    "source_line_end": 321,
+    "verify_against": "the body of `MemoryStore.update_groups`",
+    "verify_hint": "Trace `MemoryStore.update_groups` in `src/sqllens/memory/store.py`: an input where the `collection.get` itself raises, or where an id is unreadable and `clear` is true, should still write nothing before the refusal",
+    "claim_signature": "absolute_claim:store.py:refuses-before-any-write:316",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-30",
+    "category": "absolute_claim",
+    "claim": "`GroupsUpdate.mismatched` holds each id that was missing at read-back or whose groups differed from `groups[id]`.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "``mismatched`` holds each id that was missing at read-back or whose groups\n    differed from ``groups[id]``.",
+    "source_file": "src/sqllens/memory/store.py",
+    "source_line": 156,
+    "source_line_end": 163,
+    "verify_against": "the `mismatched` comprehension in `MemoryStore.update_groups`",
+    "verify_hint": "Check the final two lines of `MemoryStore.update_groups` in `src/sqllens/memory/store.py`, including a record returned by `collection.get` with non-dict metadata (which `_metadatas_by_id` turns into `{}`)",
+    "claim_signature": "absolute_claim:store.py:mismatched-contents:156",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-31",
+    "category": "api_contract",
+    "claim": "`memory_admin.update_memory_groups` accepts the keyword arguments `memory_ids`, `add`, `remove`, `clear` and `known_groups` and returns a JSON-serializable `{\"memories\": [{\"memory_id\", \"groups\"}]}` object.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/server.py",
+    "source_line": 878,
+    "source_line_end": 886,
+    "verify_against": "src/sqllens/memory/admin.py",
+    "verify_hint": "Check `update_memory_groups` in `src/sqllens/memory/admin.py` against the `run_memory_call` invocation in `server.py`",
+    "claim_signature": "api_contract:server.py:admin-update-groups-signature:878",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-32",
+    "category": "api_contract",
+    "claim": "`configured_groups(cfg)` yields the same set of names that `get_memory_stats` reports as `configured_groups` (built from `cfg.rule_sets.loaded.memory_groups`), so a name the widget offers to add is accepted by the add validation.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/server.py",
+    "source_line": 885,
+    "verify_against": "`configured_groups` in `src/sqllens/memory/importer.py` and `cfg.rule_sets.loaded.memory_groups`",
+    "verify_hint": "Compare `configured_groups` in `src/sqllens/memory/importer.py` with `rule_sets.memory_groups` passed to `memory_admin.get_memory_stats` in `server.py`",
+    "claim_signature": "api_contract:server.py:add-catalog-matches-stats:885",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-33",
+    "category": "dependency_interaction",
+    "claim": "`MissingMemoriesError` and `UnreadableMemoryGroupsError` are importable from `sqllens.memory.store` and each exposes a `memory_ids` attribute; `memory_admin.MemoryGroupsUpdateError` and `MemoryGroupsVerifyError` exist and the latter exposes `memory_ids`.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/server.py",
+    "source_line": 887,
+    "source_line_end": 893,
+    "verify_against": "src/sqllens/memory/store.py and src/sqllens/memory/admin.py",
+    "verify_hint": "Check `MemoryGroupsUpdateError`/`MemoryGroupsVerifyError` near line 75 of `src/sqllens/memory/admin.py` and the two new exception classes in `src/sqllens/memory/store.py`",
+    "claim_signature": "dependency_interaction:server.py:groups-error-attrs:887",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-34",
+    "category": "api_contract",
+    "claim": "Catching `MemoryGroupsUpdateError` before `MissingMemoriesError`/`UnreadableMemoryGroupsError`/`MemoryGroupsVerifyError` assumes the class hierarchy does not make one of the latter a subclass of the former, so each refusal reaches its intended handler (and only `MemoryGroupsUpdateError` returns no `memory_ids` key).",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/server.py",
+    "source_line": 887,
+    "source_line_end": 899,
+    "verify_against": "the exception base classes in src/sqllens/memory/admin.py and store.py",
+    "verify_hint": "Check the base classes of `MemoryGroupsUpdateError`, `MemoryGroupsVerifyError` (admin.py) and `MissingMemoriesError` (LookupError) / `UnreadableMemoryGroupsError` (ValueError) in store.py",
+    "claim_signature": "api_contract:server.py:except-order-hierarchy:887",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-10"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-35",
+    "category": "absolute_claim",
+    "claim": "The tool docstring asserts that refused input, an unknown id, or (without `clear`) a memory with unreadable groups is an `isError` result with nothing written, that a failed write-auth check is likewise refused, that a read-back mismatch is an `isError` naming its id while other listed memories may have been written, and that any other failure raises an error naming no ids.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Refused input, an unknown id, or (without ``clear``) a\n            memory whose groups are unreadable is an ``isError`` result with\n            nothing written; so is a failed write-auth check. A memory missing or\n            different at read-back is an ``isError`` result naming its id, and\n            other listed memories may have been written. Any other failure\n            raises an error that names no ids.",
+    "source_file": "src/sqllens/server.py",
+    "source_line": 860,
+    "source_line_end": 873,
+    "verify_against": "the body of `update_memory_groups` in server.py and `_require_write_auth`",
+    "verify_hint": "Trace each handler in `update_memory_groups` in `src/sqllens/server.py`; note the write-auth path calls `_memory_write_auth()` outside the try and check whether that surfaces as an `isError` result or a raised ToolError",
+    "claim_signature": "absolute_claim:server.py:tool-docstring-error-contract:860",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-11"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-36",
+    "category": "absolute_claim",
+    "claim": "A memory left with no groups is untagged and readable by every rule set.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "A memory left with no groups is untagged,\n            readable by every rule set.",
+    "source_file": "src/sqllens/server.py",
+    "source_line": 866,
+    "source_line_end": 867,
+    "verify_against": "`scope_filter` in src/sqllens/_memory_groups.py and the rule-set retrieval scoping",
+    "verify_hint": "Check `scope_filter`/`_UNTAGGED` in `src/sqllens/_memory_groups.py` and the rule-set group scoping in `src/sqllens/safety/rule_sets.py`",
+    "claim_signature": "absolute_claim:server.py:untagged-readable-by-every-rule-set:866",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-12"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-37",
+    "category": "absolute_claim",
+    "claim": "The mutable list defaults are safe because the SDK's argument model copies them per call and the body never mutates them, and a `None` default would drop `default: []` from the published schema.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# The SDK's argument model copies these defaults per call, and the\n            # body never mutates them; a None default would drop \"default: []\"\n            # from the published schema.",
+    "source_file": "src/sqllens/server.py",
+    "source_line": 853,
+    "source_line_end": 858,
+    "verify_against": "the MCP SDK's tool argument-model construction and the generated input schema",
+    "verify_hint": "Check how the installed `mcp` SDK builds the per-tool pydantic argument model (tool manager / func metadata) and whether a shared list default can leak across calls; the schema side is pinned by `test_tool_is_listed_only_with_admin_tools`",
+    "claim_signature": "absolute_claim:server.py:mutable-default-copied-per-call:853",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-13"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-38",
+    "category": "absolute_claim",
+    "claim": "The read-only tools are list/get/export/stats and the destructive subset is delete/clear/add/update groups, which additionally refuses to run on an unauthenticated endpoint unless `auth.insecure` acknowledges a closed network.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# subset (delete/clear/add/update groups) additionally refuses to run on an unauthenticated\n    # endpoint unless auth.insecure acknowledges a closed network.",
+    "source_file": "src/sqllens/server.py",
+    "source_line": 634,
+    "source_line_end": 637,
+    "verify_against": "the tools registered inside the `allow_admin_tools` block",
+    "verify_hint": "Enumerate the `@_tool` definitions in the `cfg.memory.allow_admin_tools` block of `src/sqllens/server.py` and which call `_memory_write_auth()`",
+    "claim_signature": "absolute_claim:server.py:destructive-subset-list:634",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-14"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-39",
+    "category": "absolute_claim",
+    "claim": "`get_memory_stats` returns exactly the documented shape, with `configured_groups` the sorted names any rule set's `memory_groups` lists (`[]` without a rule-set file) and `rule_sets_configured` whether a rule-set file is loaded.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "``configured_groups`` is the sorted names any rule set's\n            ``memory_groups`` lists (``[]`` without a rule-set file);\n            ``rule_sets_configured`` is whether a rule-set file is loaded.",
+    "source_file": "src/sqllens/server.py",
+    "source_line": 951,
+    "source_line_end": 960,
+    "verify_against": "`get_memory_stats` in src/sqllens/memory/admin.py",
+    "verify_hint": "Check the returned dict of `get_memory_stats` in `src/sqllens/memory/admin.py` and `cfg.rule_sets.loaded.memory_groups`",
+    "claim_signature": "absolute_claim:server.py:stats-shape-doc:951",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-15"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-40",
+    "category": "api_contract",
+    "claim": "The widget's detail groups editor finds its host via the selector `#detailGroups .v`, which `renderRow` must create for every memory, including one whose `groups` value is `null` or whose metadata lacks the key.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "source_line": 1028,
+    "verify_against": "`renderRow` in the same file",
+    "verify_hint": "Check `renderRow` around the `grow.id = \"detailGroups\"` assignment in `src/sqllens/ui/memory_admin.html` and whether the row is emitted when `groups` is null or absent",
+    "claim_signature": "api_contract:memory_admin.html:detailgroups-selector:1028",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-16"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-41",
+    "category": "api_contract",
+    "claim": "The editor's `callTool(\"update_memory_groups\", {...})` result is consumed as `{isError, message, data}` with `data.memories[0].groups` on success, matching the widget's tool-call layer and the server's JSON body.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "source_line": 1166,
+    "source_line_end": 1192,
+    "verify_against": "the widget's `callTool` wrapper and the server tool's return value",
+    "verify_hint": "Check the `callTool` function in the tool-call layer of `src/sqllens/ui/memory_admin.html` against the `{\"memories\": [...]}` body returned by `update_memory_groups` in `src/sqllens/memory/admin.py`",
+    "claim_signature": "api_contract:memory_admin.html:calltool-result-shape:1166",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-17"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-42",
+    "category": "data_format_assumption",
+    "claim": "A Browse row's `groups` is an array for a readable memory and a non-array (null/absent) for an unreadable one, so `Array.isArray(m.groups)` distinguishes the unreadable case for both the bulk `remove` list and the detail editor's `unreadable` flag.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "source_line": 1038,
+    "source_line_end": 1041,
+    "verify_against": "`_record_to_wire` / `wire_groups` on the server",
+    "verify_hint": "Check `_record_to_wire` in `src/sqllens/memory/admin.py` and `wire_groups` in `src/sqllens/_memory_groups.py` for the values `groups` can take in `list_memories`/`get_memory`",
+    "claim_signature": "data_format_assumption:memory_admin.html:groups-array-or-null:1038",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-18"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-43",
+    "category": "absolute_claim",
+    "claim": "For an unreadable memory the editor always sends `clear: true`, which the server requires for such a memory, and offers no per-group removal.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "// `unreadable`: the memory's groups\n// cannot be read, so the form offers no per-group removal and always sends\n// clear: true, which the server requires for such a memory.",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "source_line": 1080,
+    "source_line_end": 1085,
+    "verify_against": "the `chosen()` clear expression in the same function and `UnreadableMemoryGroupsError`",
+    "verify_hint": "Check `clear: clearBox.checked || (unreadable && add.length > 0)` in `groupsEditor` for the case where an unreadable memory's editor is saved with no add selected, against the server's refusal in `MemoryStore.update_groups`",
+    "claim_signature": "absolute_claim:memory_admin.html:unreadable-always-clear:1080",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-19"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-44",
+    "category": "absolute_claim",
+    "claim": "The `busy` flag is true from a Save click until its call fails or is cancelled, so neither a second click nor a checkbox change can start a second call.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "// True from a Save click until its call fails or is cancelled, so neither a\n  // second click nor a checkbox change (sync) can start a second call.",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "source_line": 1143,
+    "source_line_end": 1145,
+    "verify_against": "the save handler and `sync` in `groupsEditor`",
+    "verify_hint": "Trace every `busy` assignment in `groupsEditor` in `src/sqllens/ui/memory_admin.html`, including the success path and an exception thrown by `callTool` or `confirmDialog`",
+    "claim_signature": "absolute_claim:memory_admin.html:busy-blocks-second-call:1143",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-20"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-45",
+    "category": "absolute_claim",
+    "claim": "The \"No memory groups are configured\" note is shown only on a successful `get_memory_stats` result with an empty list.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "// \"None configured\" only on a successful get_memory_stats with an empty list.",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "source_line": 1117,
+    "source_line_end": 1121,
+    "verify_against": "every assignment to `state.catalog` in the same file",
+    "verify_hint": "Check where `state.catalog` is set (the `Array.isArray(s.configured_groups)` line in the stats loader) and whether any error path can leave it as an empty array in `src/sqllens/ui/memory_admin.html`",
+    "claim_signature": "absolute_claim:memory_admin.html:none-configured-only-after-stats:1117",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-21"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-46",
+    "category": "absolute_claim",
+    "claim": "Without the `sel` cell's click `stopPropagation`, ticking the checkbox would also open the detail view.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "// Without this, ticking the box also opens the detail view.",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "source_line": 848,
+    "source_line_end": 849,
+    "verify_against": "the row-level click handler in `renderBrowse`",
+    "verify_hint": "Check the `tr.addEventListener(\"click\", () => openRow(...))` registration in `renderBrowse` in `src/sqllens/ui/memory_admin.html` and whether keyboard activation of the checkbox also bubbles",
+    "claim_signature": "absolute_claim:memory_admin.html:stoppropagation-needed:848",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-22"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-47",
+    "category": "api_contract",
+    "claim": "The widget header comment lists the memory-admin tools the widget drives as list_memories / get_memory / delete_memory / clear_memories / add_memories / update_memory_groups / export_memories / get_memory_stats.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "update_memory_groups / export_memories / get_memory_stats — see\n   src/sqllens/server.py).",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "source_line": 6,
+    "source_line_end": 9,
+    "verify_against": "the tools registered in the `allow_admin_tools` block of server.py",
+    "verify_hint": "Compare the comment list with the `@_tool` names in the memory-admin block of `src/sqllens/server.py`",
+    "claim_signature": "api_contract:memory_admin.html:widget-tool-list:6",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-23"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-48",
+    "category": "test_mock_alignment",
+    "claim": "The render test's `get_memory_stats` stub body (`tool_usage_count`, `text_count`, `total_hits_last_30d`, `top_hit_memories`, `configured_groups`, `rule_sets_configured`) matches the fields the real tool returns and the widget's stats pane reads.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_memory_admin_widget_render.py",
+    "source_line": 444,
+    "source_line_end": 448,
+    "verify_against": "`get_memory_stats` in src/sqllens/memory/admin.py",
+    "verify_hint": "Compare the stub's keys with the dict returned by `get_memory_stats` in `src/sqllens/memory/admin.py` (note `unretrievable_count`) and with the stats renderer in `src/sqllens/ui/memory_admin.html`",
+    "claim_signature": "test_mock_alignment:test_memory_admin_widget_render.py:stats-stub-shape:444",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-24"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-49",
+    "category": "test_mock_alignment",
+    "claim": "The render test's `update_memory_groups` stub returns `{memories: [{memory_id, groups}]}` on success and an `isError` result whose body is `{error: ...}`, matching what the server tool returns for both outcomes.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_memory_admin_widget_render.py",
+    "source_line": 451,
+    "source_line_end": 454,
+    "verify_against": "the `update_memory_groups` tool in src/sqllens/server.py and `_json_error_result`",
+    "verify_hint": "Compare the stub body with `memory_admin.update_memory_groups`'s return value and the `_json_error` payloads in `src/sqllens/server.py`",
+    "claim_signature": "test_mock_alignment:test_memory_admin_widget_render.py:update-stub-shape:451",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-25"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-50",
+    "category": "test_mock_alignment",
+    "claim": "`_put` writes a stored SQL-pair record the admin layer can read back: a 384-dimension embedding and the metadata keys `question`, `tool_name`, `args_json`, `timestamp`, `success`, `metadata_json`, `hit_count`, `last_hit_date` as the real `save_tool_usage` writes them.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_memory_groups_update.py",
+    "source_line": 61,
+    "source_line_end": 72,
+    "verify_against": "`ChromaAgentMemory.save_tool_usage` and the fake embeddings helper",
+    "verify_hint": "Check `save_tool_usage` in `src/sqllens/agent/integrations/chromadb/agent_memory.py` for the metadata keys and `patch_fake_embeddings` in `tests/unit/_memory_helpers.py` for the embedding dimension",
+    "claim_signature": "test_mock_alignment:test_memory_groups_update.py:put-record-shape:61",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-26"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-51",
+    "category": "dependency_interaction",
+    "claim": "The new test module's imports resolve: `_server_cfg(tmp_path, document_or_None)` from `tests.unit.test_memory_groups`, `example_document()` whose `rule_sets[0]` carries a `memory_groups` key, `build_test_config(path, allow_admin_tools=..., auth=...)`, and `ToolError` from `mcp.server.mcpserver.exceptions`.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_memory_groups_update.py",
+    "source_line": 15,
+    "source_line_end": 26,
+    "verify_against": "tests/unit/test_memory_groups.py, tests/unit/_rule_set_fixtures.py, tests/unit/_config_builders.py",
+    "verify_hint": "Check `_server_cfg` in `tests/unit/test_memory_groups.py`, `example_document` in `tests/unit/_rule_set_fixtures.py` and `build_test_config`'s keyword parameters in `tests/unit/_config_builders.py`",
+    "claim_signature": "dependency_interaction:test_memory_groups_update.py:test-helper-signatures:15",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-27"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-52",
+    "category": "dependency_interaction",
+    "claim": "A listed MCP tool object exposes `input_schema` as a dict with `properties` and `required`, so the tool-surface test can assert the published defaults.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_memory_groups_update.py",
+    "source_line": 108,
+    "source_line_end": 114,
+    "verify_against": "the installed `mcp` SDK's Tool model",
+    "verify_hint": "Check the `Tool` type returned by `MCPServer.list_tools()` in the installed `mcp` package for the `input_schema` attribute name",
+    "claim_signature": "dependency_interaction:test_memory_groups_update.py:tool-input-schema-attr:108",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-28"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "With `memory.allow_admin_tools` on, the server lists a tool `update_memory_groups` with arguments `data_source_id`, `memory_ids`, `add`, `remove` and `clear`. `add` and `remove` default to empty lists and `clear` defaults to false. With `memory.allow_admin_tools` off, the tool is not listed.",
+    "claim_signature": "issue-acceptance-1",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "source_file": "src/sqllens/server.py",
+    "source_line": 849,
+    "verify_hint": "Check the tool registration inside the `cfg.memory.allow_admin_tools` block of `src/sqllens/server.py` and `test_tool_is_listed_only_with_admin_tools` in `tests/unit/test_memory_groups_update.py`",
+    "id": "VC-53",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "A valid call starts from the groups stored when the call runs. For each listed memory it removes every group when `clear` is true, then removes each `remove` name, then adds each `add` name. It returns each memory's id and resulting group list.",
+    "claim_signature": "issue-acceptance-2",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "source_file": "src/sqllens/_memory_groups.py",
+    "source_line": 60,
+    "verify_hint": "Check `changed_groups` in `src/sqllens/_memory_groups.py` for the clear/remove/add order and `admin.update_memory_groups`' returned `memories` list.",
+    "id": "VC-54",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "A group added to a stored memory after a client read the memory survives a later `update_memory_groups` call that removes a different group from that memory. Each call reads, computes and writes its memories' groups in one memory-worker call, so an `import_memory` group merge never runs between that read and that write. `update_memory_groups` and `add_memories` never run at the same time.",
+    "claim_signature": "issue-acceptance-3",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "source_file": "src/sqllens/server.py",
+    "source_line": 877,
+    "verify_hint": "Check the `admin_write_lock` acquisition around `run_memory_call` in `src/sqllens/server.py` against the same lock in the `add_memories` tool, and that `MemoryStore.update_groups` does all of read/compute/write in one worker call",
+    "id": "VC-55",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "After a call leaves a memory with no groups, the stored record has neither the `memory_groups` key nor the `memory_tagged` key, and `list_memories` and `get_memory` return `groups: []` for it. A test on a real persistent ChromaDB store proves this by reading the record back.",
+    "claim_signature": "issue-acceptance-4",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "source_file": "src/sqllens/_memory_groups.py",
+    "source_line": 73,
+    "verify_hint": "Check `with_groups` and `wire_groups` in `src/sqllens/_memory_groups.py` plus the real-ChromaDB read-back test in `tests/unit/test_memory_groups_update.py`.",
+    "id": "VC-56",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "Every metadata key other than `memory_groups` and `memory_tagged` holds the same value after a call as before it, at minimum the hit count, last-hit date and timestamps.",
+    "claim_signature": "issue-acceptance-5",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "source_file": "src/sqllens/_memory_groups.py",
+    "source_line": 80,
+    "verify_hint": "Check that `with_groups` copies every other metadata key and how `MemoryStore.update_groups` in `src/sqllens/memory/store.py` passes that dict to Chroma (update vs upsert).",
+    "id": "VC-57",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The tool refuses the whole call with `isError`, and writes nothing to any listed memory, at minimum in each of these cases. It also refuses on any input no other criterion gives an outcome: - an `add` name that no rule set's `memory_groups` lists, which includes every `add` name when no rule-set file is configured; - a listed id that does not exist; - an empty `memory_ids`, or more than 1,000 ids; - a `memory_ids` list that repeats an id; - empty `add` and `remove` with `clear` false; - a name in both `add` and `remove`; - a listed memory whose groups are unreadable (`groups: null` in `list_memories`) when `clear` is false. The message names those ids. Each refusal message describes a groups update and does not contain \"bundle\" or \"Nothing was imported\".",
+    "claim_signature": "issue-acceptance-6",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "source_file": "src/sqllens/memory/admin.py",
+    "source_line": 377,
+    "verify_hint": "Check each MemoryGroupsUpdateError message in `update_memory_groups` (`src/sqllens/memory/admin.py`) and the store's missing-id/unreadable-groups error messages in `src/sqllens/memory/store.py`.",
+    "id": "VC-58",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "Removing a group that no rule set lists succeeds. Removing a name a listed memory does not hold succeeds and leaves that memory's groups as they are, so a bulk removal over memories of which only some hold the name succeeds. `remove` and `clear` succeed when no rule-set file is configured.",
+    "claim_signature": "issue-acceptance-7",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-449/48653119453-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: Removing a group that no rule set lists succeeds. Removing a name a listed memory does not hold succeeds and leaves that memory's groups as they are, so a bulk removal over memories of which only some hold the name succeeds. `remove` and `clear` succeed when no rule-set file is configured.",
+    "id": "VC-59",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "A memory whose groups are unreadable (`groups: null` in `list_memories`) can be cleared, or cleared and given configured groups, in one call. Afterwards `list_memories` returns the new list for it.",
+    "claim_signature": "issue-acceptance-8",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-449/48653119453-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: A memory whose groups are unreadable (`groups: null` in `list_memories`) can be cleared, or cleared and given configured groups, in one call. Afterwards `list_memories` returns the new list for it.",
+    "id": "VC-60",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "When write auth fails (`auth.mode = \"none\"` without `auth.insecure`), `update_memory_groups` refuses the call the same way `delete_memory` does, and writes nothing.",
+    "claim_signature": "issue-acceptance-9",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "source_file": "src/sqllens/memory/admin.py",
+    "source_line": 400,
+    "verify_hint": "Check how `MemoryStore.update_groups` in `src/sqllens/memory/store.py` fills `mismatched` (missing at read-back vs differing groups, compared as list_memories would report them) and how `MemoryGroupsVerifyError.memory_ids` reaches the isError payload in `src/sqllens/server.py`.",
+    "id": "VC-61",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "After writing, the tool reads every listed memory back. It compares each memory's `groups` value as `list_memories` would return it (`null` for a tagged record with unreadable groups) with the list it computed. If any differs, or any listed memory is missing at read-back, the call returns `isError` naming those ids.",
+    "claim_signature": "issue-acceptance-10",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "source_file": "src/sqllens/memory/admin.py",
+    "source_line": 529,
+    "verify_hint": "Check `get_memory_stats` in `src/sqllens/memory/admin.py` and what `known_groups` the `get_memory_stats` handler in `src/sqllens/server.py` passes with and without a rule-set file.",
+    "id": "VC-62",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`get_memory_stats` returns `configured_groups`, the sorted names listed in any rule set's `memory_groups` (`[]` with no rule-set file), and `rule_sets_configured`, which is `true` exactly when a rule-set file is loaded.",
+    "claim_signature": "issue-acceptance-11",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "source_line": 1036,
+    "verify_hint": "Check the `editGroups` handler in `showDetail` and `groupsEditor` in `src/sqllens/ui/memory_admin.html`",
+    "id": "VC-63",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "In the row-detail view the groups row has an edit control. For a memory with a readable list, it offers to add each name in `configured_groups` the memory lacks, to remove each group the memory has, and \"Remove all groups\". For a memory with unreadable groups, it offers \"Remove all groups\" and the names in `configured_groups` to add, and adding names sends `clear: true` with them. Saving sends one `update_memory_groups` call for that memory.",
+    "claim_signature": "issue-acceptance-12",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "source_line": 760,
+    "verify_hint": "Check `selectBox`, `renderSelection`, the `changeGroupsBtn` click handler and the `sel` cell `stopPropagation` in `src/sqllens/ui/memory_admin.html`",
+    "id": "VC-64",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "Each Browse row has a selection checkbox. Clicking it selects or deselects the row without opening the detail view. A \"Change groups\" action in the Browse toolbar sends one `update_memory_groups` call whose `memory_ids` lists every selected memory, with the `add`, `remove` and `clear` values the operator chose.",
+    "claim_signature": "issue-acceptance-13",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "source_line": 1113,
+    "verify_hint": "Check the `.g-note` branches in `groupsEditor` and every `state.catalog` assignment in `src/sqllens/ui/memory_admin.html`",
+    "id": "VC-65",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "When the widget's latest successful `get_memory_stats` result has an empty `configured_groups`, the single-memory and bulk edit controls offer no name to add and show that no memory groups are configured. Removal and \"Remove all groups\" stay available. The controls never show that no memory groups are configured without such a result.",
+    "claim_signature": "issue-acceptance-14",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "source_line": 1154,
+    "verify_hint": "Check the `confirmDialog` call in the save handler of `groupsEditor` and the `confirmDialog` implementation in `src/sqllens/ui/memory_admin.html`",
+    "id": "VC-66",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "Before every `update_memory_groups` call, the widget shows a confirmation dialog. The dialog states how many memories the call lists and that a memory left with no groups becomes readable by every rule set. Cancelling sends no call.",
+    "claim_signature": "issue-acceptance-15",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "source_line": 1169,
+    "verify_hint": "Check the success path of the save handler in `groupsEditor` (`state.stats = null`, `state.selected.clear()`, `loadBrowse()`, `onDone`) and the separate `state.catalog` in `src/sqllens/ui/memory_admin.html`",
+    "id": "VC-67",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "After a successful call, the widget shows a success message, reloads Browse (rows, groups column and group-filter choices) and clears the selection. The next Stats visit fetches `get_memory_stats` again. An open detail view shows the groups the tool returned. A following edit, without a Stats visit, still offers the names in `configured_groups` to add.",
+    "claim_signature": "issue-acceptance-16",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "source_line": 1171,
+    "verify_hint": "Check the `res.isError` branch of the save handler in `groupsEditor` and `loadBrowse({ preserveBanner: true })` in `src/sqllens/ui/memory_admin.html`",
+    "id": "VC-68",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "When the call returns `isError`, the widget shows the server's error message and keeps the selection. It reloads Browse without replacing that message, and the next Stats visit fetches `get_memory_stats` again.",
+    "claim_signature": "issue-acceptance-17",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-449/48653119453-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: When the call returns `isError`, the widget shows the server's error message and keeps the selection. It reloads Browse without replacing that message, and the next Stats visit fetches `get_memory_stats` again.",
+    "id": "VC-69",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The change adds no per-caller or per-rule-set check to `update_memory_groups` beyond the write-auth check and the `memory.allow_admin_tools` switch. Any caller who passes them can move a memory into any configured group or untag it.",
+    "claim_signature": "issue-acceptance-18",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-449/48653119453-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: The change adds no per-caller or per-rule-set check to `update_memory_groups` beyond the write-auth check and the `memory.allow_admin_tools` switch. Any caller who passes them can move a memory into any configured group or untag it.",
+    "id": "VC-70",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The change adds no coordination between `update_memory_groups` and these other writers: `import_memory` (which takes its own lock), a separate `sqllens import-memory` process, and the agent's hit-count write-back (which runs only when no rule-set file is configured). It also records no removal, so a later import of a matching item merges groups back.",
+    "claim_signature": "issue-acceptance-19",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-449/48653119453-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: The change adds no coordination between `update_memory_groups` and these other writers: `import_memory` (which takes its own lock), a separate `sqllens import-memory` process, and the agent's hit-count write-back (which runs only when no rule-set file is configured). It also records no removal, so a later import of a matching item merges groups back.",
+    "id": "VC-71",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The change adds no selection of memories beyond the rows Browse has loaded (the newest 1,000 of the selected type).",
+    "claim_signature": "issue-acceptance-20",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-449/48653119453-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: The change adds no selection of memories beyond the rows Browse has loaded (the newest 1,000 of the selected type).",
+    "id": "VC-72",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The change leaves `add_groups` and imports add-only. It adds no editing of a memory's question, SQL or note text, no undo of a groups change, no migration of stored records and no group filter on `get_recent_memories` or `get_recent_text_memories`. It also adds no retrieval scoping when no rule-set file is configured.",
+    "claim_signature": "issue-acceptance-21",
+    "criteria_file": ".prflow/tmp/review/pr-449/48653119453-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-449/48653119453-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: The change leaves `add_groups` and imports add-only. It adds no editing of a memory's question, SQL or note text, no undo of a groups change, no migration of stored records and no group filter on `get_recent_memories` or `get_recent_text_memories`. It also adds no retrieval scoping when no rule-set file is configured.",
+    "id": "VC-73",
+    "reused_from_iter_prev": false
+  }
+]
