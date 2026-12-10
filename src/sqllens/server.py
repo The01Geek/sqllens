@@ -865,9 +865,11 @@ def build_server(cfg: Config) -> MCPServer:
             ``add`` name must be listed in some rule set's ``memory_groups``; removal
             is never refused for its name. A memory left with no groups is untagged,
             readable by every rule set. Returns ``{"memories": [{"memory_id",
-            "groups"}]}``. Refused input, an unknown id or (without ``clear``) a
-            memory whose groups are unreadable is an ``isError`` result and nothing
-            is written; so is a memory that does not read back as written.
+            "groups"}]}``. Refused input, an unknown id, or (without ``clear``) a
+            memory whose groups are unreadable is an ``isError`` result with
+            nothing written; so is a failed write-auth check. A memory missing or
+            different at read-back is an ``isError`` result naming its id, and
+            other listed memories may have been written; so is a store failure.
             """
             _memory_write_auth()
             try:

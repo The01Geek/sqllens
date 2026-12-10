@@ -683,3 +683,14 @@ def test_no_configured_groups_offers_removal_only(tmp_path: Path, stats_error: b
             assert "No memory groups are configured" not in view["note"]
         else:
             assert "No memory groups are configured" in view["note"]
+
+
+def test_memory_holding_every_configured_group_is_not_told_none_are_configured(
+    tmp_path: Path,
+) -> None:
+    page = _edit_page(["finance", "sales"], probe=_EMPTY_PROBE)
+    out = _render(tmp_path, page, 1400)
+    assert out["single"]["add"] == 0
+    assert "No memory groups are configured" not in out["single"]["note"]
+    assert "already has every configured group" in out["single"]["note"]
+    assert out["bulk"]["add"] == 2 and out["bulk"]["note"] is None

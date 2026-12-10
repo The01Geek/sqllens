@@ -250,6 +250,7 @@
   .geditor h4 { margin: 6px 0 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
   .geditor label { display: flex; gap: 6px; align-items: center; padding: 1px 0; }
   .geditor .bar { margin: 8px 0 0; }
+  .geditor .g-err { color: var(--err-fg); margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -1110,10 +1111,14 @@ function groupsEditor({ ids, remove, addable, unreadable, onDone }) {
   if (addable.length === 0) {
     const note = document.createElement("div");
     note.className = "meta g-note";
-    // Only a successful get_memory_stats can establish that none are configured.
-    note.textContent = state.catalog === null
-      ? "The configured groups are not loaded yet; open Stats to load them."
-      : "No memory groups are configured, so there are none to add.";
+    // "None configured" only on a successful get_memory_stats with an empty list.
+    if (state.catalog === null) {
+      note.textContent = "The configured groups are not loaded yet; open Stats to load them.";
+    } else if (state.catalog.length === 0) {
+      note.textContent = "No memory groups are configured, so there are none to add.";
+    } else {
+      note.textContent = "This memory already has every configured group.";
+    }
     box.appendChild(note);
   }
   const bar = document.createElement("div");
@@ -1156,7 +1161,7 @@ function groupsEditor({ ids, remove, addable, unreadable, onDone }) {
       let err = box.querySelector(".g-err");
       if (!err) {
         err = document.createElement("div");
-        err.className = "g-err g-unreadable";
+        err.className = "g-err";
         err.setAttribute("role", "alert");
         box.appendChild(err);
       }

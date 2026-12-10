@@ -12,7 +12,7 @@ A standalone MCP server that exposes a single configured database to MCP-aware A
 Four groups of opt-in tools are registered only when their switch is on, all checked in `build_server` in `src/sqllens/server.py`:
 
 - `import_memory`, when `memory.allow_import` is true.
-- The memory-admin tools (`list_memories`, `get_memory`, `delete_memory`, `clear_memories`, `add_memories`, `export_memories`, `get_memory_stats`) and their widget, when `memory.allow_admin_tools` is true.
+- The memory-admin tools (`list_memories`, `get_memory`, `delete_memory`, `clear_memories`, `add_memories`, `update_memory_groups`, `export_memories`, `get_memory_stats`) and their widget, when `memory.allow_admin_tools` is true.
 - The profile-admin tools (`list_profiles`, `get_profile`, `upsert_profile`, `delete_profile`) and the config-admin widget, when `profiles.allow_admin_tools` is true. See [setup/profiles.md](../setup/profiles.md).
 - The read-only `get_access_rules` tool and its widget, when `access_rules.allow_admin_tools` is true.
 
