@@ -862,8 +862,8 @@ def build_server(cfg: Config) -> MCPServer:
             For each id in ``memory_ids`` (1 to 1,000, no repeats) it starts from the
             groups stored when the call runs, removes every group when ``clear`` is
             true, then removes each ``remove`` name, then adds each ``add`` name. Each
-            ``add`` name must be listed in some rule set's ``memory_groups``; removal
-            is never refused for its name. A memory left with no groups is untagged,
+            ``add`` name must be listed in some rule set's ``memory_groups``; a ``remove``
+            name need not be. A memory left with no groups is untagged,
             readable by every rule set. Returns ``{"memories": [{"memory_id",
             "groups"}]}``. Refused input, an unknown id, or (without ``clear``) a
             memory whose groups are unreadable is an ``isError`` result with
