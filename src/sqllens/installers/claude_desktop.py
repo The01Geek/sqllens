@@ -761,8 +761,8 @@ def _absent_dirs(working_dir: Path) -> list[Path]:
     candidate "m/../e" resolves to the existing directory "e" and is never
     listed. When resolving or checking a path raises (``Path.exists`` raises
     for a parent without search permission on Python 3.11 and 3.12), nothing
-    is listed and no directory is removed; the ``mkdir`` that follows reports
-    the problem.
+    is listed and no directory is removed, so a later refusal can leave
+    directories the ``mkdir`` created.
     """
     try:
         resolved = [p.resolve() for p in (working_dir, *working_dir.parents)]
