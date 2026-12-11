@@ -1490,10 +1490,12 @@ class TestMalformedExistingFiles:
     def _assert_refused(result: Any, expected: str) -> None:
         assert result.exit_code == 1, (result.stdout, result.stderr)
         stderr = _strip_ansi(result.stderr)
-        assert f"Error: {expected}" in stderr
+        # The whole message must be one printed line (COLUMNS=400 stops Rich
+        # wrapping), so an embedded newline in the message fails this match.
+        error_lines = [line.rstrip() for line in stderr.splitlines() if "Error:" in line]
+        assert error_lines == [f"Error: {expected}"], stderr
         assert "Unexpected error" not in stderr
         assert "Traceback" not in result.output
-        assert expected.count("\n") == 0
 
     @staticmethod
     def _assert_nothing_written(cfg: Path, original: bytes, workdir: Path) -> None:

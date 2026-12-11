@@ -61,6 +61,13 @@ def test_parse_json_rejects_non_object() -> None:
         parse_json("{ not json")
 
 
+def test_parse_json_syntax_error_keeps_invalid_json_message() -> None:
+    # The digit-limit ValueError arm must stay after the JSONDecodeError arm;
+    # swapping them would relabel every syntax error as a digits error.
+    with pytest.raises(BundleFormatError, match=r"^invalid JSON: "):
+        parse_json("{ not json")
+
+
 def test_parse_json_rejects_unknown_keys() -> None:
     with pytest.raises(BundleFormatError):
         parse_json('{"sql_pairs": {"pairs": []}, "bogus": 1}')
