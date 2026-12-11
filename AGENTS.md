@@ -63,7 +63,7 @@ src/sqllens/
                              #   RuleSetGuardRunner / RefusalRedactingRunner decorators
 ```
 
-Underscore-prefixed top-level modules (`src/sqllens/_*.py`) are private shared helpers.
+Top-level modules with a single leading underscore (`src/sqllens/_*.py`, not `__init__.py` or `__main__.py`) are private shared helpers.
 
 Layering: `cli → server → tools → agent.factory → agent.*`. The HTTP transport in `transport/http.py` wraps `server.build_server()` with auth + path normalization. Auth and safety are cross-cutting and may be imported anywhere.
 
