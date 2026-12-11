@@ -1439,3 +1439,193 @@ class TestCliUnexpectedError:
         assert "file an issue" in clean
         # Stdio-safety: error framing must not leak onto stdout either.
         assert "Unexpected error" not in _strip_ansi(result.stdout)
+
+
+# ---------------------------------------------------------------------------
+# Malformed existing files: one-line errors, exit 1, nothing written
+# ---------------------------------------------------------------------------
+
+
+def _nested_config_objects(depth: int) -> str:
+    return '{"a": ' * (depth - 1) + "{}" + "}" * (depth - 1)
+
+
+def _nested_config_arrays(depth: int) -> str:
+    return "[" * depth + "]" * depth
+
+
+def _over_long_integer() -> str:
+    import sys
+
+    limit = sys.get_int_max_str_digits()
+    if limit == 0:
+        pytest.skip("the interpreter's integer digit limit is turned off")
+    return "1" * (limit + 1)
+
+
+class TestMalformedExistingFiles:
+    @pytest.fixture(autouse=True)
+    def _env(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("SQLLENS_LLM__API_KEY", FAKE_KEY)
+        monkeypatch.setenv("COLUMNS", "400")
+
+    @staticmethod
+    def _install(cfg: Path, workdir: Path, *extra: str) -> Any:
+        return CliRunner().invoke(
+            app,
+            [
+                "claude-desktop",
+                "install",
+                "--db",
+                "mysql+pymysql://u@db.invalid/demo",
+                "--working-dir",
+                str(workdir),
+                "--config-path",
+                str(cfg),
+                *extra,
+            ],
+        )
+
+    @staticmethod
+    def _assert_refused(result: Any, expected: str) -> None:
+        assert result.exit_code == 1, (result.stdout, result.stderr)
+        stderr = _strip_ansi(result.stderr)
+        assert f"Error: {expected}" in stderr
+        assert "Unexpected error" not in stderr
+        assert "Traceback" not in result.output
+        assert expected.count("\n") == 0
+
+    @staticmethod
+    def _assert_nothing_written(cfg: Path, original: bytes, workdir: Path) -> None:
+        assert cfg.read_bytes() == original
+        assert sorted(p.name for p in cfg.parent.iterdir()) == [cfg.name]
+        assert not workdir.exists()
+
+    @pytest.mark.parametrize("dry_run", [False, True])
+    @pytest.mark.parametrize(
+        "raw", ["{}".encode("utf-16"), b'{"theme": "caf\xe9"}'], ids=["utf16", "latin1"]
+    )
+    def test_config_not_utf8(self, tmp_path: Path, dry_run: bool, raw: bytes) -> None:
+        cfg = tmp_path / "desktop" / "claude_desktop_config.json"
+        cfg.parent.mkdir()
+        cfg.write_bytes(raw)
+        workdir = tmp_path / "workdir"
+        result = self._install(cfg, workdir, *(["--dry-run"] if dry_run else []))
+        self._assert_refused(
+            result, f"{cfg} is not valid UTF-8 text; refusing to overwrite."
+        )
+        assert "UnicodeDecodeError" not in _strip_ansi(result.stderr)
+        self._assert_nothing_written(cfg, raw, workdir)
+
+    @pytest.mark.parametrize("dry_run", [False, True])
+    def test_config_over_long_integer(self, tmp_path: Path, dry_run: bool) -> None:
+        cfg = tmp_path / "desktop" / "claude_desktop_config.json"
+        cfg.parent.mkdir()
+        raw = ('{"a": ' + _over_long_integer() + "}").encode()
+        cfg.write_bytes(raw)
+        workdir = tmp_path / "workdir"
+        result = self._install(cfg, workdir, *(["--dry-run"] if dry_run else []))
+        self._assert_refused(
+            result,
+            f"{cfg} holds a number with too many digits to parse; refusing to overwrite.",
+        )
+        assert "Exceeds the limit" not in _strip_ansi(result.stderr)
+        self._assert_nothing_written(cfg, raw, workdir)
+
+    @pytest.mark.parametrize("dry_run", [False, True])
+    @pytest.mark.parametrize(
+        "build, depth",
+        [
+            (_nested_config_objects, 65),
+            (_nested_config_arrays, 65),
+            (_nested_config_objects, 600),
+            (_nested_config_objects, 5_000),
+            (_nested_config_objects, 20_000),
+        ],
+    )
+    def test_config_nested_too_deeply(
+        self, tmp_path: Path, dry_run: bool, build: Any, depth: int
+    ) -> None:
+        cfg = tmp_path / "desktop" / "claude_desktop_config.json"
+        cfg.parent.mkdir()
+        raw = build(depth).encode()
+        cfg.write_bytes(raw)
+        workdir = tmp_path / "workdir"
+        result = self._install(cfg, workdir, *(["--dry-run"] if dry_run else []))
+        self._assert_refused(
+            result,
+            f"{cfg} is nested more than 64 levels deep; refusing to overwrite.",
+        )
+        assert "RecursionError" not in _strip_ansi(result.stderr)
+        self._assert_nothing_written(cfg, raw, workdir)
+
+    @pytest.mark.parametrize("dry_run", [False, True])
+    def test_config_loads_recursion_error(
+        self, tmp_path: Path, dry_run: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from sqllens.installers import claude_desktop as installer_mod
+
+        def _raise(*_args: object, **_kwargs: object) -> object:
+            raise RecursionError("maximum recursion depth exceeded")
+
+        monkeypatch.setattr(installer_mod.json, "loads", _raise)
+        cfg = tmp_path / "desktop" / "claude_desktop_config.json"
+        cfg.parent.mkdir()
+        raw = b'{"preferences": {}}'
+        cfg.write_bytes(raw)
+        workdir = tmp_path / "workdir"
+        result = self._install(cfg, workdir, *(["--dry-run"] if dry_run else []))
+        self._assert_refused(
+            result,
+            f"{cfg} is nested more than 64 levels deep; refusing to overwrite.",
+        )
+        assert "maximum recursion depth" not in _strip_ansi(result.stderr)
+        self._assert_nothing_written(cfg, raw, workdir)
+
+    def test_config_nested_exactly_64_levels_installs(self, tmp_path: Path) -> None:
+        cfg = tmp_path / "desktop" / "claude_desktop_config.json"
+        cfg.parent.mkdir()
+        cfg.write_text(_nested_config_objects(64), encoding="utf-8")
+        result = self._install(cfg, tmp_path / "workdir")
+        assert result.exit_code == 0, (result.stdout, result.stderr)
+        assert "demo" in json.loads(cfg.read_text(encoding="utf-8"))["mcpServers"]
+
+    @pytest.mark.parametrize("force", [False, True])
+    def test_existing_toml_not_utf8(self, tmp_path: Path, force: bool) -> None:
+        cfg = tmp_path / "desktop" / "claude_desktop_config.json"
+        cfg.parent.mkdir()
+        original_cfg = b'{"preferences": {"theme": "dark"}}'
+        cfg.write_bytes(original_cfg)
+        workdir = tmp_path / "workdir"
+        workdir.mkdir()
+        toml = workdir / "sqllens.toml"
+        original_toml = b'[database]\nname = "caf\xe9"\n'
+        toml.write_bytes(original_toml)
+        result = self._install(cfg, workdir, *(["--force"] if force else []))
+        self._assert_refused(
+            result, f"{toml} is not valid UTF-8 text; refusing to overwrite."
+        )
+        assert "UnicodeDecodeError" not in _strip_ansi(result.stderr)
+        assert cfg.read_bytes() == original_cfg
+        assert toml.read_bytes() == original_toml
+        assert sorted(p.name for p in cfg.parent.iterdir()) == [cfg.name]
+        assert sorted(p.name for p in workdir.iterdir()) == ["sqllens.toml"]
+
+    def test_config_syntax_error_keeps_existing_message(self, tmp_path: Path) -> None:
+        cfg = tmp_path / "claude_desktop_config.json"
+        cfg.write_text("{ not json", encoding="utf-8")
+        result = self._install(cfg, tmp_path / "workdir")
+        assert result.exit_code == 1
+        assert f"{cfg} is not valid JSON; refusing to overwrite." in _strip_ansi(result.stderr)
+
+    def test_installer_does_not_load_memory_package(self) -> None:
+        import subprocess
+        import sys
+
+        code = (
+            "import sys\n"
+            "import sqllens.cli, sqllens.config, sqllens.installers.claude_desktop\n"
+            "assert not any(m == 'sqllens.memory' or m.startswith('sqllens.memory.')"
+            " for m in sys.modules), sorted(m for m in sys.modules if 'memory' in m)\n"
+        )
+        subprocess.run([sys.executable, "-c", code], check=True)

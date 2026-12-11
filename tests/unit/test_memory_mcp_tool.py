@@ -189,3 +189,20 @@ async def test_tool_store_failure_does_not_leak_persist_path(
         )
     msg = str(excinfo.value)
     assert secret_path not in msg
+
+
+async def test_tool_errors_on_over_long_integer(tmp_path, monkeypatch) -> None:
+    import sys
+
+    limit = sys.get_int_max_str_digits()
+    if limit == 0:
+        pytest.skip("the interpreter's integer digit limit is turned off")
+    patch_fake_embeddings(monkeypatch)
+    mcp = build_server(_cfg(tmp_path, allow_import=True))
+    with pytest.raises(Exception) as excinfo:
+        await mcp.call_tool(
+            "import_memory", {"bundle_json": '{"x": ' + "1" * (limit + 1) + "}"}
+        )
+    msg = str(excinfo.value)
+    assert "Invalid memory bundle: bundle JSON holds a number with too many digits to parse" in msg
+    assert "Exceeds the limit" not in msg

@@ -31,6 +31,13 @@ from typing import Any
 
 from sqllens._atomic import atomic_write_bytes as _atomic_write_bytes
 from sqllens._atomic import atomic_write_text as _atomic_write_text
+from sqllens._json_depth import nesting_exceeds
+
+# Deepest container nesting accepted in an existing Claude Desktop config, the
+# top-level container counting as level 1. Keep it far below where
+# ``json.loads`` on 3.11 or the merge's ``copy.deepcopy`` raises
+# ``RecursionError``, or the message differs by Python version.
+MAX_CONFIG_DEPTH = 64
 
 PLATFORM_WIN = "win32"
 PLATFORM_MAC = "darwin"
@@ -658,13 +665,16 @@ def run_install(
 
 
 def _read_existing_config(path: Path) -> dict[str, Any]:
-    """Load Claude Desktop's config JSON, mapping a missing file to a clear error.
+    """Load Claude Desktop's config JSON, mapping each unreadable file to a clear error.
 
-    A `FileNotFoundError` is translated into an actionable `InstallError` so
-    the user gets "install Claude Desktop or pass --config-path" instead of
-    a raw traceback. Other `OSError` (permission denied, I/O errors) is also
-    surfaced through `InstallError` so the CLI's user-friendly channel handles
-    it rather than the generic "file an issue" backstop.
+    Every refusal is an `InstallError`, so the CLI prints it on its
+    user-friendly exit-1 channel rather than the generic "file an issue"
+    backstop. A missing file gets "install Claude Desktop or pass
+    --config-path"; another `OSError` gets "Could not read"; text that is not
+    UTF-8, a JSON syntax error, a number with more digits than the
+    interpreter converts, JSON nested deeper than `MAX_CONFIG_DEPTH` levels
+    (or too deep for `json.loads`), and a top-level value that is not an
+    object each get their own message naming the path.
     """
     _reject_symlink(path)
     try:
@@ -676,6 +686,8 @@ def _read_existing_config(path: Path) -> dict[str, Any]:
         ) from exc
     except OSError as exc:
         raise InstallError(f"Could not read {path}: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise InstallError(_not_utf8_message(path)) from exc
     if not raw.strip():
         return {}
     try:
@@ -684,6 +696,18 @@ def _read_existing_config(path: Path) -> dict[str, Any]:
         raise InstallError(
             f"{path} is not valid JSON; refusing to overwrite. Cause: {exc}"
         ) from exc
+    except ValueError as exc:
+        # Must follow the JSONDecodeError handler, a ValueError subclass, or
+        # every syntax error loses its "is not valid JSON" message.
+        raise InstallError(
+            f"{path} holds a number with too many digits to parse; refusing to overwrite."
+        ) from exc
+    except RecursionError as exc:
+        raise InstallError(_too_deep_message(path)) from exc
+    # Must run before the top-level-object check, or a deep array gets the
+    # "does not contain a JSON object" message instead of the depth one.
+    if nesting_exceeds(loaded, MAX_CONFIG_DEPTH):
+        raise InstallError(_too_deep_message(path))
     if not isinstance(loaded, dict):
         raise InstallError(f"{path} does not contain a JSON object at the top level.")
     return loaded
@@ -697,6 +721,16 @@ def _read_text_or_none(path: Path) -> str | None:
         return None
     except OSError as exc:
         raise InstallError(f"Could not read {path}: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise InstallError(_not_utf8_message(path)) from exc
+
+
+def _not_utf8_message(path: Path) -> str:
+    return f"{path} is not valid UTF-8 text; refusing to overwrite."
+
+
+def _too_deep_message(path: Path) -> str:
+    return f"{path} is nested more than {MAX_CONFIG_DEPTH} levels deep; refusing to overwrite."
 
 
 def _read_bytes_or_none(path: Path) -> bytes | None:

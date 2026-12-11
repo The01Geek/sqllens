@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import sys
 
 import pytest
 from pydantic import ValidationError
@@ -194,6 +195,25 @@ def test_parse_json_maps_loads_recursion_error_to_deeply_nested(monkeypatch) -> 
     with pytest.raises(BundleFormatError, match="deeply nested") as excinfo:
         parse_json('{"schema_docs": []}')
     assert isinstance(excinfo.value.__cause__, RecursionError)
+
+
+def _over_long_integer() -> str:
+    limit = sys.get_int_max_str_digits()
+    if limit == 0:
+        pytest.skip("the interpreter's integer digit limit is turned off")
+    return "1" * (limit + 1)
+
+
+def test_parse_json_maps_over_long_integer_to_fixed_message() -> None:
+    with pytest.raises(BundleFormatError) as excinfo:
+        parse_json('{"schema_docs": [], "x": ' + _over_long_integer() + "}")
+    assert str(excinfo.value) == "bundle JSON holds a number with too many digits to parse"
+    assert not isinstance(excinfo.value, json.JSONDecodeError)
+
+
+def test_parse_json_over_long_integer_before_syntax_error_gets_digit_message() -> None:
+    with pytest.raises(BundleFormatError, match="too many digits"):
+        parse_json('{"x": ' + _over_long_integer() + ", }")
 
 
 def test_parse_json_rejects_multibyte_oversize_below_codepoint_cap() -> None:
