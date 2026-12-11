@@ -22,6 +22,30 @@ If TOML validation fails the TOML write is reverted and the JSON is left untouch
 
 `run_install` catches **any** exception from `validate_toml` (a broad `except Exception`, not the former narrow `(ValueError, OSError, ImportError)` tuple) before reverting. The generated TOML embeds the user's `--api-key` / `--db` secret, so a non-`(ValueError/OSError/ImportError)` failure escaping to `cli.py`'s generic backstop would (a) print raw `f"{exc}"` — an unscrubbed leak — and (b) skip the revert, leaving orphaned secret-bearing files. The broad catch reverts in all cases and routes the message through `cli._format_config_error` (lazily imported to keep the `cli → installers` direction acyclic), which fails closed for unknown types, so the `InstallError` cause line cannot echo the secret. The original exception is preserved via `__cause__` for debugging.
 
+## Reading the existing files (issue #423)
+
+Two readers load files that are already on disk, and every refusal they make is an `InstallError`, which the CLI prints as `Error: <message>` with exit code 1 rather than through the exit-2 `Unexpected error:` backstop. Each message is fixed text that names the file's path and contains none of Python's own exception text, except the existing `is not valid JSON` and `Could not read` messages, which append the cause.
+
+`_read_existing_config` reads `claude_desktop_config.json` on a real run and on `--dry-run` (a dry run skips it only when the file does not exist), before anything is written. It refuses, in this order:
+
+| Input | Message |
+|---|---|
+| A symlinked path | the symlink refusal from `_reject_symlink` |
+| A missing file | `Claude Desktop config not found at <path>; install Claude Desktop or pass --config-path.` |
+| Another `OSError` on read | `Could not read <path>: <cause>` |
+| Bytes that are not UTF-8 (`UnicodeDecodeError`) | `<path> is not valid UTF-8 text; refusing to overwrite.` |
+| A JSON syntax error (`json.JSONDecodeError`) | `<path> is not valid JSON; refusing to overwrite. Cause: <cause>` |
+| Any other `ValueError` from `json.loads`, in practice an integer longer than the interpreter's integer-conversion digit limit (4,300 by default) | `<path> holds a number with too many digits to parse; refusing to overwrite.` |
+| `RecursionError` from `json.loads` | `<path> is nested more than 64 levels deep; refusing to overwrite.` |
+| Parsed JSON nesting arrays and objects deeper than `MAX_CONFIG_DEPTH` (64), the top-level container counting as level 1 | the same nested-too-deeply message |
+| A top-level value that is not an object | `<path> does not contain a JSON object at the top level.` |
+
+The `ValueError` handler must stay after the `JSONDecodeError` handler (a `ValueError` subclass), or every syntax error loses its `is not valid JSON` message. The depth check runs before the top-level-object check, so a deep array gets the depth message too. It exists because without it a config deep enough to parse could still raise `RecursionError` later, in `merge_into_mcp_servers`'s `copy.deepcopy`, at a depth that differs by Python version; 64 keeps the outcome the same on every supported version. A config nested 65 or more levels that installed before this check is now refused and must be flattened.
+
+The depth walk is `nesting_exceeds` in [src/sqllens/_json_depth.py](../../../src/sqllens/_json_depth.py), which is iterative because `json.loads` on Python 3.14 returns values far deeper than the recursion limit. The bundle parser's `_enforce_depth_cap` uses the same helper. The installer imports only that helper, never `sqllens.memory`, whose import loads ChromaDB.
+
+`_read_text_or_none` reads an existing `sqllens.toml` on a real run only (a dry run returns before it). A file that is not UTF-8 is refused with `<path> is not valid UTF-8 text; refusing to overwrite.`, with or without `--force`; `--force` does not replace such a file.
+
 ## Why it lives under `installers/`
 
 The CLI surface needed a place that wasn't `sqllens.tools` (reserved for MCP tool wrappers, kept thin per [AGENTS.md](../../../AGENTS.md) "Code style") and wasn't `sqllens.cli` (which should stay a thin Typer parse-and-dispatch layer). A new package `sqllens.installers` was added with a single module today; future client integrations (Cursor, Windsurf, …) belong there too.
