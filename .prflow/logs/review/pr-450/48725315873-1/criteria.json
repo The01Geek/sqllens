@@ -1,0 +1,38 @@
+[
+  {
+    "criterion": 1,
+    "text": "With a real Chroma collection holding at least 500 records (counted as the records the test adds), the HTTP warm-up (`prime_agent`) reads at most one record from the collection in total. Every `collection.get` call it makes passes a `limit`, and it calls no other collection read (`count`, `peek` or `query`). A unit test on such a collection asserts this."
+  },
+  {
+    "criterion": 2,
+    "text": "The warm-up does not call the embedding function. A test that patches `DefaultEmbeddingFunction.__call__` on the class asserts it is not called during `prime_agent`, on a store whose collection already exists and on one with no collection yet."
+  },
+  {
+    "criterion": 3,
+    "text": "The warm-up writes no record and changes no record's metadata on an existing store, so `hit_count` and `last_hit_date` stay as they were."
+  },
+  {
+    "criterion": 4,
+    "text": "On a store with no collection yet, the collection exists after the warm-up."
+  },
+  {
+    "criterion": 5,
+    "text": "A warm-up failure still propagates out of `prime_agent`, and HTTP startup still logs it, keeps booting, and turns `/readyz` ready once the attempt finishes."
+  },
+  {
+    "criterion": 6,
+    "text": "No code comment, docstring, test docstring, user-facing CLI message or document in the tracked tree, other than `docs/external/release-notes.md`, says any of these: that HTTP startup, the warm-up, `prime_agent` or a `get_recent_memories` call downloads or loads the embedding model; that the warm-up or `prime_agent` connects to the database or can fail because the database is unreachable; that building the agent, instantiating the embedding function, creating the Chroma client, constructing the memory store, opening or creating a collection, or reading from it downloads the model; that the model downloads on first run or start rather than the first time the store embeds text; that whether the model downloads depends on whether the store directory exists; that the model downloads into `persist_dir` or a folder under it; or that the model downloads from `huggingface.co`. Each such statement is corrected to match the code. A statement about the warm-up says that it builds the agent and opens the memory store. A statement about when or where the model downloads says that it downloads the first time the store embeds text, when the user's home cache directory (`~/.cache/chroma/onnx_models` in chromadb 1.5.9) does not already hold it, and into that directory. A statement about the download host names `chroma-onnx-models.s3.amazonaws.com`. Statements that `sqllens serve`'s preflight connects to the database are true and stay. The search `git grep -n -i -E \"warm|download|80 MB|embedding.model|DB connect|unreachable|huggingface|first run\"` over the whole tracked tree finds the statements to check."
+  },
+  {
+    "criterion": 7,
+    "text": "In AGENTS.md's \"Boot vs. lazy / first-call\" bullet, the clause \"only a real query/`get_recent_memories` touch does\" is replaced with one saying that only a call that embeds text, such as a query's memory search, triggers the download. The rest of the bullet, its \"(#117)\" reference included, stays."
+  },
+  {
+    "criterion": 8,
+    "text": "The change leaves `get_recent_memories` (which reads every record) and `get_recent_text_memories` (which reads every text-memory record) unchanged, for every caller and every `limit`, and adds no group-scope filter to the `/memories` command. It also adds no boot-time model download."
+  },
+  {
+    "criterion": 9,
+    "text": "The change does not edit `docs/external/release-notes.md`."
+  }
+]
