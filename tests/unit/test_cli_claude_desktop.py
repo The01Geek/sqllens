@@ -1489,15 +1489,6 @@ def _nested_config_arrays(depth: int) -> str:
     return "[" * depth + "]" * depth
 
 
-def _over_long_integer() -> str:
-    import sys
-
-    limit = sys.get_int_max_str_digits()
-    if limit == 0:
-        pytest.skip("the interpreter's integer digit limit is turned off")
-    return "1" * (limit + 1)
-
-
 class TestMalformedExistingFiles:
     @pytest.fixture(autouse=True)
     def _env(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1557,10 +1548,12 @@ class TestMalformedExistingFiles:
         self._assert_nothing_written(cfg, raw, workdir)
 
     @pytest.mark.parametrize("dry_run", [False, True])
-    def test_config_over_long_integer(self, tmp_path: Path, dry_run: bool) -> None:
+    def test_config_over_long_integer(
+        self, tmp_path: Path, dry_run: bool, over_long_integer: str
+    ) -> None:
         cfg = tmp_path / "desktop" / "claude_desktop_config.json"
         cfg.parent.mkdir()
-        raw = ('{"a": ' + _over_long_integer() + "}").encode()
+        raw = ('{"a": ' + over_long_integer + "}").encode()
         cfg.write_bytes(raw)
         workdir = tmp_path / "workdir"
         result = self._install(cfg, workdir, *(["--dry-run"] if dry_run else []))
@@ -1664,13 +1657,15 @@ class TestMalformedExistingFiles:
         )
         self._assert_nothing_written(cfg, raw, workdir)
 
-    def test_newline_in_path_keeps_message_one_line(self, tmp_path: Path) -> None:
+    def test_newline_in_path_keeps_message_one_line(
+        self, tmp_path: Path, over_long_integer: str
+    ) -> None:
         cfg = tmp_path / "a\nb" / "claude_desktop_config.json"
         try:
             cfg.parent.mkdir()
         except OSError:
             pytest.skip("this filesystem does not allow a newline in a file name")
-        raw = ('{"a": ' + _over_long_integer() + "}").encode()
+        raw = ('{"a": ' + over_long_integer + "}").encode()
         cfg.write_bytes(raw)
         workdir = tmp_path / "workdir"
         result = self._install(cfg, workdir, "--dry-run")

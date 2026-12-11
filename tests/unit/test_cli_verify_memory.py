@@ -435,16 +435,11 @@ def test_csv_preserves_embedded_crlf_through_cli(
     [("verify-memory", "Invalid golden file:"), ("import-memory", "Invalid bundle:")],
 )
 def test_over_long_integer_bundle_has_structured_diagnostic(
-    tmp_path: Path, command: str, prefix: str
+    tmp_path: Path, command: str, prefix: str, over_long_integer: str
 ) -> None:
-    import sys
-
-    limit = sys.get_int_max_str_digits()
-    if limit == 0:
-        pytest.skip("the interpreter's integer digit limit is turned off")
     cfg = _config(tmp_path)
     path = tmp_path / "bundle.json"
-    path.write_text('{"version": 1, "x": ' + "1" * (limit + 1) + "}", encoding="utf-8")
+    path.write_text('{"version": 1, "x": ' + over_long_integer + "}", encoding="utf-8")
     result = runner.invoke(app, [command, str(path), "-c", str(cfg)])
     assert result.exit_code == 1, result.output
     stderr = " ".join(result.stderr.split())

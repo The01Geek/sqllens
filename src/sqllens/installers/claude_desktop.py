@@ -689,9 +689,10 @@ def _read_existing_config(path: Path) -> dict[str, Any]:
     backstop: a symlinked path, or an `OSError` from checking for one; a
     missing file ("install Claude Desktop or pass --config-path"); another
     `OSError` from reading the file ("Could not read"); text that is not UTF-8;
-    a JSON syntax error; a number with more digits than the interpreter converts; JSON nested deeper than `MAX_CONFIG_DEPTH`
-    levels or too deep for `json.loads`; and a top-level value that is not an
-    object. Each message names the path.
+    a JSON syntax error; a number with more digits than the interpreter
+    converts; JSON nested deeper than `MAX_CONFIG_DEPTH` levels or too deep for
+    `json.loads`; and a top-level value that is not an object. Each message
+    names the path.
     """
     _reject_symlink(path)
     shown = _shown_path(path)
