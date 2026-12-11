@@ -1,0 +1,86 @@
+{
+  "root_completeness": "established",
+  "phase3_findings": [
+    {
+      "severity": "important",
+      "description": "The PR #451 description's 'Known limitations and follow-ups' says the raw OSError from is_symlink in _reject_symlink still reaches the exit-2 'Unexpected error' path and 'is still open and is not fixed here', but at head _reject_symlink (src/sqllens/installers/claude_desktop.py 354-363) wraps it in an InstallError (exit 1), test_symlink_probe_oserror_exits_1 checks this, and the changelog and internal doc describe it as fixed; the 'Scope added during review' list leaves the change out and the Test Plan's local run is for older head 840f6c1c. Raised by code-reviewer, silent-failure-hunter, requesting-code-review, comment-analyzer (as suggestion, corroborated by prose) and pr-test-analyzer (in its assessment). Capped at Important by the behaviour-inert prose cap (limb two fails: the PR description is published).",
+      "defect_signature": {"file": "PR description", "line_range": null, "kind": "documented_falsehood"}
+    },
+    {
+      "severity": "suggestion",
+      "description": "When _make_dirs fails partway, the except OSError arm raises 'Could not create working directory' without removing or naming the directories it already recorded in created_dirs, so they stay behind with no warning (matches the old mkdir(parents=True) behaviour, not a regression). Raised by silent-failure-hunter; the type-design-analyzer described the same gap in prose.",
+      "defect_signature": {"file": "src/sqllens/installers/claude_desktop.py", "line_range": [542, 548], "kind": "leak"}
+    },
+    {
+      "severity": "suggestion",
+      "description": "The created_dirs list shared by _make_dirs and _remove_empty_dirs is a bare list[Path] out-parameter whose rules (only directories this run created, in creation order, appended by nothing else) are enforced only by docstrings and call order in run_install.",
+      "defect_signature": {"file": "src/sqllens/installers/claude_desktop.py", "line_range": [764, 808], "kind": "type_design"}
+    },
+    {
+      "severity": "suggestion",
+      "description": "MAX_CONFIG_DEPTH and memory/io.py's MAX_BUNDLE_DEPTH are independent constants that docs and tests say are both 64; the installer tests and the external Windows troubleshooting row hard-code 64 rather than reading the constant, and nesting_exceeds does not validate limit.",
+      "defect_signature": {"file": "src/sqllens/installers/claude_desktop.py", "line_range": [36, 40], "kind": "type_design"}
+    },
+    {
+      "severity": "suggestion",
+      "description": "The _make_dirs docstring says a path such as 'm/../e' adds only 'm', which holds only when e already exists; when e is missing both m and m/../e are created and recorded. Capped at Suggestion by the behaviour-inert prose cap.",
+      "defect_signature": {"file": "src/sqllens/installers/claude_desktop.py", "line_range": [765, 770], "kind": "comment_drift"}
+    },
+    {
+      "severity": "suggestion",
+      "description": "The catch-all except ValueError arms after the JSONDecodeError arms (claude_desktop.py 718-723 and memory/io.py 131-134) report every non-syntax ValueError from json.loads as 'a number with too many digits'; the original exception survives only as __cause__, which the CLI never prints.",
+      "defect_signature": {"file": "src/sqllens/installers/claude_desktop.py", "line_range": [718, 723], "kind": "other"}
+    },
+    {
+      "severity": "suggestion",
+      "description": "The _make_dirs/_remove_empty_dirs cleanup is tested only with a single created directory: no test creates two or more missing levels (so reversing the removal order would go unnoticed), and nothing reaches 'Could not create working directory'.",
+      "defect_signature": {"file": "tests/unit/test_cli_claude_desktop.py", "line_range": [1701, 1823], "kind": "test_gap"}
+    },
+    {
+      "severity": "suggestion",
+      "description": "test_installer_does_not_load_memory_package only imports modules and checks sys.modules; it never runs _read_existing_config or run_install, so a lazy in-function import of sqllens.memory (ruled out by criterion 11) would still pass.",
+      "defect_signature": {"file": "tests/unit/test_cli_claude_desktop.py", "line_range": [1825, 1835], "kind": "test_gap"}
+    }
+  ],
+  "phase3_dispatched": [
+    "prflow:code-reviewer",
+    "prflow:silent-failure-hunter",
+    "prflow:comment-analyzer",
+    "prflow:requesting-code-review",
+    "prflow:type-design-analyzer",
+    "prflow:pr-test-analyzer"
+  ],
+  "expected_reviewers": [
+    "prflow:code-reviewer",
+    "prflow:silent-failure-hunter",
+    "prflow:comment-analyzer",
+    "prflow:requesting-code-review",
+    "prflow:type-design-analyzer",
+    "prflow:pr-test-analyzer"
+  ],
+  "plan_eligible": [
+    "prflow:code-reviewer",
+    "prflow:silent-failure-hunter",
+    "prflow:comment-analyzer",
+    "prflow:requesting-code-review",
+    "prflow:type-design-analyzer",
+    "prflow:pr-test-analyzer"
+  ],
+  "plan_exclusions": [],
+  "phase3_failed_agents": [],
+  "diff_profile": {
+    "small_diff": false,
+    "config_only": false,
+    "has_new_types": true,
+    "test_relevant": true,
+    "detect_all_audit": true,
+    "checklist_skipped": null,
+    "file_count": 17,
+    "changed_lines": 710
+  },
+  "cap_drops": {"count": 0, "by_category": {}},
+  "phase4_demoted": [],
+  "reject_drivers": ["F-1", "VC-74"],
+  "criterion_exempt": [],
+  "verdict": "REJECT"
+}

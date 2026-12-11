@@ -1,0 +1,800 @@
+{
+  "iter": 1,
+  "fix_commit_sha": "2ba01e05a623b1d8b89c688cc968d21409247e36",
+  "loop_role": "fix",
+  "dispatch_mode": "fanned-out",
+  "dispatch_disposition": null,
+  "fix_decisions": [
+    {
+      "finding_id": "VC-74",
+      "decision": "applied",
+      "commit": "2ba01e05a623b1d8b89c688cc968d21409247e36",
+      "evidence": "Removed the _reject_symlink OSError-to-InstallError wrap and its test, the docstring clause, internal-doc row and changelog sentence describing it. Criterion 12 ('adds no conversion of other exception types to the installer's handler in src/sqllens/cli.py, whose exit-2 Unexpected error: arm stays'): case is_symlink OSError, before fix exit 1 InstallError (contradicts), after fix exit-2 backstop (holds). Criteria 4-10 name no symlink-probe case; criterion 10's Could not read path unchanged. The workpad plan item was a run decision, not a user answer."
+    },
+    {
+      "finding_id": "F-1",
+      "decision": "applied",
+      "commit": "2ba01e05a623b1d8b89c688cc968d21409247e36",
+      "evidence": "With the wrap reverted, the PR body's limitation (symlink-probe OSError reaches exit 2) is true again; rewrote it to cite the criterion, and updated the Test Plan's local run to head 2ba01e05 (3826 passed, ruff clean). PR body PATCHed and read back."
+    },
+    {
+      "finding_id": "F-5",
+      "decision": "applied",
+      "commit": "2ba01e05a623b1d8b89c688cc968d21409247e36",
+      "evidence": "Deleted the false 'm/../e adds only m' clause from the _make_dirs docstring; the remaining 'names exactly the directories this call made' sentence covers the reader."
+    },
+    {
+      "finding_id": "VC-22",
+      "decision": "applied",
+      "commit": "2ba01e05a623b1d8b89c688cc968d21409247e36",
+      "evidence": "Changelog base-behavior account now says a config object 65 to ~490 levels installed and a top-level array over 64 levels got the no-JSON-object message unless json.loads ran out of recursion depth; traced to base _read_existing_config isinstance check and json.loads RecursionError reaching cli.py's exit-2 arm."
+    }
+  ],
+  "verification_evidence": {
+    "tests": "pytest tests/unit/test_cli_claude_desktop.py 117 passed; full pytest -q 3826 passed 0 skipped; ruff check . clean (after an E501 rewrap); docstring-only edits after the full run",
+    "pr_body_patch": "landed, read back"
+  },
+  "telemetry": "unavailable",
+  "phase3_failed_agents": [],
+  "diff_produced_at_head": "479dd204bb564306deb46927d6e148bda1031113",
+  "reference_reads": {
+    "fix_delta": {
+      "status": "verified",
+      "outcome": "clean",
+      "reason": null
+    }
+  },
+  "iteration_head": "2ba01e05a623b1d8b89c688cc968d21409247e36",
+  "phase3_findings": [
+    {
+      "finding_id": "F-1",
+      "severity": "important",
+      "description": "The PR #451 description's 'Known limitations and follow-ups' says the raw OSError from is_symlink in _reject_symlink still reaches the exit-2 'Unexpected error' path and 'is still open and is not fixed here', but at head _reject_symlink (src/sqllens/installers/claude_desktop.py 354-363) wraps it in an InstallError (exit 1), test_symlink_probe_oserror_exits_1 checks this, and the changelog and internal doc describe it as fixed; the 'Scope added during review' list leaves the change out and the Test Plan's local run is for older head 840f6c1c. Raised by code-reviewer, silent-failure-hunter, requesting-code-review, comment-analyzer (as suggestion, corroborated by prose) and pr-test-analyzer (in its assessment). Capped at Important by the behaviour-inert prose cap (limb two fails: the PR description is published).",
+      "defect_signature": {
+        "file": "PR description",
+        "line_range": null,
+        "kind": "documented_falsehood"
+      },
+      "fix_decision": "applied"
+    },
+    {
+      "finding_id": "F-2",
+      "severity": "suggestion",
+      "description": "When _make_dirs fails partway, the except OSError arm raises 'Could not create working directory' without removing or naming the directories it already recorded in created_dirs, so they stay behind with no warning (matches the old mkdir(parents=True) behaviour, not a regression). Raised by silent-failure-hunter; the type-design-analyzer described the same gap in prose.",
+      "defect_signature": {
+        "file": "src/sqllens/installers/claude_desktop.py",
+        "line_range": [
+          542,
+          548
+        ],
+        "kind": "leak"
+      }
+    },
+    {
+      "finding_id": "F-3",
+      "severity": "suggestion",
+      "description": "The created_dirs list shared by _make_dirs and _remove_empty_dirs is a bare list[Path] out-parameter whose rules (only directories this run created, in creation order, appended by nothing else) are enforced only by docstrings and call order in run_install.",
+      "defect_signature": {
+        "file": "src/sqllens/installers/claude_desktop.py",
+        "line_range": [
+          764,
+          808
+        ],
+        "kind": "type_design"
+      }
+    },
+    {
+      "finding_id": "F-4",
+      "severity": "suggestion",
+      "description": "MAX_CONFIG_DEPTH and memory/io.py's MAX_BUNDLE_DEPTH are independent constants that docs and tests say are both 64; the installer tests and the external Windows troubleshooting row hard-code 64 rather than reading the constant, and nesting_exceeds does not validate limit.",
+      "defect_signature": {
+        "file": "src/sqllens/installers/claude_desktop.py",
+        "line_range": [
+          36,
+          40
+        ],
+        "kind": "type_design"
+      }
+    },
+    {
+      "finding_id": "F-5",
+      "severity": "suggestion",
+      "description": "The _make_dirs docstring says a path such as 'm/../e' adds only 'm', which holds only when e already exists; when e is missing both m and m/../e are created and recorded. Capped at Suggestion by the behaviour-inert prose cap.",
+      "defect_signature": {
+        "file": "src/sqllens/installers/claude_desktop.py",
+        "line_range": [
+          765,
+          770
+        ],
+        "kind": "comment_drift"
+      },
+      "fix_decision": "applied"
+    },
+    {
+      "finding_id": "F-6",
+      "severity": "suggestion",
+      "description": "The catch-all except ValueError arms after the JSONDecodeError arms (claude_desktop.py 718-723 and memory/io.py 131-134) report every non-syntax ValueError from json.loads as 'a number with too many digits'; the original exception survives only as __cause__, which the CLI never prints.",
+      "defect_signature": {
+        "file": "src/sqllens/installers/claude_desktop.py",
+        "line_range": [
+          718,
+          723
+        ],
+        "kind": "other"
+      }
+    },
+    {
+      "finding_id": "F-7",
+      "severity": "suggestion",
+      "description": "The _make_dirs/_remove_empty_dirs cleanup is tested only with a single created directory: no test creates two or more missing levels (so reversing the removal order would go unnoticed), and nothing reaches 'Could not create working directory'.",
+      "defect_signature": {
+        "file": "tests/unit/test_cli_claude_desktop.py",
+        "line_range": [
+          1701,
+          1823
+        ],
+        "kind": "test_gap"
+      }
+    },
+    {
+      "finding_id": "F-8",
+      "severity": "suggestion",
+      "description": "test_installer_does_not_load_memory_package only imports modules and checks sys.modules; it never runs _read_existing_config or run_install, so a lazy in-function import of sqllens.memory (ruled out by criterion 11) would still pass.",
+      "defect_signature": {
+        "file": "tests/unit/test_cli_claude_desktop.py",
+        "line_range": [
+          1825,
+          1835
+        ],
+        "kind": "test_gap"
+      }
+    }
+  ],
+  "diff_profile": {
+    "small_diff": false,
+    "config_only": false,
+    "has_new_types": true,
+    "test_relevant": true,
+    "detect_all_audit": true,
+    "checklist_skipped": null,
+    "file_count": 17,
+    "changed_lines": 710
+  },
+  "phase3_dispatched": [
+    "prflow:code-reviewer",
+    "prflow:silent-failure-hunter",
+    "prflow:comment-analyzer",
+    "prflow:requesting-code-review",
+    "prflow:type-design-analyzer",
+    "prflow:pr-test-analyzer"
+  ],
+  "expected_reviewers": [
+    "prflow:code-reviewer",
+    "prflow:silent-failure-hunter",
+    "prflow:comment-analyzer",
+    "prflow:requesting-code-review",
+    "prflow:type-design-analyzer",
+    "prflow:pr-test-analyzer"
+  ],
+  "cap_drops": {
+    "count": 0,
+    "by_category": {}
+  },
+  "checklist": [
+    {
+      "id": "VC-1",
+      "claim_signature": "dependency_interaction:claude_desktop.py:json-loads-digit-limit-valueerror:718",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "important"
+    },
+    {
+      "id": "VC-2",
+      "claim_signature": "dependency_interaction:claude_desktop.py:read-text-unicodedecodeerror:708",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-3",
+      "claim_signature": "dependency_interaction:claude_desktop.py:toml-read-unicodedecodeerror:743",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-4",
+      "claim_signature": "dependency_interaction:claude_desktop.py:json-loads-recursionerror:724",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-5",
+      "claim_signature": "data_format_assumption:_json_depth.py:nesting-level-counting",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-6",
+      "claim_signature": "api_contract:memory.md:enforce-depth-cap-shared-helper:196",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-7",
+      "claim_signature": "dependency_interaction:claude_desktop.py:max-config-depth-below-deepcopy:40",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-8",
+      "claim_signature": "absolute_claim:claude-desktop-installer.md:depth-outcome-every-version:44",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-9",
+      "claim_signature": "data_format_assumption:claude_desktop.py:depth-before-object-check:728",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-10",
+      "claim_signature": "absolute_claim:claude-desktop-installer.md:shown-path-one-line:27",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-11",
+      "claim_signature": "absolute_claim:claude-desktop-installer.md:fixed-text-messages:27",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-12",
+      "claim_signature": "dependency_interaction:claude_desktop.py:reject-symlink-oserror:358",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "important"
+    },
+    {
+      "id": "VC-13",
+      "claim_signature": "api_contract:451.fixed.md:symlink-oserror-exit-1:3",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-14",
+      "claim_signature": "absolute_claim:claude-desktop-installer.md:every-symlink-check:34",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-15",
+      "claim_signature": "dependency_interaction:cli.py:rich-escape-install-error:428",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-16",
+      "claim_signature": "dependency_interaction:claude_desktop.py:make-dirs-mirrors-pathlib:764",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-17",
+      "claim_signature": "absolute_claim:claude_desktop.py:make-dirs-exact-record:767",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-18",
+      "claim_signature": "api_contract:claude-desktop-installer.md:dir-cleanup-description:48",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-19",
+      "claim_signature": "api_contract:claude_desktop.py:toml-refusal-removes-dirs:553",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-20",
+      "claim_signature": "absolute_claim:install-claude-desktop-windows.md:creates-nothing:96",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-21",
+      "claim_signature": "absolute_claim:451.fixed.md:nothing-left-behind:3",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-22",
+      "claim_signature": "api_contract:451.fixed.md:base-behavior-account:3",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "FAIL",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-23",
+      "claim_signature": "api_contract:451.fixed.md:memory-digit-limit-before-after:1",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-24",
+      "claim_signature": "api_contract:memory.md:parse-json-digit-limit:200",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-25",
+      "claim_signature": "api_contract:managing-memory.md:digit-limit-messages:100",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-26",
+      "claim_signature": "api_contract:tools.md:import-memory-digit-limit:475",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-27",
+      "claim_signature": "absolute_claim:AGENTS.md:underscore-modules-private-helpers:66",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-28",
+      "claim_signature": "absolute_claim:overview.md:underscore-modules-private-helpers:52",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-29",
+      "claim_signature": "absolute_claim:claude-desktop-installer.md:never-imports-memory:46",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-30",
+      "claim_signature": "absolute_claim:claude_desktop.py:read-config-docstring-each-refusal:687",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-31",
+      "claim_signature": "api_contract:claude-desktop-installer.md:malformed-files-tests:162",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-32",
+      "claim_signature": "api_contract:claude-desktop-installer.md:refusal-table-messages:29",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-33",
+      "claim_signature": "dependency_interaction:io.py:nesting-exceeds-semantics:103",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-34",
+      "claim_signature": "dependency_interaction:io.py:valueerror-is-digit-limit:131",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "important"
+    },
+    {
+      "id": "VC-35",
+      "claim_signature": "absolute_claim:io.py:handler-order-comment:132",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-36",
+      "claim_signature": "dependency_interaction:io.py:recursionerror-not-valueerror:135",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-37",
+      "claim_signature": "api_contract:test_cli_verify_memory.py:bundle-error-prefixes:433",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "important"
+    },
+    {
+      "id": "VC-38",
+      "claim_signature": "test_mock_alignment:test_cli_verify_memory.py:commands-reach-parse-json:443",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-39",
+      "claim_signature": "api_contract:test_memory_mcp_tool.py:invalid-memory-bundle-prefix:194",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "important"
+    },
+    {
+      "id": "VC-40",
+      "claim_signature": "test_mock_alignment:conftest.py:over-long-integer-fixture:36",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-41",
+      "claim_signature": "absolute_claim:conftest.py:limit-off-every-input-parses:33",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-42",
+      "claim_signature": "absolute_claim:conftest.py:adds-only-two-fixtures:7",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-43",
+      "claim_signature": "test_mock_alignment:test_cli_claude_desktop.py:symlink-probe-oserror:1275",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-44",
+      "claim_signature": "dependency_interaction:test_cli_claude_desktop.py:is-symlink-outcomes:1265",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "important"
+    },
+    {
+      "id": "VC-45",
+      "claim_signature": "test_mock_alignment:test_cli_claude_desktop.py:columns-prevents-wrap:1516",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-46",
+      "claim_signature": "api_contract:test_cli_claude_desktop.py:config-not-utf8-message:1544",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-47",
+      "claim_signature": "api_contract:test_cli_claude_desktop.py:config-digits-message:1560",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-48",
+      "claim_signature": "api_contract:test_cli_claude_desktop.py:config-too-deep-message:1587",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-49",
+      "claim_signature": "dependency_interaction:test_cli_claude_desktop.py:deep-config-both-outcomes:1575",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-50",
+      "claim_signature": "test_mock_alignment:test_cli_claude_desktop.py:patched-json-loads:1603",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-51",
+      "claim_signature": "data_format_assumption:test_cli_claude_desktop.py:exactly-64-installs:1617",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-52",
+      "claim_signature": "api_contract:test_cli_claude_desktop.py:toml-not-utf8-message:1637",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-53",
+      "claim_signature": "api_contract:test_cli_claude_desktop.py:rich-markup-escaped:1646",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-54",
+      "claim_signature": "api_contract:test_cli_claude_desktop.py:shown-path-escaping:1672",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-55",
+      "claim_signature": "api_contract:test_cli_claude_desktop.py:toml-refusal-dir-cleanup:1716",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "important"
+    },
+    {
+      "id": "VC-56",
+      "claim_signature": "dependency_interaction:test_cli_claude_desktop.py:unsearchable-ancestor-cleanup:1767",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "important"
+    },
+    {
+      "id": "VC-57",
+      "claim_signature": "api_contract:test_cli_claude_desktop.py:remove-empty-dirs-warning:1785",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-58",
+      "claim_signature": "api_contract:test_cli_claude_desktop.py:symlink-refusal-message:1816",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-59",
+      "claim_signature": "api_contract:test_cli_claude_desktop.py:syntax-error-message:1823",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-60",
+      "claim_signature": "test_mock_alignment:test_cli_claude_desktop.py:no-memory-import-test:1835",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-61",
+      "claim_signature": "data_format_assumption:test_memory_schema_io.py:digits-before-syntax-error:213",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-62",
+      "claim_signature": "test_mock_alignment:test_cli_verify_memory.py:exceeds-the-limit-wording:447",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-1",
+      "id": "VC-63",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-2",
+      "id": "VC-64",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-3",
+      "id": "VC-65",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-4",
+      "id": "VC-66",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-5",
+      "id": "VC-67",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-6",
+      "id": "VC-68",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-7",
+      "id": "VC-69",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-8",
+      "id": "VC-70",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-9",
+      "id": "VC-71",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-10",
+      "id": "VC-72",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-11",
+      "id": "VC-73",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-12",
+      "id": "VC-74",
+      "reused_from_iter_prev": false,
+      "verdict": "FAIL",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-13",
+      "id": "VC-75",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-14",
+      "id": "VC-76",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    }
+  ],
+  "fix_files": [
+    "changelog.d/451.fixed.md",
+    "docs/internal/installation/claude-desktop-installer.md",
+    "src/sqllens/installers/claude_desktop.py",
+    "tests/unit/test_cli_claude_desktop.py"
+  ],
+  "synthesized": false
+}
