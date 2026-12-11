@@ -494,8 +494,8 @@ class TestAgentFailure:
         (``isError: true`` with a structured message), never a prose apology
         string the calling agent would mistake for a successful answer.
 
-        The agent build is forced to fail deterministically (no network / no
-        embedding-model download) by patching the builder in the shared
+        The agent build is forced to fail deterministically (no network) by
+        patching the builder in the shared
         ``sqllens.tools._agent`` singleton (used by ``query_database``). The
         transport-layer eager warmup is best-effort
         (it swallows exceptions and logs), so the server still starts cleanly

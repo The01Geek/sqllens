@@ -89,7 +89,7 @@ Two value rules recur below:
 | `[[rule_sets]]` | `scope` | string | Required, not empty. |
 | `[[rule_sets]]` | `source` | table | Required. |
 | `[[rule_sets]]` | `tables` | array of tables | Required. At least one; each table `name` must be unique within the set. |
-| `[[rule_sets]]` | `memory_groups` | array of strings | Optional. At least one, each not empty, no duplicates. |
+| `[[rule_sets]]` | `memory_groups` | array of strings | Optional. Each not empty, no duplicates. An empty list `[]` or an empty string `""` is read as the field being absent. |
 | `[rule_sets.source]` | `confirmed_against_production` | Boolean | Required. A set is used only when this is `true`. |
 | `[rule_sets.source]` | `role_id` | ID | Optional. When set, must equal the set's `name`. |
 | `[rule_sets.source]` | `role_name`, `role_copy` | string | Optional, not empty. |
@@ -252,7 +252,7 @@ A set with no `memory_groups` reads untagged records only. The filter runs insid
 
 `sqllens verify-memory` under `--rule-set S` reads exactly what a `query_database` request under `S` reads.
 
-Every group a memory import names must be listed in some rule set's `memory_groups`; an import naming any other group is refused and changes nothing. The same holds for each group the `update_memory_groups` administration tool adds to a memory; a group it removes need not be. The `get_memory_stats` administration tool reports, as `unretrievable_count`, how many records list only groups that no rule set names; no request can read those records. The `get_access_rules` tool lists each set's `memory_groups`.
+Every group a memory import names must be listed in some rule set's `memory_groups`; an import naming any other group is refused and changes nothing. The same holds for each group the `update_memory_groups` administration tool adds to a memory; a group it removes need not be. The `get_memory_stats` administration tool reports, as `unretrievable_count`, how many records list only groups that no rule set names; no request can read those records. The `get_access_rules` tool lists each set's `memory_groups`, and the access-rules widget shows them in each set's detail, or `none — untagged only` for a set without groups.
 
 ## Verifying Memory Under a Rule Set
 

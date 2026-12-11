@@ -33,6 +33,6 @@ This page defines the words SQL Lens uses with a project-specific meaning. It is
 - **`show_details`** — The setting that turns on the executed-SQL channel (`_meta["sqllens/query"]`) and the agent trace. It can be set in config or per request through a profile.
 - **Standing instructions** — `agent.standing_instructions`: operator-written rules added to the agent's system prompt. See [agent/factory.md](agent/factory.md).
 - **Turn queue** — The per-conversation `asyncio.Lock` in `src/sqllens/tools/query_database.py` that makes calls sharing one `conversation_id` run one at a time. See [mcp-server/tools.md](mcp-server/tools.md).
-- **Warmup** — `prime_agent` in `src/sqllens/tools/_agent.py`, run at HTTP server startup, which builds the shared agent and opens memory so the embedding-model download happens before the first request.
+- **Warmup** — `prime_agent` in `src/sqllens/tools/_agent.py`, run at HTTP server startup, which builds the shared agent and opens the memory store, reading at most one record. It does not download the embedding model; that happens the first time the store embeds text.
 - **Whole-row select guard** — `WholeRowSelectGuardRunner` in `src/sqllens/safety/whole_row.py`, which refuses a `*` that expands a table or view, checked on the SQL the agent wrote.
 - **Write guard** — `_require_write_auth` in `src/sqllens/server.py`: `import_memory` and the memory-admin and profile-admin write tools refuse to run when `auth.mode` is `none`, unless `auth.insecure` is true.

@@ -69,7 +69,7 @@ If `cfg.llm.api_key is None`, the probe raises `PreflightError("llm", API_KEY_MI
 
 Creates `cfg.memory.persist_dir` (with parents) and confirms writability by touching and removing a sentinel file (`.sqllens-preflight`). Uses an actual touch rather than `os.access` because `os.access` gives wrong answers under EUID/ACL setups and races with the real write.
 
-**Does not open a Chroma collection.** That would trigger the ~80 MB embedding-model download on first run (see [agent/memory.md](../agent/memory.md)), which by design stays lazy — the first `query_database` call already pays that cost and we don't want to repeat it on every restart.
+**Does not open a Chroma collection.** It checks only the directory and `chroma.sqlite3`. Opening a collection would not download the embedding model either: that happens the first time the store embeds text (see [agent/memory.md](../agent/memory.md)).
 
 The sentinel-removal is wrapped in `contextlib.suppress(OSError)` so a permission flip between `touch` and `unlink` can't shadow the real probe result. If the touch succeeded, the directory is writable; cleanup noise is irrelevant.
 

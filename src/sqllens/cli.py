@@ -512,9 +512,7 @@ def import_memory(
     except Exception as e:
         err_console.print(
             f"[red]Memory store error ({type(e).__name__}):[/red] {escape(str(e))}\n"
-            "If this is a first-use or storage issue: the embedding model "
-            "downloads on first use (~80 MB); check the configured persist_dir "
-            "is writable."
+            "If this is a storage issue: check the configured persist_dir is writable."
         )
         raise typer.Exit(code=1) from e
     try:
@@ -540,9 +538,11 @@ def import_memory(
         err_console.print(
             f"[red]Memory import error ({type(e).__name__}):[/red] {escape(str(e))}\n"
             f"{data_loss}"
-            "If this is a first-use or storage issue: the embedding model "
-            "downloads on first use (~80 MB); check the configured persist_dir "
-            "is writable."
+            "If this is a download or storage issue: the embedding model (~80 MB) "
+            "downloads from chroma-onnx-models.s3.amazonaws.com into "
+            "~/.cache/chroma/onnx_models the first time the store embeds text; "
+            "check network access to that host and that the configured "
+            "persist_dir is writable."
         )
         raise typer.Exit(code=1) from e
 
@@ -816,9 +816,7 @@ def export_memory(
     except Exception as e:
         err_console.print(
             f"[red]Memory store error ({type(e).__name__}):[/red] {escape(str(e))}\n"
-            "If this is a first-use or storage issue: the embedding model "
-            "downloads on first use (~80 MB); check the configured persist_dir "
-            "is readable."
+            "If this is a storage issue: check the configured persist_dir is readable."
         )
         raise typer.Exit(code=1) from e
     try:

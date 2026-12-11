@@ -57,9 +57,9 @@ In a new conversation, try a natural-language question. For the Chinook demo:
 
 When prompted, approve the tool call. The expected answer is 2 albums.
 
-The first time SQL Lens runs, it downloads roughly 80 MB of embedding model weights and connects to your database, which takes 30 to 60 seconds. When you run SQL Lens over HTTP, this one-time cost is paid while `sqllens serve` is starting up, so your first question answers quickly. In stdio mode (the recommended setup for Claude Desktop on macOS) the same cost is paid on the first query instead, so that first answer takes 30 to 60 seconds. Either way, subsequent queries are fast.
+The first query that searches memory downloads roughly 80 MB of embedding model weights from `chroma-onnx-models.s3.amazonaws.com` into your home cache directory (`~/.cache/chroma/onnx_models`), unless that directory already holds them, so that first answer can take 30 to 60 seconds. This happens in both stdio mode (the recommended setup for Claude Desktop on macOS) and HTTP mode. Over HTTP, `sqllens serve` builds the agent and opens the memory store while starting up, but it does not download the model then. Subsequent queries are fast.
 
-Note: A slow startup or first query never blocks the server from accepting requests. If the warm-up cannot finish (for example, the database is briefly unreachable), SQL Lens still starts and retries the next time you ask a question.
+Note: A slow first query does not stop the server from accepting other requests. Over HTTP, the server starts accepting requests once the warm-up finishes. If the warm-up fails (for example, the memory store cannot be opened), SQL Lens still starts and retries the next time you ask a question.
 
 Note: A question that is waiting on the AI service or on your database does not stop the server from accepting other requests. A request can still wait in two cases. A second question in the same conversation waits until the first one has been answered. And while the optional `import_memory` tool or one of the memory-administration tools runs (see [Managing memory](managing-memory.md)), other requests can briefly wait.
 
@@ -93,7 +93,7 @@ Note: Conversations are kept in memory only and are cleared when the server rest
 
 ## 5. Switch to your own database
 
-SQL Lens needs a MySQL 8.0+ server. Edit `sqllens.toml` and replace the value of `database.url` with your own connection string. Quit and relaunch your assistant. SQL Lens connects to the new database during start-up (over HTTP) or on the first question (in stdio mode), so expect the same short one-time delay described in step 4 when you point it at a new database.
+SQL Lens needs a MySQL 8.0+ server. Edit `sqllens.toml` and replace the value of `database.url` with your own connection string. Quit and relaunch your assistant.
 
 Keep `read_only = true` unless you specifically need to allow writes.
 
@@ -133,12 +133,12 @@ Use this endpoint for container and orchestrator liveness checks (Docker, Kubern
 
 **Note:** `/healthz` is a liveness check only. It confirms the server process is running, not that startup has finished or that the database, vector memory store, or language model are reachable. A successful response does not guarantee that a query will succeed.
 
-**Readiness: `GET /readyz`.** Returns HTTP 503 with the body `{"status":"not ready"}` while the agent is still warming up at startup (this includes a one-time embedding-model download of roughly 80 MB), then HTTP 200 with the body `{"status":"ready"}` once warmup completes.
+**Readiness: `GET /readyz`.** Returns HTTP 200 with the body `{"status":"ready"}` once startup, including the warm-up attempt (building the agent and opening the memory store), has finished. `sqllens serve` does not accept connections until then, so a probe sent during startup fails to connect. The endpoint answers HTTP 503 with the body `{"status":"not ready"}` only to a request that reaches it before startup finishes. A ready response does not mean the warm-up succeeded or that the embedding model is on disk: on a host without a cached model, the first query that searches memory still downloads roughly 80 MB.
 
 ```bash
 curl -i http://127.0.0.1:8765/readyz
-# HTTP/1.1 503 ...   {"status":"not ready"}   (during startup)
-# HTTP/1.1 200 ...   {"status":"ready"}       (once warmed up)
+# curl: (7) Failed to connect ...              (during startup)
+# HTTP/1.1 200 ...   {"status":"ready"}       (once the warm-up attempt finished)
 ```
 
 Use `/readyz` for Kubernetes readiness probes or load-balancer gating so traffic is held back until the server has finished starting up. `/healthz` is intentionally independent of readiness, so a slow start does not make a live container look dead.

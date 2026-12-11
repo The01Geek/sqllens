@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -43,7 +44,9 @@ def _chromium() -> str | None:
         found = shutil.which(name)
         if found:
             return found
-    cache = Path.home() / ".cache/ms-playwright"
+    # Playwright's browser cache: its override variable, else its macOS or Linux default.
+    default = Path.home() / ("Library/Caches" if sys.platform == "darwin" else ".cache")
+    cache = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or default / "ms-playwright")
     pattern = "chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell"
     shells = sorted(cache.glob(pattern))
     return str(shells[-1]) if shells else None
@@ -108,9 +111,11 @@ def _render(tmp_path: Path, page: str, width: int = 1000) -> dict[str, Any]:
     return json.loads(html_module.unescape(match.group(1)))
 
 
-def _full_json(tmp_path: Path) -> str:
+def _full_json(tmp_path: Path, groups: list[str] | None = None) -> str:
     document = _all_kinds_document()
     document["rule_sets"].append(example_document()["rule_sets"][1])
+    if groups is not None:
+        document["rule_sets"][0]["memory_groups"] = groups
     cfg = Config(
         database=DatabaseConfig(url=MYSQL_URL),
         llm=LLMConfig(api_key=SecretStr("sk-ant-test")),
@@ -202,3 +207,39 @@ def test_error_state(tmp_path: Path) -> None:
 def test_narrow_width_stacks_panes(tmp_path: Path) -> None:
     out = _render(tmp_path, _page({"isError": False, "text": _full_json(tmp_path)}), width=420)
     assert out["columns"] == 1
+
+
+_GROUPS_PROBE = """
+window.__steps = [(out) => {
+  const pick = (name) => [...document.querySelectorAll('#entries li')]
+    .find((x) => x.innerText.startsWith(name)).click();
+  const row = () => {
+    const keys = [...document.querySelectorAll('#detail .kv .k')];
+    const k = keys.find((x) => x.innerText === 'memory_groups');
+    return k ? k.nextElementSibling.innerText : null;
+  };
+  pick('Rule set 2');
+  out.groups_row = row();
+  out.bold = document.querySelectorAll('#detail b').length;
+  out.headings = [...document.querySelectorAll('#detail .card h3')].map((x) => x.innerText);
+  out.entries_text = [...document.querySelectorAll('#entries li')].map((x) => x.innerText);
+  pick('Rule set 3');
+  out.empty_row = row();
+  pick('Rule set 2');
+  const search = document.getElementById('search');
+  search.value = 'WAREHOUSE';
+  search.dispatchEvent(new Event('input'));
+  out.search_entries = [...document.querySelectorAll('#entries li')].map((x) => x.innerText);
+}];
+"""
+
+
+def test_rule_set_detail_shows_memory_groups(tmp_path: Path) -> None:
+    text = _full_json(tmp_path, ["WAREHOUSE", "ops", "<b>x</b>"])
+    out = _render(tmp_path, _page({"isError": False, "text": text}, _GROUPS_PROBE))
+    assert out["groups_row"] == "WAREHOUSE, ops, <b>x</b>"
+    assert out["bold"] == 0
+    assert out["empty_row"] == "none \u2014 untagged only"
+    assert "memory_groups" not in out["headings"]
+    assert not any("WAREHOUSE" in e for e in out["entries_text"])
+    assert not any(e.startswith("Rule set") for e in out["search_entries"])

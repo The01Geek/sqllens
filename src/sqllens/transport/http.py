@@ -65,14 +65,17 @@ READYZ_PATH = "/readyz"
 """Unauthenticated readiness probe path.
 
 Returns ``503`` until the lifespan startup sequence finishes, then ``200``.
-That sequence is: session manager up, then a best-effort eager warmup that
+Under ``sqllens serve``, uvicorn binds the socket only after lifespan startup
+completes, so a probe during startup fails to connect rather than seeing the
+``503``. That sequence is: session manager up, then a best-effort eager warmup that
 calls ``tools.query_database.prime_agent`` to build *the* request-path
-agent singleton (DB connect, ChromaDB open, agent wiring, ~80 MB
-embedding-model download) so the first ``query_database`` call reuses it
-instead of paying cold start. Readiness latches after the warmup *attempt*
-regardless of outcome: a failed warmup is logged and the server still boots
-(the first query rebuilds), so ``/readyz=200`` attests "startup finished
-and the server can serve", not "warmup succeeded". Short-circuited in
+agent singleton and open its memory store, so the first ``query_database``
+call reuses both. Readiness latches after the warmup *attempt* regardless of
+outcome: a failed warmup is logged and the server still boots (the first
+query retries), so ``/readyz=200`` attests "startup finished and the server
+can serve", not "warmup succeeded" — not that the store opened, and not that
+the embedding model is on disk. The model downloads the first time the store
+embeds text, such as a query's memory search. Short-circuited in
 ``_PathNormalizer`` next to ``HEALTHZ_PATH`` — ahead of ``_AuthMiddleware``
 (orchestrators need no ``Authorization``) but *behind* ``TrustedHostMiddleware``
 so a disallowed ``Host`` cannot fingerprint readiness state from a
@@ -478,7 +481,7 @@ class _SessionManagerLifespan:
                     # The eager agent warmup is intentionally NOT here. It runs
                     # via the best-effort ``on_startup`` hook below (after
                     # ``_started = True``), so a warmup failure is logged and
-                    # the server still boots — the request path rebuilds on the
+                    # the server still boots — the request path retries on the
                     # first query. Only a *session-manager* startup failure
                     # must surface as lifespan.startup.failed, which is what
                     # this try guards. Readiness is latched after the warmup
@@ -540,11 +543,10 @@ class _SessionManagerLifespan:
                     try:
                         await self.on_startup()
                     except Exception as exc:
-                        # Best-effort: a failed warmup (bad API key, DB
-                        # unreachable, ChromaDB open error, embedding-model
-                        # download failure) must not stop the server from
-                        # booting — the request path retries the build on the
-                        # first query and surfaces a clean MCP error there.
+                        # Best-effort: a failed warmup (an agent build error or
+                        # a ChromaDB open error) must not stop the server from
+                        # booting — the request path retries on the first
+                        # query.
                         # Log the full traceback for operators. BaseException
                         # (asyncio.CancelledError on lifespan-task
                         # cancellation, KeyboardInterrupt, SystemExit) is
@@ -562,15 +564,15 @@ class _SessionManagerLifespan:
                         # session-manager-startup log above.
                         logger.exception(
                             "eager agent warmup failed (%s: %s); the server "
-                            "started degraded — the first query will rebuild "
-                            "and pay the cold-start cost",
+                            "started degraded — the first query retries the "
+                            "failed build or store open",
                             type(exc).__name__,
                             exc,
                         )
                 # Latch readiness once the startup sequence — session manager
                 # up plus the best-effort warmup *attempt* — has finished,
                 # whether the warmup succeeded or failed. The server can serve
-                # either way (a failed warmup is rebuilt on the first query),
+                # either way (the first query retries a failed warmup),
                 # so /readyz must not stay 503 indefinitely after a warmup
                 # error. /readyz=200 therefore attests "startup finished",
                 # not "warmup succeeded".
@@ -742,7 +744,7 @@ async def _send_health(send: Send) -> None:
 
 
 async def _send_readiness(send: Send, ready: bool) -> None:
-    # 200 {"status":"ready"} once agent warmup completed, else 503
+    # 200 {"status":"ready"} once the warmup attempt finished, else 503
     # {"status":"not ready"}. Compact separators mirror _send_health so
     # orchestrator probes can match on the literal body bytes.
     status, payload = (200, "ready") if ready else (503, "not ready")
