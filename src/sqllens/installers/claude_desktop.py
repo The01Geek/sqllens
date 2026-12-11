@@ -353,7 +353,7 @@ def validate_toml(toml_path: Path, *, api_key: str) -> None:
 
 def _reject_symlink(path: Path) -> None:
     if path.is_symlink():
-        raise InstallError(f"Refusing symlink destination: {path}")
+        raise InstallError(f"Refusing symlink destination: {_shown_path(path)}")
 
 
 def resolve_options(
@@ -750,7 +750,7 @@ def _read_bytes_or_none(path: Path) -> bytes | None:
     except FileNotFoundError:
         return None
     except OSError as exc:
-        raise InstallError(f"Could not read {path}: {exc}") from exc
+        raise InstallError(f"Could not read {_shown_path(path)}: {exc}") from exc
 
 
 def _revert_toml(toml_path: Path, original: str | None) -> None:

@@ -1666,6 +1666,18 @@ class TestMalformedExistingFiles:
         assert "\t" not in message
         assert message.startswith(str(cfg).replace("\t", "\\t") + " " + expected)
 
+    def test_symlink_refusal_escapes_control_characters_in_path(self, tmp_path: Path) -> None:
+        from sqllens.installers.claude_desktop import InstallError, _read_existing_config
+
+        target = tmp_path / "real.json"
+        target.write_text("{}", encoding="utf-8")
+        link = tmp_path / "a\tb.json"
+        link.symlink_to(target)
+        with pytest.raises(InstallError) as excinfo:
+            _read_existing_config(link)
+        shown = str(link).replace("\t", "\\t")
+        assert str(excinfo.value) == f"Refusing symlink destination: {shown}"
+
     def test_config_syntax_error_keeps_existing_message(self, tmp_path: Path) -> None:
         cfg = tmp_path / "claude_desktop_config.json"
         cfg.write_text("{ not json", encoding="utf-8")
