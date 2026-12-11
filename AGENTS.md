@@ -221,7 +221,7 @@ PyPI versions are immutable after publish — you can yank but not re-upload the
 ## Debugging checklist
 
 1. Reproduce against MySQL 8.0+. `examples/mysql-demo` is a ready local MySQL: `docker compose -f examples/mysql-demo/compose.yaml up -d --wait` starts the Chinook database, and `examples/mysql-demo/sqllens.toml` points SQL Lens at it. If the bug reproduces there, the issue is local; if not, the user's database/config is involved.
-2. If the agent runs out of tool iterations exploring schema (especially against an untrained DB), the configured `max_tool_iterations` may be too low — or the agent has no memory yet. ChromaDB needs time to build, and the first time the store embeds text (a query's memory search) it downloads ~80 MB of embedding model into `~/.cache/chroma/onnx_models`, unless that directory already holds it.
+2. If the agent runs out of tool iterations exploring schema (especially against an untrained DB), the configured `max_tool_iterations` may be too low — or the agent has no memory yet. ChromaDB needs time to build, and the first time the store embeds text (for example, a query's memory search) it downloads ~80 MB of embedding model into `~/.cache/chroma/onnx_models`, unless that directory already holds it.
 3. If the answer is wrong, look at memory hits — `SQLLENS_MEMORY__SIMILARITY_THRESHOLD` may be too high or too low.
 4. If a tool errors out in an unfamiliar way, **diff our agent file against the upstream source** to see if we missed a code path during the lift.
 5. For MCP transport issues, escalate slowly: curl first (raw JSON-RPC), then MCP Inspector, then the IDE. Each layer adds its own failure modes.

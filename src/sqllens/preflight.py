@@ -13,8 +13,8 @@ necessarily writes to disk: it creates the persist dir (and any missing
 parents) and touches then removes a sentinel file to confirm writability,
 since ``os.access`` alone gives wrong answers under EUID/ACL setups; an
 existing ``chroma.sqlite3`` is opened for writing but left unchanged.
-``probe_memory`` does not open a Chroma collection. The remaining probes are non-mutating: open and
-immediately close a connection (no query, except the rule-set catalog check
+``probe_memory`` does not open a Chroma collection. The remaining probes are
+non-mutating: open and immediately close a connection (no query, except the rule-set catalog check
 when a rule-set file is configured and, while ``[[rls]]`` rules or a rule-set
 file are configured, one loadable-function lookup, which reports a check that
 cannot run as a warning instead of a failure), construct the LLM client (no
