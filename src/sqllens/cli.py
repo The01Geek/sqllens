@@ -425,7 +425,7 @@ def claude_desktop_install(
         )
         result = run_install(options, dry_run=dry_run, force=force)
     except InstallError as exc:
-        err_console.print(f"[red]Error:[/red] {exc}")
+        err_console.print(f"[red]Error:[/red] {escape(str(exc))}")
         raise typer.Exit(code=1) from exc
     except Exception as exc:
         # Friendly framing only; re-raising would dump a Python traceback right

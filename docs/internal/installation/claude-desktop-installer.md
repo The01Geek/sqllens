@@ -22,6 +22,32 @@ If TOML validation fails the TOML write is reverted and the JSON is left untouch
 
 `run_install` catches **any** exception from `validate_toml` (a broad `except Exception`, not the former narrow `(ValueError, OSError, ImportError)` tuple) before reverting. The generated TOML embeds the user's `--api-key` / `--db` secret, so a non-`(ValueError/OSError/ImportError)` failure escaping to `cli.py`'s generic backstop would (a) print raw `f"{exc}"` — an unscrubbed leak — and (b) skip the revert, leaving orphaned secret-bearing files. The broad catch reverts in all cases and routes the message through `cli._format_config_error` (lazily imported to keep the `cli → installers` direction acyclic), which fails closed for unknown types, so the `InstallError` cause line cannot echo the secret. The original exception is preserved via `__cause__` for debugging.
 
+## Reading the existing files
+
+Two readers decode files that are already on disk. Each refusal listed below is an `InstallError`, which the CLI prints as `Error: <message>` with exit code 1 rather than through the exit-2 `Unexpected error:` backstop. Each message is fixed text that names the file's path and contains none of Python's own exception text, except the `is not valid JSON` and `Could not read` messages, which append the cause. In every message below, `_shown_path` escapes every character `str.isprintable` rejects (a newline prints as `\n`, a no-break space as `\xa0`; a backslash is left as is), so the message stays one line; and the CLI escapes Rich markup in every `InstallError` it prints, so a path segment such as `[dev]` appears as written.
+
+`_read_existing_config` reads `claude_desktop_config.json` on a real run and on `--dry-run` (a dry run skips it only when the file does not exist), before anything is written. It refuses, in this order:
+
+| Input | Message |
+|---|---|
+| A symlinked path | the symlink refusal from `_reject_symlink` |
+| A missing file | `Claude Desktop config not found at <path>; install Claude Desktop or pass --config-path.` |
+| Another `OSError` on read | `Could not read <path>: <cause>` |
+| Bytes that are not UTF-8 (`UnicodeDecodeError`) | `<path> is not valid UTF-8 text; refusing to overwrite.` |
+| A JSON syntax error (`json.JSONDecodeError`) | `<path> is not valid JSON; refusing to overwrite. Cause: <cause>` |
+| Any other `ValueError` from `json.loads`, in practice an integer longer than the interpreter's integer-conversion digit limit (4,300 by default) | `<path> holds a number with too many digits to parse; refusing to overwrite.` |
+| `RecursionError` from `json.loads` | `<path> is nested more than 64 levels deep; refusing to overwrite.` |
+| Parsed JSON nesting arrays and objects deeper than `MAX_CONFIG_DEPTH` (64), the top-level container counting as level 1 | the same nested-too-deeply message |
+| A top-level value that is not an object | `<path> does not contain a JSON object at the top level.` |
+
+The `ValueError` handler must stay after the `JSONDecodeError` handler (a `ValueError` subclass), or every syntax error loses its `is not valid JSON` message. The depth check runs before the top-level-object check, so a deep array gets the depth message too. It exists because without it a config that parses could still raise `RecursionError` later, in `merge_into_mcp_servers`'s `copy.deepcopy`, and the depth at which `json.loads` itself fails differs by Python version; 64 keeps the outcome the same on every supported version. A config nested 65 or more levels that installed before this check is now refused and must be flattened.
+
+The depth walk is `nesting_exceeds` in [src/sqllens/_json_depth.py](../../../src/sqllens/_json_depth.py), which is iterative because `json.loads` on Python 3.14 returns values far deeper than the recursion limit. The bundle parser's `_enforce_depth_cap` uses the same helper. The installer shares only that helper with the bundle parser and never imports `sqllens.memory`, whose import loads ChromaDB.
+
+`_read_text_or_none` reads an existing `sqllens.toml` on a real run only (a dry run returns before it). A file that is not UTF-8 is refused with `<path> is not valid UTF-8 text; refusing to overwrite.`, with or without `--force`; `--force` does not replace such a file. The read runs after the working directory is created, because a working dir such as `missing/../x` reaches the file only once `missing` exists, so when this read refuses the file, or the file differs and `--force` is absent, `run_install` tries to remove with `rmdir`, newest first, the directories its working-directory creation made. `_make_dirs` creates the working dir the way `Path.mkdir(parents=True, exist_ok=True)` does and records each directory it actually creates, so for `m/../e/../x` with `e` and `x` already present only `m` is recorded, and an existing `e` is never removed; no existence check is made in advance, so an unsearchable ancestor of the current directory does not stop the record. Removal is best-effort: a directory whose `rmdir` raises any `OSError`, such as one that gained content or one the user may not remove, stays, with a `WARNING:` line on stderr.
+
+Provenance: issue #423.
+
 ## Why it lives under `installers/`
 
 The CLI surface needed a place that wasn't `sqllens.tools` (reserved for MCP tool wrappers, kept thin per [AGENTS.md](../../../AGENTS.md) "Code style") and wasn't `sqllens.cli` (which should stay a thin Typer parse-and-dispatch layer). A new package `sqllens.installers` was added with a single module today; future client integrations (Cursor, Windsurf, …) belong there too.
@@ -132,6 +158,7 @@ All flags resolve through `resolve_options`. Defaults marked "OS-specific" are d
 
 - Pure helpers: TOML generation (BOM-free, Windows path literals, round-trips through `Config.load`), default-path resolution per platform, name derivation, JSON merge semantics (preferences preserved, siblings preserved, idempotency on parsed-dict equality).
 - `run_install` orchestrator: dry-run produces no writes, full run produces backups, TOML validation failure reverts state, `.cmd` launcher only emitted on Windows, JSON write is skipped when the merged dict is unchanged.
+- Malformed existing files (`TestMalformedExistingFiles`): a config that is not UTF-8, holds an over-long integer, nests deeper than 64 levels, or makes a patched `json.loads` raise `RecursionError`, and a `sqllens.toml` that is not UTF-8. Each asserts exit 1, the message text and that nothing is left written; a config nested exactly 64 levels still installs.
 - CLI glue via Typer's `CliRunner`: required flags, exit codes on `InstallError`, env-var fallback for the API key.
 
 [tests/conftest.py](../../../tests/conftest.py) holds a top-level autouse `_scrub_leaky_env` fixture (inherited by both the unit and integration suites) that deletes unprefixed env names (`MODE`, `HOST`, `PORT`, ...) before each test. Pydantic-settings sub-models in `sqllens.config` don't carry their own `env_prefix`, so a runner that exports plain `MODE=production` would otherwise be picked up as `auth.mode` and produce confusing `literal_error` failures. The fixture also scrubs `SQLLENS_CONFIG` between tests because `Config.load()` mutates it as a side effect.

@@ -49,7 +49,7 @@ Inside `src/sqllens/`:
 | `profiles.py`, `runtime.py` | Named per-request profiles and the request-local `EffectiveSettings`. |
 | `conversation_store.py` | `BoundedConversationStore`, the in-process LRU store behind `conversation_id`. |
 | `rule_sets.py`, `access_rules.py` | The per-role rule-set file model and the read-only listing behind `get_access_rules`. |
-| `_atomic.py`, `_bounded_json.py`, `_errors.py`, `_memory_consistency.py`, `_table_payload.py` | Private shared helpers. |
+| `_*.py` (single leading underscore, not `__init__.py` or `__main__.py`) | Private shared helpers. |
 | `tools/` | MCP tool implementations, the shared agent singleton (`_agent.py`) and the result formatter (`_format.py`). |
 | `agent/` | The vendored NL-to-SQL agent. `factory.py` is its only public entry point. |
 | `safety/` | The SQL guards and the `SqlRunner` decorators that apply them. |

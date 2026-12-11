@@ -97,6 +97,8 @@ A complete bundle is also limited in size as a defense against a malformed or ho
 - **10,000 items** in each top-level block. A bundle whose `sql_pairs.pairs` list or `schema_docs` list exceeds 10,000 entries is rejected with `Invalid memory bundle: bundle '<block>' exceeds the 10000-item cap (got N); split the bundle.`
 - **64 levels** of nested arrays and objects in a JSON bundle, counting the outermost object as level 1. A valid bundle nests only a few levels deep, so this limit only affects malformed files; a deeper file is rejected with `Invalid memory bundle: bundle JSON is too deeply nested to parse safely` on every supported Python version.
 
+A JSON bundle holding an integer longer than Python's integer-conversion limit (4,300 digits by default) is rejected with `Invalid memory bundle: bundle JSON holds a number with too many digits to parse`. On the command line, `sqllens import-memory` prints the same message after `Invalid bundle:` and `sqllens verify-memory` after `Invalid golden file:`, and both exit with status 1.
+
 Realistic curated bundles fit comfortably under these limits. If you have more curated knowledge than fits in one bundle, split it into multiple files and import them sequentially. The limits apply to both the command-line `sqllens import-memory` and the optional `import_memory` MCP tool.
 
 ### CSV files and spreadsheet formulas

@@ -60,6 +60,13 @@ def test_parse_json_rejects_non_object() -> None:
         parse_json("{ not json")
 
 
+def test_parse_json_syntax_error_keeps_invalid_json_message() -> None:
+    # The digit-limit ValueError arm must stay after the JSONDecodeError arm;
+    # swapping them would relabel every syntax error as a digits error.
+    with pytest.raises(BundleFormatError, match=r"^invalid JSON: "):
+        parse_json("{ not json")
+
+
 def test_parse_json_rejects_unknown_keys() -> None:
     with pytest.raises(BundleFormatError):
         parse_json('{"sql_pairs": {"pairs": []}, "bogus": 1}')
@@ -194,6 +201,20 @@ def test_parse_json_maps_loads_recursion_error_to_deeply_nested(monkeypatch) -> 
     with pytest.raises(BundleFormatError, match="deeply nested") as excinfo:
         parse_json('{"schema_docs": []}')
     assert isinstance(excinfo.value.__cause__, RecursionError)
+
+
+def test_parse_json_maps_over_long_integer_to_fixed_message(over_long_integer: str) -> None:
+    with pytest.raises(BundleFormatError) as excinfo:
+        parse_json('{"schema_docs": [], "x": ' + over_long_integer + "}")
+    assert str(excinfo.value) == "bundle JSON holds a number with too many digits to parse"
+    assert not isinstance(excinfo.value, json.JSONDecodeError)
+
+
+def test_parse_json_over_long_integer_before_syntax_error_gets_digit_message(
+    over_long_integer: str,
+) -> None:
+    with pytest.raises(BundleFormatError, match="too many digits"):
+        parse_json('{"x": ' + over_long_integer + ", }")
 
 
 def test_parse_json_rejects_multibyte_oversize_below_codepoint_cap() -> None:
