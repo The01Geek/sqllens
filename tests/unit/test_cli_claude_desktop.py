@@ -1490,10 +1490,12 @@ class TestMalformedExistingFiles:
     def _assert_refused(result: Any, expected: str) -> None:
         assert result.exit_code == 1, (result.stdout, result.stderr)
         stderr = _strip_ansi(result.stderr)
-        # The whole message must be one printed line (COLUMNS=400 stops Rich
-        # wrapping), so an embedded newline in the message fails this match.
-        error_lines = [line.rstrip() for line in stderr.splitlines() if "Error:" in line]
-        assert error_lines == [f"Error: {expected}"], stderr
+        # Lines are read before _strip_ansi collapses whitespace, and
+        # COLUMNS=400 stops Rich wrapping, so an embedded newline in the
+        # message splits it and fails this exact match.
+        raw_lines = _ANSI.sub("", result.stderr).splitlines()
+        error_lines = [line.rstrip() for line in raw_lines if "Error:" in line]
+        assert error_lines == [f"Error: {expected}"], result.stderr
         assert "Unexpected error" not in stderr
         assert "Traceback" not in result.output
 
@@ -1712,8 +1714,8 @@ class TestMalformedExistingFiles:
     def test_absent_dirs_lists_nothing_when_a_check_fails(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # A stat error (EACCES on an unsearchable parent) must not escape
-        # before mkdir, which reports the problem as an InstallError.
+        # A stat error (EACCES on an unsearchable parent, raised by
+        # Path.exists on 3.11 and 3.12) must not escape as a raw exception.
         from sqllens.installers import claude_desktop as installer_mod
 
         def _denied(self: Path, *args: object, **kwargs: object) -> bool:
@@ -1721,6 +1723,20 @@ class TestMalformedExistingFiles:
 
         monkeypatch.setattr(installer_mod.Path, "exists", _denied)
         assert installer_mod._absent_dirs(tmp_path / "a" / "b") == []
+
+    def test_remove_empty_dirs_warns_when_a_directory_stays(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from sqllens.installers.claude_desktop import _remove_empty_dirs
+
+        kept = tmp_path / "kept"
+        kept.mkdir()
+        (kept / "file").write_text("x", encoding="utf-8")
+        _remove_empty_dirs([kept])
+        assert kept.is_dir()
+        assert f"WARNING: could not remove {kept}, created by this install:" in (
+            capsys.readouterr().err
+        )
 
     def test_existing_toml_differs_through_dotdot_leaves_no_directory(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

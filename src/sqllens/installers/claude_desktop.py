@@ -776,14 +776,20 @@ def _remove_empty_dirs(dirs: list[Path]) -> None:
     """Best-effort removal of directories ``_absent_dirs`` listed, deepest first.
 
     ``rmdir`` removes only an empty directory, so one that gained content is
-    left alone; the caller is already raising a refusal, which a failed
-    removal must not replace.
+    left alone. The caller is already raising a refusal, which a failed
+    removal must not replace, so a failure prints a warning to stderr, as
+    ``_revert_toml`` does.
     """
     for directory in dirs:
         try:
             directory.rmdir()
-        except OSError:
-            continue
+        except OSError as exc:
+            print(
+                f"WARNING: could not remove {_shown_path(directory)}, "
+                f"created by this install: {exc}",
+                file=sys.stderr,
+                flush=True,
+            )
 
 
 def _read_bytes_or_none(path: Path) -> bytes | None:
