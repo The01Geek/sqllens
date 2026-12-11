@@ -44,7 +44,7 @@ def _chromium() -> str | None:
         found = shutil.which(name)
         if found:
             return found
-    # Playwright's own browser cache: its override variable, else the per-platform default.
+    # Playwright's browser cache: its override variable, else its macOS or Linux default.
     default = Path.home() / ("Library/Caches" if sys.platform == "darwin" else ".cache")
     cache = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or default / "ms-playwright")
     pattern = "chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell"
