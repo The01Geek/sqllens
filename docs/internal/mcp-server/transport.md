@@ -1,6 +1,7 @@
 # Transport layer (stdio + Streamable HTTP)
 
 <!-- verified-against: 64ad0cd 2026-10-30 (section "Keeping the event loop free during agent runs") -->
+<!-- verified-against: a5a001b 2026-12-10 (sections "Readiness probe: `GET /readyz`" and "Eager agent warmup (`on_startup` hook, issue #116)") -->
 
 How requests reach `build_server` from the outside world, and the two footguns the HTTP transport defends against. Source-of-truth reference for [src/sqllens/server.py](../../../src/sqllens/server.py) and [src/sqllens/transport/http.py](../../../src/sqllens/transport/http.py).
 

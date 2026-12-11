@@ -1,6 +1,7 @@
 # Agent memory (ChromaDB-backed vector store)
 
 <!-- verified-against: 1e58a05 2026-10-29 -->
+<!-- verified-against: a5a001b 2026-12-10 (sections "What lives on disk" and "Async-over-thread pattern") -->
 
 How the agent recalls prior successful tool uses, and what tunables affect retrieval quality. Source-of-truth reference for [src/sqllens/agent/integrations/chromadb/agent_memory.py](../../../src/sqllens/agent/integrations/chromadb/agent_memory.py), [src/sqllens/agent/capabilities/agent_memory/](../../../src/sqllens/agent/capabilities/agent_memory/), and [src/sqllens/agent/tools/agent_memory.py](../../../src/sqllens/agent/tools/agent_memory.py).
 
@@ -145,7 +146,7 @@ The configured value is the *server-side default*. The LLM may pass a per-call `
 
 ## Async-over-thread pattern
 
-`ChromaAgentMemory` exposes async methods (`save_tool_usage`, `search_similar_usage`, `get_recent_memories`, `delete_by_id`, `save_text_memory`, `search_text_memories`), all of which are reachable from the agent: the first two via `SaveQuestionToolArgsTool` / `SearchSavedCorrectToolUsesTool`, `save_text_memory` via `SaveTextMemoryTool` when `cfg.memory.save_text_memories` is on, and the rest via internal code paths on `agent_memory` itself. ChromaDB's Python client is synchronous, so each method defines a sync inner function and runs it on a `ThreadPoolExecutor` so the agent's async loop doesn't block.
+`ChromaAgentMemory` exposes async methods (`save_tool_usage`, `search_similar_usage`, `get_recent_memories`, `delete_by_id`, `save_text_memory`, `search_text_memories`, `open_store`), all of which are reachable from the agent: the first two via `SaveQuestionToolArgsTool` / `SearchSavedCorrectToolUsesTool`, `save_text_memory` via `SaveTextMemoryTool` when `cfg.memory.save_text_memories` is on, `open_store` via the HTTP warm-up (see [mcp-server/tools.md](../mcp-server/tools.md#eager-warmup-shares-the-request-path-singleton-issue-116)), and the rest via internal code paths on `agent_memory` itself. ChromaDB's Python client is synchronous, so each method defines a sync inner function and runs it on a `ThreadPoolExecutor` so the agent's async loop doesn't block.
 
 If you're profiling and see Chroma operations blocking, check that the executor is actually being used — bypassing it is an easy regression.
 
