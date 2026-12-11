@@ -133,11 +133,11 @@ Use this endpoint for container and orchestrator liveness checks (Docker, Kubern
 
 **Note:** `/healthz` is a liveness check only. It confirms the server process is running, not that startup has finished or that the database, vector memory store, or language model are reachable. A successful response does not guarantee that a query will succeed.
 
-**Readiness: `GET /readyz`.** Returns HTTP 503 with the body `{"status":"not ready"}` while the server is still warming up at startup (building the agent and opening the memory store), then HTTP 200 with the body `{"status":"ready"}` once the warm-up attempt finishes. A ready response does not mean the warm-up succeeded or that the embedding model is on disk: on a host without a cached model, the first query that searches memory still downloads roughly 80 MB.
+**Readiness: `GET /readyz`.** Returns HTTP 200 with the body `{"status":"ready"}` once startup, including the warm-up attempt (building the agent and opening the memory store), has finished. `sqllens serve` does not accept connections until then, so a probe sent during startup fails to connect. The endpoint answers HTTP 503 with the body `{"status":"not ready"}` only to a request that reaches it before startup finishes. A ready response does not mean the warm-up succeeded or that the embedding model is on disk: on a host without a cached model, the first query that searches memory still downloads roughly 80 MB.
 
 ```bash
 curl -i http://127.0.0.1:8765/readyz
-# HTTP/1.1 503 ...   {"status":"not ready"}   (during startup)
+# curl: (7) Failed to connect ...              (during startup)
 # HTTP/1.1 200 ...   {"status":"ready"}       (once the warm-up attempt finished)
 ```
 

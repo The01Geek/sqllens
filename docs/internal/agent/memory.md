@@ -274,7 +274,7 @@ Implementation lives outside the vendored agent tree in [src/sqllens/eval/](../.
 
 The verifier uses the persisted `default` profile's similarity threshold and limits, capped by the configured row and iteration limits. It overrides `show_details` to retain the SQL the agent wrote (never the note line a rewriting guard adds to the outgoing answer) without changing the caller's config or the stored profile. It does not select named profiles.
 
-**Cost.** Each golden case is a full live agent run with no shared conversation. That means typically several billed LLM requests (roughly one per agent-loop iteration; `agent.max_tool_iterations` caps the loop), plus the SQL the agent executes against the configured database through the same guarded runner stack `build_agent` gives `serve`. The first case also pays the lazy ChromaDB open, because the verify agent's store is not opened at startup the way the HTTP `serve` warm-up opens it.
+**Cost.** Each golden case is a full live agent run with no shared conversation. That means typically several billed LLM requests (roughly one per agent-loop iteration; `agent.max_tool_iterations` caps the loop), plus the SQL the agent executes against the configured database through the same guarded runner stack `build_agent` gives `serve`. The first case also pays the lazy ChromaDB open, because the verify agent's store is not opened at startup the way the HTTP `serve` warm-up opens it. Its memory search embeds text, so on a host whose `~/.cache/chroma/onnx_models` lacks the embedding model it also pays the ~80 MB download, as a first query under `serve` would.
 
 **Status semantics** (and what each one means for the operator):
 

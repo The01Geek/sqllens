@@ -65,7 +65,9 @@ READYZ_PATH = "/readyz"
 """Unauthenticated readiness probe path.
 
 Returns ``503`` until the lifespan startup sequence finishes, then ``200``.
-That sequence is: session manager up, then a best-effort eager warmup that
+Under ``sqllens serve``, uvicorn binds the socket only after lifespan startup
+completes, so a probe during startup fails to connect rather than seeing the
+``503``. That sequence is: session manager up, then a best-effort eager warmup that
 calls ``tools.query_database.prime_agent`` to build *the* request-path
 agent singleton and open its memory store, so the first ``query_database``
 call reuses both. Readiness latches after the warmup *attempt* regardless of
@@ -544,7 +546,7 @@ class _SessionManagerLifespan:
                         # Best-effort: a failed warmup (an agent build error or
                         # a ChromaDB open error) must not stop the server from
                         # booting — the request path retries on the first
-                        # query and surfaces a clean MCP error there.
+                        # query.
                         # Log the full traceback for operators. BaseException
                         # (asyncio.CancelledError on lifespan-task
                         # cancellation, KeyboardInterrupt, SystemExit) is

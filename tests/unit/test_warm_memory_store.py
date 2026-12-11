@@ -124,7 +124,7 @@ async def test_warm_up_reads_at_most_one_record_and_embeds_nothing(
 
     with monkeypatch.context() as spy:
         spy.setattr(Collection, "get", _get)
-        for name in ("count", "peek", "query"):
+        for name in ("count", "peek", "query", "search"):
             spy.setattr(Collection, name, _forbidden(name))
         memory = await _prime(persist_dir, monkeypatch)
     _close(memory)
