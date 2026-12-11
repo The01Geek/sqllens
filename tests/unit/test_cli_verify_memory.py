@@ -431,7 +431,8 @@ def test_csv_preserves_embedded_crlf_through_cli(
 
 
 @pytest.mark.parametrize(
-    "command, prefix", [("verify-memory", "Invalid golden file:"), ("import-memory", "Invalid bundle:")]
+    "command, prefix",
+    [("verify-memory", "Invalid golden file:"), ("import-memory", "Invalid bundle:")],
 )
 def test_over_long_integer_bundle_has_structured_diagnostic(
     tmp_path: Path, command: str, prefix: str

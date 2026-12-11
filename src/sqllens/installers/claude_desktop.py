@@ -665,16 +665,16 @@ def run_install(
 
 
 def _read_existing_config(path: Path) -> dict[str, Any]:
-    """Load Claude Desktop's config JSON, mapping each unreadable file to a clear error.
+    """Load Claude Desktop's config JSON, refusing a file it cannot use with a clear error.
 
     Every refusal is an `InstallError`, so the CLI prints it on its
     user-friendly exit-1 channel rather than the generic "file an issue"
-    backstop. A missing file gets "install Claude Desktop or pass
-    --config-path"; another `OSError` gets "Could not read"; text that is not
-    UTF-8, a JSON syntax error, a number with more digits than the
-    interpreter converts, JSON nested deeper than `MAX_CONFIG_DEPTH` levels
-    (or too deep for `json.loads`), and a top-level value that is not an
-    object each get their own message naming the path.
+    backstop. The refusals: a symlinked path; a missing file ("install Claude
+    Desktop or pass --config-path"); another `OSError` ("Could not read");
+    text that is not UTF-8; a JSON syntax error; a number with more digits
+    than the interpreter converts; JSON nested deeper than `MAX_CONFIG_DEPTH`
+    levels or too deep for `json.loads`; and a top-level value that is not an
+    object. Each message names the path.
     """
     _reject_symlink(path)
     try:
