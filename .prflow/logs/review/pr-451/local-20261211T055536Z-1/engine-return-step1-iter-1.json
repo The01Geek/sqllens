@@ -1,0 +1,703 @@
+{
+ "dispatch_mode": "fanned-out",
+ "root_completeness": "established",
+ "phase3_findings": [
+  {
+   "finding_id": "F-1",
+   "severity": "important",
+   "agents": [
+    "prflow:comment-analyzer",
+    "prflow:silent-failure-hunter"
+   ],
+   "corroboration": 2,
+   "carve_out": "unmet-decided-criterion",
+   "criterion": 9,
+   "description": "src/sqllens/installers/claude_desktop.py:535-551 — absent_dirs records working-dir paths and their .parents by a textual .exists() check, never resolved. With working dir m/../e/../x (m missing, e an existing empty directory, x/sqllens.toml not UTF-8), m/../e is listed as absent; after mkdir creates m, _remove_empty_dirs rmdirs m/../e, which resolves to the pre-existing e and deletes it. The refusal therefore changes a directory, so criterion 9 is unmet. Fix: resolve candidate paths (or compare against the resolved working dir's ancestors) before recording them as absent, and add a test with a '..' path through an existing empty sibling.",
+   "defect_signature": {
+    "file": "src/sqllens/installers/claude_desktop.py",
+    "line_range": [
+     535,
+     551
+    ],
+    "kind": "logic_error"
+   }
+  },
+  {
+   "finding_id": "F-2",
+   "severity": "suggestion",
+   "agents": [
+    "prflow:silent-failure-hunter",
+    "prflow:checklist-verifier"
+   ],
+   "corroboration": 2,
+   "description": "src/sqllens/installers/claude_desktop.py:553-556 — the 'already exists with different content' refusal raises after mkdir without _remove_empty_dirs, leaving 'missing' behind for working dir missing/../x; a partly failed mkdir(parents=True) at 540-543 also leaves created parents. Pre-existing, outside criterion 9's listed refusals. Checklist item VC-28.",
+   "defect_signature": {
+    "file": "src/sqllens/installers/claude_desktop.py",
+    "line_range": [
+     553,
+     556
+    ],
+    "kind": "logic_error"
+   }
+  },
+  {
+   "finding_id": "F-3",
+   "severity": "suggestion",
+   "agents": [
+    "prflow:silent-failure-hunter"
+   ],
+   "corroboration": 1,
+   "capped": "suggestion",
+   "description": "docs/internal/installation/claude-desktop-installer.md:47 says run_install removes each directory 'that did not exist before'; the check is textual, so a directory that existed can be removed (see F-1).",
+   "defect_signature": {
+    "file": "docs/internal/installation/claude-desktop-installer.md",
+    "line_range": [
+     47,
+     47
+    ],
+    "kind": "documented_falsehood"
+   }
+  },
+  {
+   "finding_id": "F-4",
+   "severity": "suggestion",
+   "agents": [
+    "prflow:comment-analyzer"
+   ],
+   "corroboration": 1,
+   "capped": "suggestion",
+   "description": "src/sqllens/installers/claude_desktop.py:756-761 (_remove_empty_dirs docstring 'directories this run created') and 548-549 ('a refusal must leave nothing') claim more than the cleanup does (see F-1).",
+   "defect_signature": {
+    "file": "src/sqllens/installers/claude_desktop.py",
+    "line_range": [
+     756,
+     761
+    ],
+    "kind": "documented_falsehood"
+   }
+  },
+  {
+   "finding_id": "F-5",
+   "severity": "suggestion",
+   "agents": [
+    "prflow:requesting-code-review"
+   ],
+   "corroboration": 1,
+   "capped": "suggestion",
+   "description": "src/sqllens/installers/claude_desktop.py:433-434 — run_install docstring still says the working-directory mkdir is intentionally not reverted; the change now reverts it on a refused sqllens.toml read.",
+   "defect_signature": {
+    "file": "src/sqllens/installers/claude_desktop.py",
+    "line_range": [
+     433,
+     434
+    ],
+    "kind": "comment_drift"
+   }
+  },
+  {
+   "finding_id": "F-6",
+   "severity": "suggestion",
+   "agents": [
+    "prflow:type-design-analyzer"
+   ],
+   "corroboration": 1,
+   "description": "src/sqllens/installers/claude_desktop.py:535-592 — one-line InstallError messages rely on each raise site calling _shown_path; lines 542, 555, 564, 580 and 591 still embed the raw Path.",
+   "defect_signature": {
+    "file": "src/sqllens/installers/claude_desktop.py",
+    "line_range": [
+     535,
+     592
+    ],
+    "kind": "type_design"
+   }
+  },
+  {
+   "finding_id": "F-7",
+   "severity": "suggestion",
+   "agents": [
+    "prflow:pr-test-analyzer"
+   ],
+   "corroboration": 1,
+   "description": "tests/unit/test_cli_claude_desktop.py:1711-1721 — the criterion 11 test only imports modules; it never runs _read_existing_config or run_install, so a later function-level import of sqllens.memory would pass.",
+   "defect_signature": {
+    "file": "tests/unit/test_cli_claude_desktop.py",
+    "line_range": [
+     1711,
+     1721
+    ],
+    "kind": "test_gap"
+   }
+  },
+  {
+   "finding_id": "F-8",
+   "severity": "suggestion",
+   "agents": [
+    "prflow:pr-test-analyzer"
+   ],
+   "corroboration": 1,
+   "description": "src/sqllens/installers/claude_desktop.py:726-776 — _shown_path escaping on the sqllens.toml and backup readers' 'Could not read' messages, and the cleanup on an OSError from _read_text_or_none, are untested.",
+   "defect_signature": {
+    "file": "src/sqllens/installers/claude_desktop.py",
+    "line_range": [
+     726,
+     776
+    ],
+    "kind": "test_gap"
+   }
+  }
+ ],
+ "phase3_dispatched": [
+  "prflow:code-reviewer",
+  "prflow:silent-failure-hunter",
+  "prflow:comment-analyzer",
+  "prflow:requesting-code-review",
+  "prflow:type-design-analyzer",
+  "prflow:pr-test-analyzer"
+ ],
+ "expected_reviewers": [
+  "prflow:code-reviewer",
+  "prflow:silent-failure-hunter",
+  "prflow:comment-analyzer",
+  "prflow:requesting-code-review",
+  "prflow:type-design-analyzer",
+  "prflow:pr-test-analyzer"
+ ],
+ "plan_eligible": [
+  "prflow:code-reviewer",
+  "prflow:silent-failure-hunter",
+  "prflow:comment-analyzer",
+  "prflow:requesting-code-review",
+  "prflow:type-design-analyzer",
+  "prflow:pr-test-analyzer"
+ ],
+ "plan_exclusions": [],
+ "phase3_failed_agents": [],
+ "diff_profile": {
+  "small_diff": false,
+  "config_only": false,
+  "has_new_types": true,
+  "test_relevant": true,
+  "detect_all_audit": false,
+  "checklist_skipped": null,
+  "file_count": 16,
+  "changed_lines": 539
+ },
+ "cap_drops": {
+  "count": 0,
+  "by_category": {}
+ },
+ "phase4_demoted": [],
+ "reject_drivers": [
+  "F-1"
+ ],
+ "criterion_exempt": [],
+ "verdict": "REJECT",
+ "report": "## Verdict: REJECT (cleanup after a refused sqllens.toml read can delete a directory that existed before the run)\n\nThis PR is not ready to merge. On one unusual working-directory path, `sqllens claude-desktop install` deletes an empty directory the user already had when it refuses a `sqllens.toml` that is not UTF-8. Acceptance criterion 9 says such a refusal creates or changes no file or directory. Everything else in the change checks out: 54 of 57 checklist items passed, none failed, and three could not be settled from source alone.\nRule applied: unmet-decided-criterion carve-out — a finding establishes against the shipped code that decided criterion 9 is unmet → REJECT\n\n## Code Review Findings\n\n### 🟠 Important / Major\n\n1. `src/sqllens/installers/claude_desktop.py` lines 535-551: the cleanup after a refused `sqllens.toml` read can delete an empty directory that existed before the run, so criterion 9 (\"it creates or changes no file or directory\") is not met. `absent_dirs` tests each working-dir path and its `.parents` with `.exists()` on the text as given, never resolved. A path such as `m/../e` \"does not exist\" while `m` is missing, even when `e` exists. After `mkdir` creates `m`, `_remove_empty_dirs` calls `rmdir` on `m/../e`, which now resolves to the real `e` and removes it when it is empty. With working dir `m/../e/../x`, where `x/sqllens.toml` is not UTF-8 and `e` is an empty directory the user already had, the refusal removes both `m` and `e`. The comment analyzer reproduced this sequence in plain Python, and the reviewing agent traced it in the head view. One fix: resolve each candidate path (or compare against the resolved working dir's ancestors) before recording it as absent, and add a test with a `..` path through an existing empty sibling directory. (raised by 2/6 agents) [unmet-decided-criterion carve-out] <!-- inertness: first-conjunct=not-held limb-one=not-evaluated limb-two=not-evaluated; evidence: functional gap in the cleanup mechanism's covered set (which directories rmdir may remove) -->\n\n### 🟡 Suggestion / Minor (7)\n\n<details><summary>7 items</summary>\n\n1. `src/sqllens/installers/claude_desktop.py` lines 553-556: the `already exists with different content` refusal still leaves created directories behind. With working dir `missing/../x`, where `x/sqllens.toml` holds different content and `--force` is not passed, `mkdir` creates `missing` and the refusal raises without calling `_remove_empty_dirs`. A partly failed `mkdir(parents=True)` at lines 540-543 also leaves the parents it created. Both existed before this change, and criterion 9 does not list this refusal, but the comment at lines 548-549 describes this same `..` route. (raised by 2/6 agents, counting the checklist verifier)\n2. `docs/internal/installation/claude-desktop-installer.md` line 47 says `run_install` removes \"each directory on the working-dir path that did not exist before\". The check is on the path's text, so a directory that did exist can also be removed (see the Important finding). The comment analyzer reported the same sentence. (raised by 1/6 agents) <!-- inertness: first-conjunct=held limb-one=held limb-two=held; evidence: rewriting the sentence changes no output; git grep of the head view for 'did not exist before' finds only this doc line; internal doc, not published -->\n3. `src/sqllens/installers/claude_desktop.py` lines 756-761 and 548-549: the `_remove_empty_dirs` docstring (\"directories this run created\") and the comment \"a refusal must leave nothing\" claim more than the cleanup does, for the same reason as the Important finding. (raised by 1/6 agents) <!-- inertness: first-conjunct=held limb-one=held limb-two=held; evidence: rewriting the prose changes no output; git grep of the head view for 'directories this run created' and 'a refusal must leave nothing' finds only these two source lines; comments are never printed -->\n4. `src/sqllens/installers/claude_desktop.py` lines 433-434: the `run_install` docstring still says the working-directory `mkdir` \"is intentionally *not* reverted\", but the change now reverts it when the `sqllens.toml` read is refused. The checklist verifier noted the same stale sentence. (raised by 1/6 agents) <!-- inertness: first-conjunct=held limb-one=held limb-two=held; evidence: rewriting the docstring changes no output; git grep of the head view for 'intentionally *not*' finds only this line; the docstring is not printed as help -->\n5. `src/sqllens/installers/claude_desktop.py` lines 535-592: the rule that an `InstallError` message stays on one line depends on each raise site passing its path through `_shown_path`. Five sites in `run_install` still put the raw `Path` in the message: line 542 (`Could not create working directory`), 555 (`already exists with different content`), 564 (`Could not write {toml_path}`), 580 (`{cmd_path} already exists`) and 591 (`Could not write {cmd_path}`). None are in criterion 14's list. (raised by 1/6 agents)\n6. `tests/unit/test_cli_claude_desktop.py` lines 1711-1721: the test for criterion 11 only imports the installer modules and checks `sys.modules`. It never calls `_read_existing_config` or `run_install`, so a later function-level import of `sqllens.memory` would pass it. (raised by 1/6 agents)\n7. `src/sqllens/installers/claude_desktop.py` lines 726-776: the `_shown_path` escaping on the `sqllens.toml` and backup readers' `Could not read` messages has no test with a control character in the path. The cleanup when `_read_text_or_none` raises an operating-system error (not a UTF-8 error) is also untested. (raised by 1/6 agents)\n\n</details>\n\n### ℹ️ Informational — Deferred (3)\n\n<details><summary>3 items</summary>\n\n- VC-1: INCONCLUSIVE (important) — Wrapping the InstallError text in rich.markup.escape makes every InstallError message print literally after `Error:` (a path segment such as `[dev]`, or one containing a backslash before `[`, appears as written) while the handler still exits 1. [src/sqllens/cli.py:428]\n\n  <details><summary>Evidence</summary>\n\n  Subject: src/sqllens/cli.py:427-429 (head view) is `except InstallError as exc: err_console.print(f\"[red]Error:[/red] {escape(str(exc))}\"); raise typer.Exit(code=1) from exc`. The exit-1 half of the claim holds: the handler raises typer.Exit(code=1) unconditionally after the print, and `escape` is imported at cli.py:20 from rich.markup. The InstallError messages come from src/sqllens/installers/claude_desktop.py (raise sites at lines 332-776); path-bearing ones go through `_shown_path` (line 738), which only escapes non-printable characters and does not touch `[` or `\\`.\n\n  Library behaviour: the item has no `dependency_sources`, and rich is not vendored in the head view (a grep of the view finds no rich/markup.py; pyproject.toml:51 only pins `rich>=13,<16`; there is no uv.lock in the view). Under the rules a library claim with no dependency_sources is verified from the views alone, and the views do not hold rich's source. For orientation only I also read the installed copy at .venv/lib/python3.12/site-packages/rich/markup.py (rich 15.0.0, the version in .venv/lib/python3.12/site-packages/rich-15.0.0.dist-info). That copy is not a sanctioned source, so I do not rest a PASS or FAIL on it. What it shows: `escape` (lines 48-70) only rewrites `(\\\\*)(\\[[a-z#/@][^[]*?])`. A `[dev]` segment becomes `\\[dev]` and renders as `[dev]`. A `\\[dev]` segment becomes `\\\\\\[dev]` and renders as `\\[dev]`. Both match the claim's two examples. `render` (lines 153-157) additionally runs `plain_text.replace(\"\\\\[\", \"[\")` on every plain-text run, and `escape` leaves a bracket whose next character is not in [a-z#/@] untouched. So a path such as `C:\\Users\\[Alice]\\claude_desktop_config.json` or `...\\[2024]\\...` would print as `C:\\Users[Alice]\\...`, with the backslash dropped. A message ending in a single backslash would also print two backslashes (escape appends one at markup.py:67-68 with nothing following). Those inputs would contradict the claim's \"every InstallError message print literally\". A user can reach them with `--config` or `--working-dir`, or through APPDATA.\n\n  Why INCONCLUSIVE and not FAIL or INVALID: (1) the library source that shows the counterexample is outside the permitted sources for this item, so the library-behaviour half is not settled by sanctioned evidence; (2) the item is eligible (generated_paraphrase, dependency_interaction, no grading_rules), so a FAIL needs a requirement quoted from a file present unchanged in both views and other than cli.py. I found none. CLAUDE.md.src and AGENTS.md.src have no rule on printing error text verbatim (the only 'rich' hit, AGENTS.md.src:216, is a .gitignore note). The base view's cli.py already wraps dynamic text in `escape(...)` throughout, but that is the same file as the subject. criteria.json criteria 4, 5, 6 and 8 say the message \"names the config file's path\", but criteria.json is not a repository file in either view and no grading_rules count it as a requirement, so it cannot support a FAIL. INVALID is unavailable because the code does not behave correctly on every input FAIL would count (the `\\[<non-tag char>` and trailing-backslash cases above). Untested here: no shell was available to run `rich.markup.render` on these inputs, so the trace is by reading.\n\n  </details>\n\n- VC-34: INCONCLUSIVE (suggestion) — The CLI install handler prints InstallError as '[red]Error:[/red] {escape(str(exc))}' on stderr with exit 1, so a path containing '[dev]' is printed verbatim and, with COLUMNS=400, the message is one stderr line containing 'Error:'. [tests/unit/test_cli_claude_desktop.py:1489]\n\n  <details><summary>Evidence</summary>\n\n  Settled from source: src/sqllens/cli.py:44 defines `err_console = Console(stderr=True)`, and the `except InstallError as exc` arm at cli.py:427-429 calls `err_console.print(f\"[red]Error:[/red] {escape(str(exc))}\")` and then `raise typer.Exit(code=1) from exc`. So the handler does write the InstallError text to stderr, with `escape()` applied to the message and exit code 1. The refusal text comes from src/sqllens/installers/claude_desktop.py:744-745 (`_not_utf8_message` = `f\"{_shown_path(path)} is not valid UTF-8 text; refusing to overwrite.\"`). `_shown_path` (:738-741) only escapes non-printable characters, so '[' and ']' pass through unchanged. The test at tests/unit/test_cli_claude_desktop.py:1616-1627 (`test_bracketed_path_printed_verbatim`) and its helper `_assert_refused` (:1489-1498) assert exit_code == 1, a single 'Error:' line equal to `Error: <expected>`, and no 'Unexpected error' or 'Traceback'. The class fixture sets COLUMNS=400 (:1470). Not settled: the two pieces of the claim that depend on Rich runtime behaviour. They are (a) that `rich.markup.escape` turns '[dev]' into text Rich renders back as a literal '[dev]', and (b) that this module-level `Console(stderr=True)`, built at import time, reads COLUMNS from the environment when it prints, so a ~170-character line is not wrapped at 400 columns. Rich is a third-party dependency (pyproject.toml:51 `rich>=13,<16`). No `dependency_sources` were given for this item. A Glob of the head view for `**/rich/**` found only the repo's own src/sqllens/agent/components/rich package, so no Rich source is vendored. I read no Rich file, and neither (a) nor (b) can be established from the views alone. Also noted: `_strip_ansi` (test_cli_claude_desktop.py:977-978) does `re.sub(r\"\\s+\", \" \", ...)`, so every newline in stderr is collapsed to a space before `splitlines()` at :1495. The 'one printed line' comment at :1493-1494 therefore does not hold as a check on wrapping. A Rich wrap at a space would still compare equal, and the test passes only because the stripped stderr is exactly the one message. This does not change the handler behaviour the claim describes. Command not run that would settle it: `pytest tests/unit/test_cli_claude_desktop.py -k test_bracketed_path_printed_verbatim` with the installed rich, or reading rich/console.py (`Console.size`, which reads COLUMNS from `self._environ`) and rich/markup.py (`escape`).\n\n  </details>\n\n- VC-38: INCONCLUSIVE (suggestion) — The import_memory MCP tool wraps BundleFormatError as RuntimeError('Invalid memory bundle: {exc}'), and MCPServer.call_tool in-process raises an exception whose str contains that text, so the test's message assertion holds. [tests/unit/test_memory_mcp_tool.py:194]\n\n  <details><summary>Evidence</summary>\n\n  Verified from the head view. (1) src/sqllens/server.py:577-581: import_memory calls _require_write_auth then parse_json(bundle_json), and `except BundleFormatError as exc: raise RuntimeError(f\"Invalid memory bundle: {exc}\") from exc`. (2) The tool is registered through _tool() (server.py:363-367), which wraps it in _tool_errors (server.py:213-236). That wrapper re-raises ToolError/MCPError unchanged and turns any other Exception into ToolError(str(exc)), so the text 'Invalid memory bundle: ...' becomes the ToolError message. (3) src/sqllens/memory/io.py:125-134: parse_json runs _enforce_size_cap, then json.loads. A JSONDecodeError is handled first. A following `except ValueError` raises BundleFormatError(_TOO_MANY_DIGITS_MESSAGE), and io.py:37 sets that to 'bundle JSON holds a number with too many digits to parse'. The test payload '{\"x\": ' + '1'*(limit+1) + '}' is about 4.3 KB (limit+1 digits, a few hundred at the minimum), far below MAX_BUNDLE_BYTES (10 MiB, memory/schema.py:40). So it reaches json.loads, whose int conversion raises ValueError('Exceeds the limit ...'). The wrapped message is therefore 'Invalid memory bundle: bundle JSON holds a number with too many digits to parse'. Python's own text is only on the __cause__ chain, so asserting 'Exceeds the limit' is absent is consistent as long as the SDK formats only str(ToolError). The wrapping half of the claim therefore holds. What I could not settle is the second half: how the installed mcp 2.x MCPServer.call_tool and Tool.run surface the ToolError in-process, meaning the exact exception type and whether str() carries the 'Error executing tool import_memory: <msg>' text without dropping or adding the cause text. pyproject.toml:32 pins mcp>=2.3.0,<3, but the SDK source is not in the head view (Glob for **/mcpserver/** found nothing; inventory.json has no mcp/mcpserver entries) and the item has no dependency_sources directory. The only support is a comment in server.py (lines 183-190, 214-220) and the sibling tests at base test_memory_mcp_tool.py:83,99, which assert the same 'Invalid memory bundle' substring through str(excinfo.value). Those are not the SDK's implementation. I had no shell, so I did not run `pytest tests/unit/test_memory_mcp_tool.py::test_tool_errors_on_over_long_integer`. Missing evidence: mcp>=2.3 source for mcp/server/mcpserver/server.py (MCPServer.call_tool) and tools/base.py (Tool.run), or a test run.\n\n  </details>\n\n</details>\n\n\n## Run details\n\n<details><summary>Run details</summary>\n\n- Diff profile: full review (not small_diff, not config_only; has_new_types, test_relevant), 16 changed files, 539 changed lines.\n- Working tree before the review: clean (head-override mode; `git status --porcelain` printed nothing).\n- Review prompt extension: PROMPT-EXTENSION-STATUS: content-present. Final-pass (`requesting-code-review`) extension: content-present.\n- Engine: the running plugin's own `skills/review` (no vendored copy under `.prflow/vendor/` or `.devflow/vendor/`); helpers ran through the anchor form. No command-shape table was present.\n- Verdict severity threshold: `important` (config read printed `important`).\n- CI evidence for the reviewed head 3b1f573f: missing. No CI results were supplied and no test suite was run in this review.\n- Normalized (wording-only): 0\n- Re-verification: none (no checklist FAIL).\n- Dirty-tree check after the reviewers: no change.\n- Reviewers disagreed on the Important finding. The code reviewer argued that every directory that existed before stays non-empty, because the refused file sits inside the working dir. That holds for ancestors of the resolved working dir, but not for a directory such as `e` in `m/../e/../x`, which the textual parent list includes without it being an ancestor. The head-view code at lines 535-537 and 753-764 confirms the comment analyzer's reading.\n- Carve-out showing: no sibling-behavior or extra-coverage departure was claimed for the Important finding; the refusal it exercises (a `sqllens.toml` that is not UTF-8) is one criterion 9 names.\n- prior-report: none\n- Checklist: 54 passed, 0 failed, 3 inconclusive\n- <details><summary>✅ Passed items (54 of 57)</summary>\n\n  - VC-2: The installer's new refusals (config not valid UTF-8, over-long integer, nesting too deep, sqllens.toml not valid UTF-8) are raised as InstallError so they reach the exit-1 `Error:` arm in cli.py rather than the exit-2 `Unexpected error:` arm. [src/sqllens/cli.py:427]\n  - VC-3: `nesting_exceeds(value, limit)` counts the top-level dict or list as level 1, adds one per directly nested dict or list, gives a scalar zero levels, and returns True exactly when some container sits deeper than `limit` (so a 64-level object with limit 64 returns False and a 65-level one returns True). [src/sqllens/_json_depth.py:9]\n  - VC-4: `nesting_exceeds` treats only `dict` and `list` as containers, which covers every container type `json.loads` produces as called by its callers (no `object_hook` / `object_pairs_hook` that would yield another container type). [src/sqllens/_json_depth.py:18]\n  - VC-5: The docstring asserts that `json.loads` on Python 3.14 returns values nested far deeper than the recursion limit, which is why the walk is iterative. [src/sqllens/_json_depth.py:13]\n  - VC-6: The bundle parser's `_enforce_depth_cap` in io.py calls the shared `nesting_exceeds` helper with `MAX_BUNDLE_DEPTH` (64), runs after `json.loads` and before the root-must-be-object check, and a `RecursionError` from `json.loads` maps to the same too-deeply-nested message. [docs/internal/agent/memory.md:195]\n  - VC-7: `parse_json` maps any `ValueError` from `json.loads` that is not a `json.JSONDecodeError` to `BundleFormatError(\"bundle JSON holds a number with too many digits to parse\")`, with that handler after the `JSONDecodeError` handler so syntax errors keep `invalid JSON: ...`; import-memory prints it as `Invalid bundle: ...`, verify-memory as `Invalid golden file: ...` (both exit 1), and the import_memory tool as `Invalid memory bundle: ...`. [docs/internal/agent/memory.md:199]\n  - VC-8: verify-memory reaches `parse_json` (or a path that raises the same BundleFormatError) for the golden file, so the over-long-integer message prints after `Invalid golden file:` with exit 1 rather than escaping as a traceback. [docs/external/managing-memory.md:100]\n  - VC-9: The `import_memory` MCP tool surfaces the over-long-integer refusal through the same parse-failure arm as the DoS caps: `RuntimeError(\"Invalid memory bundle: ...\")` with `isError: true`, carrying `bundle JSON holds a number with too many digits to parse`. [docs/internal/mcp-server/tools.md:474]\n  - VC-10: `_read_existing_config` refuses in the documented order: symlink, missing file, other OSError (`Could not read <path>: <cause>`), UnicodeDecodeError, JSONDecodeError (`is not valid JSON ... Cause:`), other ValueError, RecursionError, depth over MAX_CONFIG_DEPTH, non-object top level. [docs/internal/installation/claude-desktop-installer.md:29]\n  - VC-11: The installer's refusal messages are exactly `<path> is not valid UTF-8 text; refusing to overwrite.`, `<path> holds a number with too many digits to parse; refusing to overwrite.`, `<path> is nested more than 64 levels deep; refusing to overwrite.` and `<path> does not contain a JSON object at the top level.` [docs/internal/installation/claude-desktop-installer.md:36]\n  - VC-12: The installer's depth limit `MAX_CONFIG_DEPTH` is 64 and is checked with `nesting_exceeds` before the top-level-object check, so a deep top-level array gets the depth message. [docs/internal/installation/claude-desktop-installer.md:43]\n  - VC-13: Without the depth check a parsed config could raise `RecursionError` later in `merge_into_mcp_servers`'s `copy.deepcopy`. [docs/internal/installation/claude-desktop-installer.md:43]\n  - VC-14: Every refusal message in the section is fixed text naming the path with none of Python's exception text, except `is not valid JSON` and `Could not read`; `_shown_path` escapes every character `str.isprintable` rejects (newline as `\\n`, no-break space as `\\xa0`, backslash untouched) so each message stays one line. [docs/internal/installation/claude-desktop-installer.md:27]\n  - VC-15: The installer and every module it imports for the config checks never import `sqllens.memory`; it shares only `nesting_exceeds` with the bundle parser. [docs/internal/installation/claude-desktop-installer.md:45]\n  - VC-16: `_read_text_or_none` reads an existing sqllens.toml only on a real run (dry run returns before it), refuses non-UTF-8 with or without `--force`, runs after the working directory is created, and on any refusal from that read `run_install` removes with `rmdir` each working-dir path directory that did not exist before, leaving a non-empty one. [docs/internal/installation/claude-desktop-installer.md:47]\n  - VC-17: For each listed refusal the installer exits with status 1 and writes nothing; `--force` does not replace a non-UTF-8 sqllens.toml; the depth count treats the outermost object as level 1 with a 64-level limit. [docs/external/install-claude-desktop-windows.md:96]\n  - VC-18: The quoted message fragments `is not valid UTF-8 text`, `holds a number with too many digits to parse` and `is nested more than 64 levels deep` match the installer's actual message text. [docs/external/install-claude-desktop-windows.md:96]\n  - VC-19: The changelog's account of prior behavior holds: before the change, these installer inputs exited 2 with the `Unexpected error … likely a bug` message, and a deeply nested top-level array was reported as holding no JSON object; before the change import-memory/verify-memory printed a traceback and the import_memory tool returned Python's own error text for an over-long integer. [changelog.d/451.fixed.md:1]\n  - VC-20: Every top-level `src/sqllens/_*.py` module (single leading underscore) is a private shared helper. [AGENTS.md:66]\n  - VC-21: Every top-level `_*.py` module (single leading underscore, not `__init__.py` or `__main__.py`) is a private shared helper. [docs/internal/architecture/overview.md:52]\n  - VC-22: For str input, json.loads raises a ValueError that is not a JSONDecodeError for an integer literal with more digits than sys.get_int_max_str_digits(); parse_json's bare `except ValueError` arm, placed after the JSONDecodeError arm, maps that to the fixed too-many-digits message, and any other non-JSONDecodeError ValueError json.loads can raise on str input would get the same message. [src/sqllens/memory/io.py:127]\n  - VC-23: In _read_existing_config, json.loads on the config text raises a non-JSONDecodeError ValueError for an over-long integer, which the `except ValueError` arm after the JSONDecodeError arm maps to '<path> holds a number with too many digits to parse; refusing to overwrite.'; any other non-JSONDecodeError ValueError from json.loads on a str would get the same message. [src/sqllens/installers/claude_desktop.py:703]\n  - VC-24: Path.read_text(encoding='utf-8') raises UnicodeDecodeError (a ValueError, not an OSError) for bytes that are not valid UTF-8, so the new `except UnicodeDecodeError` arm in _read_existing_config is reached rather than the OSError arm, and the message names the path via _shown_path without the decoder's text. [src/sqllens/installers/claude_desktop.py:690]\n  - VC-25: _read_text_or_none maps a UnicodeDecodeError from reading an existing sqllens.toml to the not-valid-UTF-8 InstallError naming the toml path, and this runs on both --force and non-force real runs before any toml write. [src/sqllens/installers/claude_desktop.py:726]\n  - VC-26: When _read_text_or_none raises InstallError, run_install removes the directories absent before its mkdir (working_dir and its absent parents, deepest first) with rmdir, so a refused sqllens.toml read leaves no directory the run created; a directory that is not empty is left in place and a failed removal does not replace the InstallError. [src/sqllens/installers/claude_desktop.py:535]\n  - VC-27: resolve_options leaves a working dir such as Path('missing/../x') unnormalized (not resolved), so in a real run mkdir creates 'missing' and the refusal cleanup must remove it, which the dotdot test relies on. [tests/unit/test_cli_claude_desktop.py:1669]\n  - VC-28: The comment asserts a refused sqllens.toml read leaves nothing behind. [src/sqllens/installers/claude_desktop.py:548]\n  - VC-29: The docstring says each listed refusal is an InstallError and each message names the path. [src/sqllens/installers/claude_desktop.py:679]\n  - VC-30: nesting_exceeds runs before the top-level dict check, so a deep top-level array gets the too-deep message, and MAX_CONFIG_DEPTH = 64 counts the top-level container as level 1 so a 64-level object passes and 65 levels is refused. [src/sqllens/installers/claude_desktop.py:717]\n  - VC-31: The comment asserts MAX_CONFIG_DEPTH = 64 is far below where the merge's copy.deepcopy raises RecursionError, so an accepted config cannot fail there. [src/sqllens/installers/claude_desktop.py:36]\n  - VC-32: json.loads on Python 3.11-3.14 either raises RecursionError (mapped to the too-deep message) or returns a value nesting_exceeds walks iteratively for object nesting of 65, 600, 5,000 and 20,000 levels, so each test case gets the too-deep message with no unexpected-error arm on any CI Python. [tests/unit/test_cli_claude_desktop.py:1537]\n  - VC-33: Monkeypatching installer_mod.json.loads replaces the json module's global loads used by _read_existing_config (installer imports `json` as a module), so the RecursionError test drives the real RecursionError arm; the patch applies process-wide to json.loads for the test's duration. [tests/unit/test_cli_claude_desktop.py:1564]\n  - VC-35: _shown_path escapes every non-printable character of the path (newline, tab, other control characters) with its ascii() escape, so refusal messages naming the path have no embedded newline; printable characters, including non-ASCII ones, are left as is. [src/sqllens/installers/claude_desktop.py:738]\n  - VC-36: Every InstallError message the change touches for the criteria's inputs is single-line: messages raised by run_install with an unescaped path (e.g. 'Could not create working directory {options.working_dir}', '{toml_path} already exists with different content') are outside the criterion-14 inputs or also one line. [src/sqllens/installers/claude_desktop.py:538]\n  - VC-37: verify-memory routes a JSON golden file through memory.io.parse_json and prints 'Invalid golden file:' with the BundleFormatError text and exit 1; import-memory prints 'Invalid bundle:' the same way, and a 4,301-digit bundle stays under MAX_BUNDLE_BYTES so it reaches json.loads. [tests/unit/test_cli_verify_memory.py:433]\n  - VC-39: The subprocess test imports sqllens.cli, sqllens.config and sqllens.installers.claude_desktop and asserts no sqllens.memory module is loaded, which requires that none of them (or their transitive imports such as sqllens._json_depth, sqllens._atomic, sqllens.auth.policy) import sqllens.memory at module level; it does not exercise function-level imports inside the installer. [tests/unit/test_cli_claude_desktop.py:1711]\n  - VC-40: '{}'.encode('utf-16') (BOM FF FE then UTF-16LE) and b'{\"theme\": \"caf\\xe9\"}' are both rejected by the UTF-8 decoder, so both test inputs reach the not-UTF-8 arm rather than the JSON arms. [tests/unit/test_cli_claude_desktop.py:1506]\n  - VC-41: json.loads parses the over-long integer before reaching the trailing ', }' syntax error, so the digit-limit ValueError is raised first and parse_json reports the too-many-digits message. [tests/unit/test_memory_schema_io.py:221]\n  - VC-42: Moving the depth walk into sqllens._json_depth.nesting_exceeds preserves _enforce_depth_cap's prior behavior: same root-as-level-1 counting, same limit comparison, iterative walk, and a scalar root never exceeds. [src/sqllens/memory/io.py:101]\n  - VC-43: The over-long-integer messages carry none of Python's exception text: _TOO_MANY_DIGITS_MESSAGE is fixed, the installer message has no {exc}, and the CLI/MCP surfaces print only str(BundleFormatError)/InstallError without the __cause__. [src/sqllens/memory/io.py:37]\n  - VC-44: For a JSON memory bundle on which Python's JSON parser stops at an integer with more digits than the running interpreter's integer-conversion limit (4,300 by default), `sqllens import-memory` prints `Invalid bundle:` and `sqllens verify-memory` prints `Invalid golden file:`, each followed by the same new fixed message, and each exits 1 with no traceback. The message gives a number with too many digits as the cause and contains none of Python's own exception text. The change adds no handling for an interpreter whose digit limit has been raised or turned off, and adds no file path to bundle-format errors. [docs/external/managing-memory.md:100]\n  - VC-45: For the same bundle, the `import_memory` MCP tool called in-process fails with an error whose text contains `Invalid memory bundle:` followed by that fixed message. What a client receives over a real transport was not established while drafting, and this criterion does not assert it. [docs/internal/mcp-server/tools.md:474]\n  - VC-46: A bundle for which the JSON parser reports a syntax error still gets the existing `invalid JSON:` message. A bundle that parses and is nested deeper than 64 levels, or on which the parser runs out of recursion depth, still gets the existing too-deeply-nested message. [docs/internal/agent/memory.md:199]\n  - VC-47: When the existing Claude Desktop config file is not valid UTF-8, `sqllens claude-desktop install` exits 1 and prints `Error:` with a message that names the config file's path, says the file is not valid UTF-8 and contains none of Python's own exception text, on a real run and on `--dry-run`. [docs/internal/installation/claude-desktop-installer.md:36]\n  - VC-48: When the existing Claude Desktop config file is one on which Python's JSON parser stops at an integer with more digits than the running interpreter's integer-conversion limit (4,300 by default), `sqllens claude-desktop install` exits 1 and prints `Error:` with a message that names the config file's path, gives a number with too many digits as the cause and contains none of Python's own exception text, on a real run and on `--dry-run`. The change adds no handling for an interpreter whose digit limit has been raised or turned off. [docs/internal/installation/claude-desktop-installer.md:38]\n  - VC-49: When the existing Claude Desktop config file is JSON that parses and is nested deeper than 64 levels, whether its top-level value is an object or an array, or is text on which the JSON parser runs out of recursion depth, `sqllens claude-desktop install` exits 1 and prints `Error:` with a message that names the config file's path, says the file is nested too deeply and contains none of Python's own exception text, on a real run and on `--dry-run`, on each Python version CI runs (3.11 to 3.14). Levels are counted with the top-level container as level 1 and each object or array directly inside another adding one. This holds at every depth above 64, and it includes JSON objects nested 65 to about 490 levels, which install before the change. [src/sqllens/_json_depth.py:9]\n  - VC-50: A Claude Desktop config that is a JSON object nested exactly 64 levels, counted the same way, installs as it does before the change. [src/sqllens/_json_depth.py:22]\n  - VC-51: When an existing `sqllens.toml` in the working directory is not valid UTF-8, a real run of `sqllens claude-desktop install` exits 1 and prints `Error:` with a message that names that file's path, says the file is not valid UTF-8 and contains none of Python's own exception text, with and without `--force`. The change adds no check of an existing `sqllens.toml` to `--dry-run`, and adds no way for `--force` to replace a `sqllens.toml` that is not valid UTF-8. [docs/internal/installation/claude-desktop-installer.md:47]\n  - VC-52: When `sqllens claude-desktop install` refuses a Claude Desktop config that is not valid UTF-8, on which the parser stops at an over-long integer, or that is nested too deeply, or refuses a `sqllens.toml` that is not valid UTF-8, it creates or changes no file or directory: the config file and an existing `sqllens.toml` keep their bytes, and no working directory, `sqllens.toml`, launcher file or backup file is created. [docs/external/install-claude-desktop-windows.md:96]\n  - VC-53: A Claude Desktop config for which the JSON parser reports a syntax error still gets the existing `is not valid JSON` error, and one that exists but whose read fails with an operating-system error still gets the existing `Could not read` error, each with exit 1. [docs/internal/installation/claude-desktop-installer.md:35]\n  - VC-54: The code that reads and checks the existing Claude Desktop config does not load `sqllens.memory`: `src/sqllens/installers/claude_desktop.py` does not import it, at module level or inside a function, and neither does any module the installer imports for these checks. [src/sqllens/_json_depth.py:6]\n  - VC-55: The change adds no handling of a string that holds a lone surrogate to `_enforce_size_cap` in `src/sqllens/memory/io.py`. It adds no conversion of other exception types to the installer's handler in `src/sqllens/cli.py`, whose exit-2 `Unexpected error:` arm stays. It makes no change to the profile store reader in `src/sqllens/profiles.py`. [src/sqllens/cli.py:430]\n  - VC-56: The unit tests include, at minimum, one test for each of these inputs, and each asserts the new message text, not only the exit code or the exception type: an over-long integer through `parse_json`; an over-long-integer bundle through each of `import-memory` and `verify-memory`; a Claude Desktop config that is not valid UTF-8; a config holding an over-long integer; a config nested 65 levels; a config for which `json.loads` raises `RecursionError`; a `sqllens.toml` that is not valid UTF-8. [tests/unit/test_cli_claude_desktop.py:1466]\n  - VC-57: The error message given for each of these inputs is a single line of text with no embedded newline: an over-long integer in a memory bundle or in the Claude Desktop config, invalid UTF-8 in the Claude Desktop config or in an existing `sqllens.toml`, and nesting deeper than 64 levels or beyond the parser's recursion depth in the Claude Desktop config. [docs/internal/installation/claude-desktop-installer.md:27]\n\n  </details>\n- Reviewed against issue #423 — criteria from the workpad; scope unchanged.\n\n</details>\n",
+ "acceptance_criteria": "- [ ] For a JSON memory bundle on which Python's JSON parser stops at an integer with more digits than the running interpreter's integer-conversion limit (4,300 by default), `sqllens import-memory` prints `Invalid bundle:` and `sqllens verify-memory` prints `Invalid golden file:`, each followed by the same new fixed message, and each exits 1 with no traceback. The message gives a number with too many digits as the cause and contains none of Python's own exception text. The change adds no handling for an interpreter whose digit limit has been raised or turned off, and adds no file path to bundle-format errors.\n- [ ] For the same bundle, the `import_memory` MCP tool called in-process fails with an error whose text contains `Invalid memory bundle:` followed by that fixed message. What a client receives over a real transport was not established while drafting, and this criterion does not assert it.\n- [ ] A bundle for which the JSON parser reports a syntax error still gets the existing `invalid JSON:` message. A bundle that parses and is nested deeper than 64 levels, or on which the parser runs out of recursion depth, still gets the existing too-deeply-nested message.\n- [ ] When the existing Claude Desktop config file is not valid UTF-8, `sqllens claude-desktop install` exits 1 and prints `Error:` with a message that names the config file's path, says the file is not valid UTF-8 and contains none of Python's own exception text, on a real run and on `--dry-run`.\n- [ ] When the existing Claude Desktop config file is one on which Python's JSON parser stops at an integer with more digits than the running interpreter's integer-conversion limit (4,300 by default), `sqllens claude-desktop install` exits 1 and prints `Error:` with a message that names the config file's path, gives a number with too many digits as the cause and contains none of Python's own exception text, on a real run and on `--dry-run`. The change adds no handling for an interpreter whose digit limit has been raised or turned off.\n- [ ] When the existing Claude Desktop config file is JSON that parses and is nested deeper than 64 levels, whether its top-level value is an object or an array, or is text on which the JSON parser runs out of recursion depth, `sqllens claude-desktop install` exits 1 and prints `Error:` with a message that names the config file's path, says the file is nested too deeply and contains none of Python's own exception text, on a real run and on `--dry-run`, on each Python version CI runs (3.11 to 3.14). Levels are counted with the top-level container as level 1 and each object or array directly inside another adding one. This holds at every depth above 64, and it includes JSON objects nested 65 to about 490 levels, which install before the change.\n- [ ] A Claude Desktop config that is a JSON object nested exactly 64 levels, counted the same way, installs as it does before the change.\n- [ ] When an existing `sqllens.toml` in the working directory is not valid UTF-8, a real run of `sqllens claude-desktop install` exits 1 and prints `Error:` with a message that names that file's path, says the file is not valid UTF-8 and contains none of Python's own exception text, with and without `--force`. The change adds no check of an existing `sqllens.toml` to `--dry-run`, and adds no way for `--force` to replace a `sqllens.toml` that is not valid UTF-8.\n- [ ] When `sqllens claude-desktop install` refuses a Claude Desktop config that is not valid UTF-8, on which the parser stops at an over-long integer, or that is nested too deeply, or refuses a `sqllens.toml` that is not valid UTF-8, it creates or changes no file or directory: the config file and an existing `sqllens.toml` keep their bytes, and no working directory, `sqllens.toml`, launcher file or backup file is created.\n- [ ] A Claude Desktop config for which the JSON parser reports a syntax error still gets the existing `is not valid JSON` error, and one that exists but whose read fails with an operating-system error still gets the existing `Could not read` error, each with exit 1.\n- [ ] The code that reads and checks the existing Claude Desktop config does not load `sqllens.memory`: `src/sqllens/installers/claude_desktop.py` does not import it, at module level or inside a function, and neither does any module the installer imports for these checks.\n- [ ] The change adds no handling of a string that holds a lone surrogate to `_enforce_size_cap` in `src/sqllens/memory/io.py`. It adds no conversion of other exception types to the installer's handler in `src/sqllens/cli.py`, whose exit-2 `Unexpected error:` arm stays. It makes no change to the profile store reader in `src/sqllens/profiles.py`.\n- [ ] The unit tests include, at minimum, one test for each of these inputs, and each asserts the new message text, not only the exit code or the exception type: an over-long integer through `parse_json`; an over-long-integer bundle through each of `import-memory` and `verify-memory`; a Claude Desktop config that is not valid UTF-8; a config holding an over-long integer; a config nested 65 levels; a config for which `json.loads` raises `RecursionError`; a `sqllens.toml` that is not valid UTF-8.\n- [ ] The error message given for each of these inputs is a single line of text with no embedded newline: an over-long integer in a memory bundle or in the Claude Desktop config, invalid UTF-8 in the Claude Desktop config or in an existing `sqllens.toml`, and nesting deeper than 64 levels or beyond the parser's recursion depth in the Claude Desktop config.",
+ "diff_produced_at_head": "3b1f573f26be023fadcf8fd7313545b89ee3c644",
+ "checklist": [
+  {
+   "id": "VC-1",
+   "category": "dependency_interaction",
+   "claim": "Wrapping the InstallError text in rich.markup.escape makes every InstallError message print literally after `Error:` (a path segment such as `[dev]`, or one containing a backslash before `[`, appears as written) while the handler still exits 1.",
+   "claim_provenance": "generated_paraphrase",
+   "source_file": "src/sqllens/cli.py",
+   "source_line": 428,
+   "verify_against": "rich.markup.escape (imported at cli.py line 20) and the InstallError messages raised in src/sqllens/installers/claude_desktop.py",
+   "verify_hint": "Check `escape` in the installed `rich/markup.py` for how it treats `[` and a backslash preceding `[`, and the `claude_desktop_install` handler in `src/sqllens/cli.py` lines 427-429",
+   "claim_signature": "dependency_interaction:cli.py:installerror-markup-escape:428",
+   "verification_mode": "agent",
+   "merged_from": [
+    "batch1:VC-1"
+   ],
+   "reused_from_iter_prev": false,
+   "verdict": "INCONCLUSIVE",
+   "raw_verdict": "INCONCLUSIVE",
+   "normalized": false,
+   "evidence": "Subject: src/sqllens/cli.py:427-429 (head view) is `except InstallError as exc: err_console.print(f\"[red]Error:[/red] {escape(str(exc))}\"); raise typer.Exit(code=1) from exc`. The exit-1 half of the claim holds: the handler raises typer.Exit(code=1) unconditionally after the print, and `escape` is imported at cli.py:20 from rich.markup. The InstallError messages come from src/sqllens/installers/claude_desktop.py (raise sites at lines 332-776); path-bearing ones go through `_shown_path` (line 738), which only escapes non-printable characters and does not touch `[` or `\\`.\n\nLibrary behaviour: the item has no `dependency_sources`, and rich is not vendored in the head view (a grep of the view finds no rich/markup.py; pyproject.toml:51 only pins `rich>=13,<16`; there is no uv.lock in the view). Under the rules a library claim with no dependency_sources is verified from the views alone, and the views do not hold rich's source. For orientation only I also read the installed copy at .venv/lib/python3.12/site-packages/rich/markup.py (rich 15.0.0, the version in .venv/lib/python3.12/site-packages/rich-15.0.0.dist-info). That copy is not a sanctioned source, so I do not rest a PASS or FAIL on it. What it shows: `escape` (lines 48-70) only rewrites `(\\\\*)(\\[[a-z#/@][^[]*?])`. A `[dev]` segment becomes `\\[dev]` and renders as `[dev]`. A `\\[dev]` segment becomes `\\\\\\[dev]` and renders as `\\[dev]`. Both match the claim's two examples. `render` (lines 153-157) additionally runs `plain_text.replace(\"\\\\[\", \"[\")` on every plain-text run, and `escape` leaves a bracket whose next character is not in [a-z#/@] untouched. So a path such as `C:\\Users\\[Alice]\\claude_desktop_config.json` or `...\\[2024]\\...` would print as `C:\\Users[Alice]\\...`, with the backslash dropped. A message ending in a single backslash would also print two backslashes (escape appends one at markup.py:67-68 with nothing following). Those inputs would contradict the claim's \"every InstallError message print literally\". A user can reach them with `--config` or `--working-dir`, or through APPDATA.\n\nWhy INCONCLUSIVE and not FAIL or INVALID: (1) the library source that shows the counterexample is outside the permitted sources for this item, so the library-behaviour half is not settled by sanctioned evidence; (2) the item is eligible (generated_paraphrase, dependency_interaction, no grading_rules), so a FAIL needs a requirement quoted from a file present unchanged in both views and other than cli.py. I found none. CLAUDE.md.src and AGENTS.md.src have no rule on printing error text verbatim (the only 'rich' hit, AGENTS.md.src:216, is a .gitignore note). The base view's cli.py already wraps dynamic text in `escape(...)` throughout, but that is the same file as the subject. criteria.json criteria 4, 5, 6 and 8 say the message \"names the config file's path\", but criteria.json is not a repository file in either view and no grading_rules count it as a requirement, so it cannot support a FAIL. INVALID is unavailable because the code does not behave correctly on every input FAIL would count (the `\\[<non-tag char>` and trailing-backslash cases above). Untested here: no shell was available to run `rich.markup.render` on these inputs, so the trace is by reading.",
+   "file_checked": "src/sqllens/cli.py:427-429",
+   "normalization_ineligible": null,
+   "severity": "important"
+  },
+  {
+   "id": "VC-2",
+   "claim_signature": "api_contract:cli.py:installer-refusals-installerror:427",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-3",
+   "claim_signature": "data_format_assumption:_json_depth.py:nesting-level-counting",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-4",
+   "claim_signature": "data_format_assumption:_json_depth.py:dict-list-only-containers",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-5",
+   "claim_signature": "dependency_interaction:_json_depth.py:py314-json-deeper-than-recursion",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-6",
+   "claim_signature": "api_contract:memory.md:enforce-depth-cap-shared-helper:195",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-7",
+   "claim_signature": "api_contract:memory.md:parse-json-valueerror-mapping:199",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-8",
+   "claim_signature": "api_contract:managing-memory.md:verify-memory-golden-parse:100",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-9",
+   "claim_signature": "api_contract:tools.md:import-memory-tool-digits-error:474",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-10",
+   "claim_signature": "api_contract:claude-desktop-installer.md:read-existing-config-order:29",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-11",
+   "claim_signature": "data_format_assumption:claude-desktop-installer.md:refusal-message-texts:36",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-12",
+   "claim_signature": "api_contract:claude-desktop-installer.md:depth-before-object-check:43",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-13",
+   "claim_signature": "dependency_interaction:claude-desktop-installer.md:merge-deepcopy-recursion:43",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-14",
+   "claim_signature": "absolute_claim:claude-desktop-installer.md:shown-path-escapes-all:27",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-15",
+   "claim_signature": "absolute_claim:claude-desktop-installer.md:installer-never-imports-memory:45",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-16",
+   "claim_signature": "api_contract:claude-desktop-installer.md:toml-read-dir-cleanup:47",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-17",
+   "claim_signature": "absolute_claim:install-claude-desktop-windows.md:refusal-writes-nothing:96",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-18",
+   "claim_signature": "data_format_assumption:install-claude-desktop-windows.md:message-fragments:96",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-19",
+   "claim_signature": "api_contract:451.fixed.md:prior-behavior-account",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-20",
+   "claim_signature": "absolute_claim:AGENTS.md:underscore-modules-shared-helpers:66",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-21",
+   "claim_signature": "absolute_claim:overview.md:underscore-modules-shared-helpers:52",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-22",
+   "claim_signature": "dependency_interaction:io.py:loads-valueerror-digit-limit",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "important"
+  },
+  {
+   "id": "VC-23",
+   "claim_signature": "dependency_interaction:claude_desktop.py:loads-valueerror-digit-limit",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-24",
+   "claim_signature": "dependency_interaction:claude_desktop.py:read-text-unicode-decode",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-25",
+   "claim_signature": "dependency_interaction:claude_desktop.py:toml-read-unicode-decode",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-26",
+   "claim_signature": "api_contract:claude_desktop.py:refused-toml-removes-created-dirs",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-27",
+   "claim_signature": "test_mock_alignment:test_cli_claude_desktop.py:dotdot-working-dir-unresolved",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-28",
+   "claim_signature": "absolute_claim:claude_desktop.py:refusal-leaves-nothing",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-29",
+   "claim_signature": "absolute_claim:claude_desktop.py:reader-refusals-name-path",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-30",
+   "claim_signature": "api_contract:claude_desktop.py:depth-check-order-and-count",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-31",
+   "claim_signature": "absolute_claim:claude_desktop.py:max-depth-below-deepcopy-limit",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-32",
+   "claim_signature": "dependency_interaction:test_cli_claude_desktop.py:deep-nesting-per-python",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-33",
+   "claim_signature": "test_mock_alignment:test_cli_claude_desktop.py:json-loads-patch-scope",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-34",
+   "category": "api_contract",
+   "claim": "The CLI install handler prints InstallError as '[red]Error:[/red] {escape(str(exc))}' on stderr with exit 1, so a path containing '[dev]' is printed verbatim and, with COLUMNS=400, the message is one stderr line containing 'Error:'.",
+   "claim_provenance": "generated_paraphrase",
+   "source_file": "tests/unit/test_cli_claude_desktop.py",
+   "source_line": 1489,
+   "source_line_end": 1498,
+   "verify_against": "claude_desktop_install handler in src/sqllens/cli.py (except InstallError arm) and err_console definition",
+   "verify_hint": "Check the `except InstallError` arm in cli.py (around line 427) and that `err_console` writes to stderr and honors COLUMNS so Rich does not wrap the line",
+   "claim_signature": "api_contract:test_cli_claude_desktop.py:cli-error-line-format",
+   "verification_mode": "agent",
+   "merged_from": [
+    "batch2:VC-13"
+   ],
+   "reused_from_iter_prev": false,
+   "verdict": "INCONCLUSIVE",
+   "raw_verdict": "INCONCLUSIVE",
+   "normalized": false,
+   "evidence": "Settled from source: src/sqllens/cli.py:44 defines `err_console = Console(stderr=True)`, and the `except InstallError as exc` arm at cli.py:427-429 calls `err_console.print(f\"[red]Error:[/red] {escape(str(exc))}\")` and then `raise typer.Exit(code=1) from exc`. So the handler does write the InstallError text to stderr, with `escape()` applied to the message and exit code 1. The refusal text comes from src/sqllens/installers/claude_desktop.py:744-745 (`_not_utf8_message` = `f\"{_shown_path(path)} is not valid UTF-8 text; refusing to overwrite.\"`). `_shown_path` (:738-741) only escapes non-printable characters, so '[' and ']' pass through unchanged. The test at tests/unit/test_cli_claude_desktop.py:1616-1627 (`test_bracketed_path_printed_verbatim`) and its helper `_assert_refused` (:1489-1498) assert exit_code == 1, a single 'Error:' line equal to `Error: <expected>`, and no 'Unexpected error' or 'Traceback'. The class fixture sets COLUMNS=400 (:1470). Not settled: the two pieces of the claim that depend on Rich runtime behaviour. They are (a) that `rich.markup.escape` turns '[dev]' into text Rich renders back as a literal '[dev]', and (b) that this module-level `Console(stderr=True)`, built at import time, reads COLUMNS from the environment when it prints, so a ~170-character line is not wrapped at 400 columns. Rich is a third-party dependency (pyproject.toml:51 `rich>=13,<16`). No `dependency_sources` were given for this item. A Glob of the head view for `**/rich/**` found only the repo's own src/sqllens/agent/components/rich package, so no Rich source is vendored. I read no Rich file, and neither (a) nor (b) can be established from the views alone. Also noted: `_strip_ansi` (test_cli_claude_desktop.py:977-978) does `re.sub(r\"\\s+\", \" \", ...)`, so every newline in stderr is collapsed to a space before `splitlines()` at :1495. The 'one printed line' comment at :1493-1494 therefore does not hold as a check on wrapping. A Rich wrap at a space would still compare equal, and the test passes only because the stripped stderr is exactly the one message. This does not change the handler behaviour the claim describes. Command not run that would settle it: `pytest tests/unit/test_cli_claude_desktop.py -k test_bracketed_path_printed_verbatim` with the installed rich, or reading rich/console.py (`Console.size`, which reads COLUMNS from `self._environ`) and rich/markup.py (`escape`).",
+   "file_checked": "src/sqllens/cli.py:427-429",
+   "normalization_ineligible": null,
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-35",
+   "claim_signature": "api_contract:claude_desktop.py:shown-path-one-line",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-36",
+   "claim_signature": "api_contract:claude_desktop.py:unescaped-path-messages",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-37",
+   "claim_signature": "api_contract:test_cli_verify_memory.py:cli-bundle-error-prefixes",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-38",
+   "category": "api_contract",
+   "claim": "The import_memory MCP tool wraps BundleFormatError as RuntimeError('Invalid memory bundle: {exc}'), and MCPServer.call_tool in-process raises an exception whose str contains that text, so the test's message assertion holds.",
+   "claim_provenance": "generated_paraphrase",
+   "source_file": "tests/unit/test_memory_mcp_tool.py",
+   "source_line": 194,
+   "source_line_end": 208,
+   "verify_against": "import_memory tool in src/sqllens/server.py (line ~581) and the mcp SDK's MCPServer.call_tool / ToolError wrapping",
+   "verify_hint": "Check the `except BundleFormatError` arm in server.py's import_memory tool and how the mcp 2.x SDK's call_tool re-raises tool exceptions (message prefix preserved in str)",
+   "claim_signature": "api_contract:test_memory_mcp_tool.py:import-tool-error-text",
+   "verification_mode": "agent",
+   "merged_from": [
+    "batch2:VC-17"
+   ],
+   "reused_from_iter_prev": false,
+   "verdict": "INCONCLUSIVE",
+   "raw_verdict": "INCONCLUSIVE",
+   "normalized": false,
+   "evidence": "Verified from the head view. (1) src/sqllens/server.py:577-581: import_memory calls _require_write_auth then parse_json(bundle_json), and `except BundleFormatError as exc: raise RuntimeError(f\"Invalid memory bundle: {exc}\") from exc`. (2) The tool is registered through _tool() (server.py:363-367), which wraps it in _tool_errors (server.py:213-236). That wrapper re-raises ToolError/MCPError unchanged and turns any other Exception into ToolError(str(exc)), so the text 'Invalid memory bundle: ...' becomes the ToolError message. (3) src/sqllens/memory/io.py:125-134: parse_json runs _enforce_size_cap, then json.loads. A JSONDecodeError is handled first. A following `except ValueError` raises BundleFormatError(_TOO_MANY_DIGITS_MESSAGE), and io.py:37 sets that to 'bundle JSON holds a number with too many digits to parse'. The test payload '{\"x\": ' + '1'*(limit+1) + '}' is about 4.3 KB (limit+1 digits, a few hundred at the minimum), far below MAX_BUNDLE_BYTES (10 MiB, memory/schema.py:40). So it reaches json.loads, whose int conversion raises ValueError('Exceeds the limit ...'). The wrapped message is therefore 'Invalid memory bundle: bundle JSON holds a number with too many digits to parse'. Python's own text is only on the __cause__ chain, so asserting 'Exceeds the limit' is absent is consistent as long as the SDK formats only str(ToolError). The wrapping half of the claim therefore holds. What I could not settle is the second half: how the installed mcp 2.x MCPServer.call_tool and Tool.run surface the ToolError in-process, meaning the exact exception type and whether str() carries the 'Error executing tool import_memory: <msg>' text without dropping or adding the cause text. pyproject.toml:32 pins mcp>=2.3.0,<3, but the SDK source is not in the head view (Glob for **/mcpserver/** found nothing; inventory.json has no mcp/mcpserver entries) and the item has no dependency_sources directory. The only support is a comment in server.py (lines 183-190, 214-220) and the sibling tests at base test_memory_mcp_tool.py:83,99, which assert the same 'Invalid memory bundle' substring through str(excinfo.value). Those are not the SDK's implementation. I had no shell, so I did not run `pytest tests/unit/test_memory_mcp_tool.py::test_tool_errors_on_over_long_integer`. Missing evidence: mcp>=2.3 source for mcp/server/mcpserver/server.py (MCPServer.call_tool) and tools/base.py (Tool.run), or a test run.",
+   "file_checked": "tests/unit/test_memory_mcp_tool.py:194-208",
+   "normalization_ineligible": null,
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-39",
+   "claim_signature": "test_mock_alignment:test_cli_claude_desktop.py:no-memory-import-scope",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-40",
+   "claim_signature": "data_format_assumption:test_cli_claude_desktop.py:non-utf8-inputs",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-41",
+   "claim_signature": "dependency_interaction:test_memory_schema_io.py:digits-before-syntax-error",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-42",
+   "claim_signature": "api_contract:io.py:depth-walk-extraction-equivalent",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-43",
+   "claim_signature": "api_contract:io.py:digits-message-no-python-text",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-1",
+   "id": "VC-44",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-2",
+   "id": "VC-45",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-3",
+   "id": "VC-46",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-4",
+   "id": "VC-47",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-5",
+   "id": "VC-48",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-6",
+   "id": "VC-49",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-7",
+   "id": "VC-50",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-8",
+   "id": "VC-51",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-9",
+   "id": "VC-52",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-10",
+   "id": "VC-53",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-11",
+   "id": "VC-54",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-12",
+   "id": "VC-55",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-13",
+   "id": "VC-56",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-14",
+   "id": "VC-57",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  }
+ ]
+}

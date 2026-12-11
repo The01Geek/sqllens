@@ -1,0 +1,209 @@
+[
+ {
+  "agent": "prflow:type-design-analyzer",
+  "severity": "suggestion",
+  "description": "src/sqllens/installers/claude_desktop.py:535-592 — one-line InstallError messages rely on each raise site calling _shown_path; lines 542, 555, 564, 580 and 591 still embed the raw Path.",
+  "defect_signature": {
+   "file": "src/sqllens/installers/claude_desktop.py",
+   "line_range": [
+    535,
+    592
+   ],
+   "kind": "type_design"
+  },
+  "fix_decision": "deferred",
+  "iter": 1
+ },
+ {
+  "agent": "prflow:pr-test-analyzer",
+  "severity": "suggestion",
+  "description": "tests/unit/test_cli_claude_desktop.py:1711-1721 — the criterion 11 test only imports modules; it never runs _read_existing_config or run_install, so a later function-level import of sqllens.memory would pass.",
+  "defect_signature": {
+   "file": "tests/unit/test_cli_claude_desktop.py",
+   "line_range": [
+    1711,
+    1721
+   ],
+   "kind": "test_gap"
+  },
+  "iter": 1
+ },
+ {
+  "agent": "prflow:pr-test-analyzer",
+  "severity": "suggestion",
+  "description": "src/sqllens/installers/claude_desktop.py:726-776 — _shown_path escaping on the sqllens.toml and backup readers' 'Could not read' messages, and the cleanup on an OSError from _read_text_or_none, are untested.",
+  "defect_signature": {
+   "file": "src/sqllens/installers/claude_desktop.py",
+   "line_range": [
+    726,
+    776
+   ],
+   "kind": "test_gap"
+  },
+  "iter": 1
+ },
+ {
+  "agent": "prflow:requesting-code-review",
+  "severity": "suggestion",
+  "description": "src/sqllens/installers/claude_desktop.py:536-542 — when options.working_dir.mkdir(parents=True, exist_ok=True) fails partway, the 'Could not create working directory' refusal raises without _remove_empty_dirs(absent_dirs), leaving parents it created; the Windows-only run-sqllens.cmd 'already exists with different content' refusal (578-582) also reverts the TOML but not created directories. Outside criterion 9's listed refusals; remaining part of a prior finding marked applied.",
+  "defect_signature": {
+   "file": "src/sqllens/installers/claude_desktop.py",
+   "line_range": [
+    536,
+    542
+   ],
+   "kind": "logic_error"
+  },
+  "fix_decision": "deferred",
+  "iter": 2
+ },
+ {
+  "agent": "prflow:type-design-analyzer",
+  "severity": "suggestion",
+  "description": "src/sqllens/installers/claude_desktop.py:536-542 — 'remove only directories this run created' is a convention between _absent_dirs and _remove_empty_dirs; _absent_dirs returns a plain list[Path] that does not express the invariant, and the mkdir-failure path skips the cleanup.",
+  "defect_signature": {
+   "file": "src/sqllens/installers/claude_desktop.py",
+   "line_range": [
+    536,
+    542
+   ],
+   "kind": "type_design"
+  },
+  "fix_decision": "deferred",
+  "iter": 2
+ },
+ {
+  "agent": "prflow:silent-failure-hunter",
+  "severity": "suggestion",
+  "description": "src/sqllens/installers/claude_desktop.py:764-783 — _remove_empty_dirs swallows every rmdir OSError silently and _absent_dirs returns [] on a resolve() error, disabling cleanup unseen; p.exists() sits outside the try, so a re-raised stat error such as PermissionError could reach the exit-2 backstop (reachability not confirmed).",
+  "defect_signature": {
+   "file": "src/sqllens/installers/claude_desktop.py",
+   "line_range": [
+    764,
+    783
+   ],
+   "kind": "unhandled_exception"
+  },
+  "fix_decision": "deferred",
+  "iter": 2
+ },
+ {
+  "agent": "prflow:silent-failure-hunter",
+  "severity": "suggestion",
+  "description": "src/sqllens/installers/claude_desktop.py:536-554 — _absent_dirs records absent directories before mkdir; a directory another process creates in that gap, still empty at refusal time, is removed by the cleanup.",
+  "defect_signature": {
+   "file": "src/sqllens/installers/claude_desktop.py",
+   "line_range": [
+    536,
+    554
+   ],
+   "kind": "race"
+  },
+  "fix_decision": "deferred",
+  "iter": 2
+ },
+ {
+  "agent": "prflow:comment-analyzer",
+  "severity": "suggestion",
+  "description": "docs/internal/installation/claude-desktop-installer.md:47 — 'each resolved ancestor of the working dir' is ambiguous; the code resolves each textual parent, and the 'ancestors of the resolved working dir' reading would contradict the doc's own missing/../x example.",
+  "defect_signature": {
+   "file": "docs/internal/installation/claude-desktop-installer.md",
+   "line_range": [
+    47,
+    47
+   ],
+   "kind": "comment_drift"
+  },
+  "fix_decision": "deferred",
+  "iter": 2
+ },
+ {
+  "agent": "prflow:silent-failure-hunter",
+  "severity": "suggestion",
+  "description": "docs/internal/installation/claude-desktop-installer.md:47 — describes the cleanup set as resolved ancestors of the working dir while _absent_dirs (claude_desktop.py:765) resolves each textual parent; also says run_install 'removes' them while removal is best-effort and silent on failure.",
+  "defect_signature": {
+   "file": "docs/internal/installation/claude-desktop-installer.md",
+   "line_range": [
+    47,
+    47
+   ],
+   "kind": "documented_falsehood"
+  },
+  "fix_decision": "deferred",
+  "iter": 2
+ },
+ {
+  "agent": "loop:parked-class-sweep",
+  "severity": "suggestion",
+  "description": "Sibling of F-1 (refusal after mkdir without directory cleanup): the TOML write failure raises 'Could not write' after reverting the TOML but leaves directories mkdir created.",
+  "defect_signature": {
+   "file": "src/sqllens/installers/claude_desktop.py",
+   "line_range": [
+    560,
+    565
+   ],
+   "kind": "logic_error"
+  },
+  "fix_decision": "advisory",
+  "iter": 2
+ },
+ {
+  "agent": "loop:parked-class-sweep",
+  "severity": "suggestion",
+  "description": "Sibling of F-1: the launcher write failure leaves directories mkdir created.",
+  "defect_signature": {
+   "file": "src/sqllens/installers/claude_desktop.py",
+   "line_range": [
+    586,
+    592
+   ],
+   "kind": "logic_error"
+  },
+  "fix_decision": "advisory",
+  "iter": 2
+ },
+ {
+  "agent": "loop:parked-class-sweep",
+  "severity": "suggestion",
+  "description": "Sibling of F-1: the TOML validation failure leaves directories mkdir created.",
+  "defect_signature": {
+   "file": "src/sqllens/installers/claude_desktop.py",
+   "line_range": [
+    607,
+    620
+   ],
+   "kind": "logic_error"
+  },
+  "fix_decision": "advisory",
+  "iter": 2
+ },
+ {
+  "agent": "loop:parked-class-sweep",
+  "severity": "suggestion",
+  "description": "Sibling of F-1: backup and config write failures leave directories mkdir created.",
+  "defect_signature": {
+   "file": "src/sqllens/installers/claude_desktop.py",
+   "line_range": [
+    636,
+    656
+   ],
+   "kind": "logic_error"
+  },
+  "fix_decision": "advisory",
+  "iter": 2
+ },
+ {
+  "agent": "prflow:silent-failure-hunter",
+  "severity": "suggestion",
+  "description": "_remove_empty_dirs ignores a failed rmdir with `except OSError: continue`, and _absent_dirs returns [] when any resolve or stat check raises, so directory cleanup can be skipped or fail with no message to the user. The same file's _revert_toml docstring says best-effort reverts must print a warning to stderr, and _revert_toml and _revert_cmd_bytes do so. The refusal itself still exits 1.",
+  "defect_signature": {
+   "file": "src/sqllens/installers/claude_desktop.py",
+   "line_range": [
+    767,
+    786
+   ],
+   "kind": "other"
+  },
+  "fix_decision": "applied"
+ }
+]

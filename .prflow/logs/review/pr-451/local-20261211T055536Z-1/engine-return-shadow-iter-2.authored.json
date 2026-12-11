@@ -1,0 +1,99 @@
+{
+  "root_completeness": "established",
+  "verdict": "REJECT",
+  "phase3_findings": [
+    {
+      "finding_id": "F-1",
+      "severity": "important",
+      "agents": ["prflow:silent-failure-hunter", "prflow:requesting-code-review", "prflow:code-reviewer"],
+      "corroboration": 3,
+      "description": "_absent_dirs calls Path.exists() outside its try; on Python 3.11 and 3.12 a PermissionError (EACCES) for a working dir under an unsearchable directory escapes run_install (called at line 536, before mkdir) and reaches the CLI's exit-2 'Unexpected error' handler instead of the former exit-1 'Could not create working directory' InstallError. No test covers it.",
+      "defect_signature": {"file": "src/sqllens/installers/claude_desktop.py", "line_range": [764, 769], "kind": "unhandled_exception"}
+    },
+    {
+      "finding_id": "F-2",
+      "severity": "suggestion",
+      "agents": ["prflow:silent-failure-hunter"],
+      "corroboration": 1,
+      "description": "_remove_empty_dirs swallows every OSError with continue, and _absent_dirs returns [] when resolve fails, so a refused install can leave a newly created directory behind without any message.",
+      "defect_signature": {"file": "src/sqllens/installers/claude_desktop.py", "line_range": [779, 783], "kind": "other"}
+    },
+    {
+      "finding_id": "F-3",
+      "severity": "suggestion",
+      "agents": ["prflow:silent-failure-hunter"],
+      "corroboration": 1,
+      "description": "The launcher-differs refusal (existing .cmd with different content, no --force) runs after mkdir but does not call _remove_empty_dirs(absent_dirs), unlike the two sqllens.toml refusals.",
+      "defect_signature": {"file": "src/sqllens/installers/claude_desktop.py", "line_range": [578, 582], "kind": "logic_error"}
+    },
+    {
+      "finding_id": "F-4",
+      "severity": "suggestion",
+      "agents": ["prflow:type-design-analyzer"],
+      "corroboration": 1,
+      "description": "Two corroborating type-design points (same file and kind, overlapping lines): the one-line path rule relies on each raise site calling _shown_path, and several InstallError sites in run_install still interpolate the raw path (541, 556, 565, 581, 592, 640, 653); and the capture-before-mkdir requirement for _remove_empty_dirs is carried by statement order and a bare list[Path].",
+      "defect_signature": {"file": "src/sqllens/installers/claude_desktop.py", "line_range": [536, 557], "kind": "type_design"}
+    },
+    {
+      "finding_id": "F-5",
+      "severity": "suggestion",
+      "agents": ["prflow:pr-test-analyzer"],
+      "corroboration": 1,
+      "description": "test_installer_does_not_load_memory_package only imports modules and checks sys.modules; it never calls _read_existing_config or run_install, so a later function-level import of sqllens.memory in the reader would pass it.",
+      "defect_signature": {"file": "tests/unit/test_cli_claude_desktop.py", "line_range": [1746, 1756], "kind": "test_gap"}
+    },
+    {
+      "finding_id": "F-6",
+      "severity": "suggestion",
+      "agents": ["prflow:comment-analyzer"],
+      "corroboration": 1,
+      "description": "Installer doc line 27 says 'In every message below, _shown_path escapes every character str.isprintable rejects', but the sqllens.toml differs-without---force refusal named at line 47 is raised at claude_desktop.py:555-557 with the raw toml_path.",
+      "defect_signature": {"file": "docs/internal/installation/claude-desktop-installer.md", "line_range": [27, 27], "kind": "documented_falsehood"}
+    },
+    {
+      "finding_id": "F-7",
+      "severity": "suggestion",
+      "agents": ["prflow:comment-analyzer"],
+      "corroboration": 1,
+      "description": "The _absent_dirs docstring example ('m/../e' names that directory and is never listed) is ambiguous about which directory is meant; behavior is correct. Same wording in the installer doc at line 47.",
+      "defect_signature": {"file": "src/sqllens/installers/claude_desktop.py", "line_range": [759, 761], "kind": "comment_drift"}
+    }
+  ],
+  "phase3_dispatched": [
+    "prflow:code-reviewer",
+    "prflow:silent-failure-hunter",
+    "prflow:comment-analyzer",
+    "prflow:requesting-code-review",
+    "prflow:type-design-analyzer",
+    "prflow:pr-test-analyzer"
+  ],
+  "expected_reviewers": [
+    "prflow:code-reviewer",
+    "prflow:silent-failure-hunter",
+    "prflow:comment-analyzer",
+    "prflow:requesting-code-review",
+    "prflow:type-design-analyzer",
+    "prflow:pr-test-analyzer"
+  ],
+  "plan_eligible": [
+    "prflow:code-reviewer",
+    "prflow:silent-failure-hunter",
+    "prflow:comment-analyzer",
+    "prflow:requesting-code-review",
+    "prflow:type-design-analyzer",
+    "prflow:pr-test-analyzer"
+  ],
+  "plan_exclusions": [],
+  "phase3_failed_agents": [],
+  "diff_profile": {
+    "small_diff": false,
+    "config_only": false,
+    "has_new_types": true,
+    "test_relevant": true,
+    "detect_all_audit": false
+  },
+  "cap_drops": {"count": 0, "by_category": {}},
+  "phase4_demoted": [],
+  "reject_drivers": ["F-1", "VC-16"],
+  "criterion_exempt": []
+}

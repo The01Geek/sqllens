@@ -1,0 +1,85 @@
+{
+  "root_completeness": "established",
+  "phase3_findings": [
+    {
+      "finding_id": "F-1",
+      "severity": "important",
+      "agents": ["prflow:comment-analyzer", "prflow:silent-failure-hunter"],
+      "corroboration": 2,
+      "carve_out": "unmet-decided-criterion",
+      "criterion": 9,
+      "description": "src/sqllens/installers/claude_desktop.py:535-551 — absent_dirs records working-dir paths and their .parents by a textual .exists() check, never resolved. With working dir m/../e/../x (m missing, e an existing empty directory, x/sqllens.toml not UTF-8), m/../e is listed as absent; after mkdir creates m, _remove_empty_dirs rmdirs m/../e, which resolves to the pre-existing e and deletes it. The refusal therefore changes a directory, so criterion 9 is unmet. Fix: resolve candidate paths (or compare against the resolved working dir's ancestors) before recording them as absent, and add a test with a '..' path through an existing empty sibling.",
+      "defect_signature": {"file": "src/sqllens/installers/claude_desktop.py", "line_range": [535, 551], "kind": "logic_error"}
+    },
+    {
+      "finding_id": "F-2",
+      "severity": "suggestion",
+      "agents": ["prflow:silent-failure-hunter", "prflow:checklist-verifier"],
+      "corroboration": 2,
+      "description": "src/sqllens/installers/claude_desktop.py:553-556 — the 'already exists with different content' refusal raises after mkdir without _remove_empty_dirs, leaving 'missing' behind for working dir missing/../x; a partly failed mkdir(parents=True) at 540-543 also leaves created parents. Pre-existing, outside criterion 9's listed refusals. Checklist item VC-28.",
+      "defect_signature": {"file": "src/sqllens/installers/claude_desktop.py", "line_range": [553, 556], "kind": "logic_error"}
+    },
+    {
+      "finding_id": "F-3",
+      "severity": "suggestion",
+      "agents": ["prflow:silent-failure-hunter"],
+      "corroboration": 1,
+      "capped": "suggestion",
+      "description": "docs/internal/installation/claude-desktop-installer.md:47 says run_install removes each directory 'that did not exist before'; the check is textual, so a directory that existed can be removed (see F-1).",
+      "defect_signature": {"file": "docs/internal/installation/claude-desktop-installer.md", "line_range": [47, 47], "kind": "documented_falsehood"}
+    },
+    {
+      "finding_id": "F-4",
+      "severity": "suggestion",
+      "agents": ["prflow:comment-analyzer"],
+      "corroboration": 1,
+      "capped": "suggestion",
+      "description": "src/sqllens/installers/claude_desktop.py:756-761 (_remove_empty_dirs docstring 'directories this run created') and 548-549 ('a refusal must leave nothing') claim more than the cleanup does (see F-1).",
+      "defect_signature": {"file": "src/sqllens/installers/claude_desktop.py", "line_range": [756, 761], "kind": "documented_falsehood"}
+    },
+    {
+      "finding_id": "F-5",
+      "severity": "suggestion",
+      "agents": ["prflow:requesting-code-review"],
+      "corroboration": 1,
+      "capped": "suggestion",
+      "description": "src/sqllens/installers/claude_desktop.py:433-434 — run_install docstring still says the working-directory mkdir is intentionally not reverted; the change now reverts it on a refused sqllens.toml read.",
+      "defect_signature": {"file": "src/sqllens/installers/claude_desktop.py", "line_range": [433, 434], "kind": "comment_drift"}
+    },
+    {
+      "finding_id": "F-6",
+      "severity": "suggestion",
+      "agents": ["prflow:type-design-analyzer"],
+      "corroboration": 1,
+      "description": "src/sqllens/installers/claude_desktop.py:535-592 — one-line InstallError messages rely on each raise site calling _shown_path; lines 542, 555, 564, 580 and 591 still embed the raw Path.",
+      "defect_signature": {"file": "src/sqllens/installers/claude_desktop.py", "line_range": [535, 592], "kind": "type_design"}
+    },
+    {
+      "finding_id": "F-7",
+      "severity": "suggestion",
+      "agents": ["prflow:pr-test-analyzer"],
+      "corroboration": 1,
+      "description": "tests/unit/test_cli_claude_desktop.py:1711-1721 — the criterion 11 test only imports modules; it never runs _read_existing_config or run_install, so a later function-level import of sqllens.memory would pass.",
+      "defect_signature": {"file": "tests/unit/test_cli_claude_desktop.py", "line_range": [1711, 1721], "kind": "test_gap"}
+    },
+    {
+      "finding_id": "F-8",
+      "severity": "suggestion",
+      "agents": ["prflow:pr-test-analyzer"],
+      "corroboration": 1,
+      "description": "src/sqllens/installers/claude_desktop.py:726-776 — _shown_path escaping on the sqllens.toml and backup readers' 'Could not read' messages, and the cleanup on an OSError from _read_text_or_none, are untested.",
+      "defect_signature": {"file": "src/sqllens/installers/claude_desktop.py", "line_range": [726, 776], "kind": "test_gap"}
+    }
+  ],
+  "phase3_dispatched": ["prflow:code-reviewer", "prflow:silent-failure-hunter", "prflow:comment-analyzer", "prflow:requesting-code-review", "prflow:type-design-analyzer", "prflow:pr-test-analyzer"],
+  "expected_reviewers": ["prflow:code-reviewer", "prflow:silent-failure-hunter", "prflow:comment-analyzer", "prflow:requesting-code-review", "prflow:type-design-analyzer", "prflow:pr-test-analyzer"],
+  "plan_eligible": ["prflow:code-reviewer", "prflow:silent-failure-hunter", "prflow:comment-analyzer", "prflow:requesting-code-review", "prflow:type-design-analyzer", "prflow:pr-test-analyzer"],
+  "plan_exclusions": [],
+  "phase3_failed_agents": [],
+  "diff_profile": {"small_diff": false, "config_only": false, "has_new_types": true, "test_relevant": true, "detect_all_audit": false, "checklist_skipped": null, "file_count": 16, "changed_lines": 539},
+  "cap_drops": {"count": 0, "by_category": {}},
+  "phase4_demoted": [],
+  "reject_drivers": ["F-1"],
+  "criterion_exempt": [],
+  "verdict": "REJECT"
+}
