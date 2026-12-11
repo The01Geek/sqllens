@@ -533,9 +533,9 @@ def run_install(
             args_prefix=tuple(invocation.args_prefix),
         )
 
-    absent_dirs = _absent_dirs(options.working_dir)
+    created_dirs: list[Path] = []
     try:
-        options.working_dir.mkdir(parents=True, exist_ok=True)
+        _make_dirs(options.working_dir, created_dirs)
     except OSError as exc:
         raise InstallError(
             f"Could not create working directory {options.working_dir}: {exc}"
@@ -547,11 +547,11 @@ def run_install(
     try:
         existing_toml = _read_text_or_none(toml_path)
     except InstallError:
-        _remove_empty_dirs(absent_dirs)
+        _remove_empty_dirs(created_dirs)
         raise
     toml_changed = existing_toml != toml_content
     if toml_changed and existing_toml is not None and not force:
-        _remove_empty_dirs(absent_dirs)
+        _remove_empty_dirs(created_dirs)
         raise InstallError(
             f"{_shown_path(toml_path)} already exists with different content. "
             "Pass --force to overwrite."
@@ -754,33 +754,43 @@ def _too_deep_message(path: Path) -> str:
     )
 
 
-def _absent_dirs(working_dir: Path) -> list[Path]:
-    """Return, deepest first, the directories ``mkdir(parents=True)`` may create.
+def _make_dirs(path: Path, created: list[Path]) -> None:
+    """``path.mkdir(parents=True, exist_ok=True)``, appending each directory it creates.
 
-    Each candidate is resolved before its existence is checked, so the
-    candidate "m/../e" resolves to the existing directory "e" and is never
-    listed. When resolving or checking a path raises (``Path.exists`` raises
-    for a parent without search permission on Python 3.11 and 3.12), nothing
-    is listed and no directory is removed, so a later refusal can leave
-    directories the ``mkdir`` created.
+    Follows ``pathlib``'s own algorithm, so ``created`` names exactly the
+    directories this call made, in creation order, with no existence check
+    made in advance; a path such as "m/../e" adds only "m".
     """
     try:
-        resolved = [p.resolve() for p in (working_dir, *working_dir.parents)]
-        absent = {p for p in resolved if not p.exists()}
-    except (OSError, RuntimeError):
-        return []
-    return sorted(absent, key=lambda p: len(p.parts), reverse=True)
+        path.mkdir()
+    except FileNotFoundError:
+        if path.parent == path:
+            raise
+        _make_dirs(path.parent, created)
+        try:
+            path.mkdir()
+        except OSError:
+            if not path.is_dir():
+                raise
+            return
+    except OSError:
+        # Not only EEXIST: the OS may report EACCES or EROFS for an existing
+        # directory, so an existing one is recognized by is_dir, as pathlib does.
+        if not path.is_dir():
+            raise
+        return
+    created.append(path)
 
 
-def _remove_empty_dirs(dirs: list[Path]) -> None:
-    """Best-effort removal of directories ``_absent_dirs`` listed, deepest first.
+def _remove_empty_dirs(created: list[Path]) -> None:
+    """Best-effort removal of the directories ``_make_dirs`` created, newest first.
 
     ``rmdir`` removes only an empty directory, so one that gained content is
     left alone. The caller is already raising a refusal, which a failed
     removal must not replace, so a failure prints a warning to stderr, as
     ``_revert_toml`` does.
     """
-    for directory in dirs:
+    for directory in reversed(created):
         try:
             directory.rmdir()
         except OSError as exc:

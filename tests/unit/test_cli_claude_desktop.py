@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path, PureWindowsPath
@@ -1711,18 +1712,38 @@ class TestMalformedExistingFiles:
         assert "is not valid UTF-8 text; refusing to overwrite." in _strip_ansi(result.stderr)
         assert sorted(p.name for p in base.iterdir()) == ["e", "x"]
 
-    def test_absent_dirs_lists_nothing_when_a_check_fails(
+    @pytest.mark.skipif(
+        not hasattr(os, "geteuid") or os.geteuid() == 0,
+        reason="needs a POSIX user that directory permissions apply to",
+    )
+    def test_toml_refusal_under_unsearchable_ancestor_leaves_no_directory(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # A stat error (EACCES on an unsearchable parent, raised by
-        # Path.exists on 3.11 and 3.12) must not escape as a raw exception.
-        from sqllens.installers import claude_desktop as installer_mod
-
-        def _denied(self: Path, *args: object, **kwargs: object) -> bool:
-            raise PermissionError(13, "Permission denied", str(self))
-
-        monkeypatch.setattr(installer_mod.Path, "exists", _denied)
-        assert installer_mod._absent_dirs(tmp_path / "a" / "b") == []
+        # With an ancestor of the cwd unsearchable, resolving or checking the
+        # working dir's absolute form fails; the directory mkdir creates for
+        # "missing/../x" must still be removed.
+        cfg = tmp_path / "desktop" / "claude_desktop_config.json"
+        cfg.parent.mkdir()
+        original_cfg = b'{"preferences": {}}'
+        cfg.write_bytes(original_cfg)
+        cwd = tmp_path / "outer" / "cwd"
+        (cwd / "x").mkdir(parents=True)
+        toml = cwd / "x" / "sqllens.toml"
+        original_toml = b'name = "caf\xe9"\n'
+        toml.write_bytes(original_toml)
+        monkeypatch.chdir(cwd)
+        outer = tmp_path / "outer"
+        outer.chmod(0)
+        try:
+            result = self._install(cfg, Path("missing/../x"))
+            names = sorted(os.listdir("."))
+        finally:
+            outer.chmod(0o755)
+        assert result.exit_code == 1, (result.stdout, result.stderr)
+        assert "is not valid UTF-8 text; refusing to overwrite." in _strip_ansi(result.stderr)
+        assert names == ["x"]
+        assert toml.read_bytes() == original_toml
+        assert cfg.read_bytes() == original_cfg
 
     def test_remove_empty_dirs_warns_when_a_directory_stays(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
