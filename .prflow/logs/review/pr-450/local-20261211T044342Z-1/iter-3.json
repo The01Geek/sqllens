@@ -1,0 +1,861 @@
+{
+  "iter": 3,
+  "loop_role": "fix",
+  "dispatch_mode": "fanned-out",
+  "dispatch_disposition": null,
+  "fix_commit_sha": "ba6f39b54c78038d973080481726a1346c24daf5",
+  "fix_decisions": [
+    {
+      "finding_id": "F-1",
+      "decision": "applied",
+      "commit": "ba6f39b54c78038d973080481726a1346c24daf5",
+      "evidence": "Verified uvicorn/server.py Server.startup awaits self.lifespan.startup() before create_server. getting-started.md /readyz paragraph and curl example now say serve accepts no connections until startup (warm-up included) finishes, so a probe then fails to connect, and the 503 body answers only a request reaching the app before startup finishes. Related sites transport.md:132 and the READYZ_PATH docstring gained the same uvicorn note."
+    },
+    {
+      "finding_id": "VC-52",
+      "decision": "applied",
+      "commit": "ba6f39b54c78038d973080481726a1346c24daf5",
+      "evidence": "transport.md:243 now scopes the clean MCP error to a build failure or a Chroma client-open failure, and says a collection open/read failure after the client opened sets no open_error (only _get_client sets it, agent_memory.py:151-167) so the turn answers without saved memory. Doc-only fix; the code gap predates this PR (base get_recent_memories warm used the same _get_collection path)."
+    },
+    {
+      "finding_id": "F-2",
+      "decision": "applied",
+      "commit": "ba6f39b54c78038d973080481726a1346c24daf5",
+      "evidence": "memory.md verify-memory Cost paragraph now says the first case's memory search embeds text and pays the ~80 MB download on a host whose ~/.cache/chroma/onnx_models lacks the model. AC6 comparison: the statement says the download happens when the store embeds text, into the home cache; consistent."
+    },
+    {
+      "finding_id": "F-3",
+      "decision": "applied",
+      "commit": "ba6f39b54c78038d973080481726a1346c24daf5",
+      "evidence": "test_warm_memory_store.py now also forbids Collection.search (present at chromadb/api/models/Collection.py:350 in the installed 1.5.9)."
+    },
+    {
+      "finding_id": "F-4",
+      "decision": "applied",
+      "commit": "ba6f39b54c78038d973080481726a1346c24daf5",
+      "evidence": "Deleted the 'surfaces a clean MCP error there' clause from the http.py comment; transport.md holds the scoped account."
+    }
+  ],
+  "telemetry": "unavailable",
+  "phase3_failed_agents": [],
+  "diff_produced_at_head": "c32ad3ed2c18ee55e08917b4eaf4c2670a13073a",
+  "reference_reads": {
+    "fix_delta": {
+      "status": "verified",
+      "outcome": "clean",
+      "reason": null
+    }
+  },
+  "iteration_head": "ba6f39b54c78038d973080481726a1346c24daf5",
+  "phase3_findings": [
+    {
+      "finding_id": "F-1",
+      "severity": "important",
+      "description": "docs/external/getting-started.md:136 and :140 (rewritten by the diff) say GET /readyz returns HTTP 503 while the server is still warming up at startup. Under `sqllens serve` (uvicorn.run, transport/http.py:253) uvicorn awaits lifespan.startup before it binds the socket (uvicorn/server.py:116 then :154/:161), and the lifespan awaits the warm-up and mark_ready() before startup.complete, so no probe can reach /readyz during the warm-up; it sees a refused connection, never the 503 body. The diff's own new line getting-started.md:62 ('the server starts accepting requests once the warm-up finishes') contradicts it. Related instances: docs/internal/mcp-server/transport.md:132 and the docstring at src/sqllens/transport/http.py:67. Capped at Important by the behavior-inert prose cap (first conjunct and limb one held; published external doc, so limb two not held).",
+      "defect_signature": {
+        "file": "docs/external/getting-started.md",
+        "line_range": [
+          136,
+          140
+        ],
+        "kind": "documented_falsehood"
+      },
+      "agent": "prflow:comment-analyzer",
+      "corroboration_count": 1,
+      "fix_decision": "applied"
+    },
+    {
+      "finding_id": "F-2",
+      "severity": "suggestion",
+      "description": "docs/internal/agent/memory.md:273 (verify-memory Cost paragraph): the diff removed 'and embedding-model load', so the paragraph no longer says the first golden case embeds text in its memory search, which loads the model and downloads it on a host without a cached copy.",
+      "defect_signature": {
+        "file": "docs/internal/agent/memory.md",
+        "line_range": [
+          273,
+          273
+        ],
+        "kind": "comment_drift"
+      },
+      "agent": "prflow:comment-analyzer",
+      "corroboration_count": 1,
+      "fix_decision": "applied"
+    },
+    {
+      "finding_id": "F-3",
+      "severity": "suggestion",
+      "description": "tests/unit/test_warm_memory_store.py:118-128: the warm-up read spy patches Collection.get and forbids count/peek/query, but chromadb 1.5.9's Collection also has search (chromadb/api/models/Collection.py:350), which reads records and which the spy neither records nor forbids, so a warm-up that called collection.search would pass the 'no other collection read' assertion. The criterion names count, peek and query explicitly, so this is a gap beyond the criterion.",
+      "defect_signature": {
+        "file": "tests/unit/test_warm_memory_store.py",
+        "line_range": [
+          118,
+          128
+        ],
+        "kind": "test_gap"
+      },
+      "agent": "completeness-critic",
+      "corroboration_count": 1,
+      "fix_decision": "applied"
+    },
+    {
+      "finding_id": "F-4",
+      "agent": "prflow:checklist-verifier",
+      "severity": "suggestion",
+      "description": "Sibling of VC-52 swept in-loop: src/sqllens/transport/http.py:549 comment said the request path surfaces a clean MCP error after a failed warmup; false for a collection-level open failure after the client opened.",
+      "defect_signature": {
+        "file": "src/sqllens/transport/http.py",
+        "line_range": [
+          546,
+          549
+        ],
+        "kind": "comment_drift"
+      },
+      "fix_decision": "applied"
+    }
+  ],
+  "diff_profile": {
+    "small_diff": false,
+    "config_only": false,
+    "has_new_types": false,
+    "test_relevant": true,
+    "detect_all_audit": true,
+    "file_count": 27,
+    "changed_lines": 506
+  },
+  "phase3_dispatched": [
+    "prflow:silent-failure-hunter",
+    "prflow:comment-analyzer",
+    "prflow:requesting-code-review"
+  ],
+  "expected_reviewers": [
+    "prflow:silent-failure-hunter",
+    "prflow:comment-analyzer",
+    "prflow:requesting-code-review"
+  ],
+  "cap_drops": {
+    "count": 0,
+    "by_category": {}
+  },
+  "checklist": [
+    {
+      "id": "VC-1",
+      "claim_signature": "dependency_interaction:AGENTS.md:download-only-on-embed:144",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "important"
+    },
+    {
+      "id": "VC-2",
+      "claim_signature": "dependency_interaction:AGENTS.md:model-cache-path:224",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-3",
+      "claim_signature": "api_contract:450.fixed.md:warmup-reads-one-record:1",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-4",
+      "claim_signature": "dependency_interaction:450.fixed.md:download-host-path:2",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-5",
+      "claim_signature": "api_contract:450.fixed.md:guides-give-host-location:6",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-6",
+      "claim_signature": "dependency_interaction:configuration.md:download-host-path:87",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-7",
+      "claim_signature": "dependency_interaction:getting-started.md:download-host-path:60",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-8",
+      "claim_signature": "api_contract:getting-started.md:http-warmup-no-download:60",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-9",
+      "claim_signature": "api_contract:getting-started.md:accepts-after-warmup:62",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-10",
+      "claim_signature": "api_contract:getting-started.md:warmup-failure-retry:62",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-12",
+      "claim_signature": "api_contract:getting-started.md:slow-query-nonblocking:62",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-13",
+      "claim_signature": "api_contract:getting-started.md:readyz-after-attempt:136",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-14",
+      "claim_signature": "dependency_interaction:install-claude-desktop-windows.md:windows-cache-path:71",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-17",
+      "claim_signature": "dependency_interaction:install-claude-desktop-windows.md:download-host:101",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-18",
+      "claim_signature": "dependency_interaction:claude-desktop-windows-install.md:windows-cache-path:70",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-19",
+      "claim_signature": "dependency_interaction:claude-desktop-windows-install.md:download-host:96",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-20",
+      "claim_signature": "dependency_interaction:memory.md:model-not-in-persist-dir:131",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-21",
+      "claim_signature": "dependency_interaction:memory.md:which-ops-embed:131",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-22",
+      "claim_signature": "api_contract:memory.md:async-methods-reached:149",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-23",
+      "claim_signature": "api_contract:memory.md:methods-use-executor:149",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-24",
+      "claim_signature": "dependency_interaction:overview.md:restart-no-redownload:154",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-25",
+      "claim_signature": "api_contract:glossary.md:warmup-definition:36",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-27",
+      "claim_signature": "dependency_interaction:agent_memory.py:get-limit-include-empty:365",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "important"
+    },
+    {
+      "id": "VC-28",
+      "claim_signature": "absolute_claim:agent_memory.py:open-store-bounded-no-embed:359",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "important"
+    },
+    {
+      "id": "VC-29",
+      "claim_signature": "dependency_interaction:agent_memory.py:get-collection-no-embed:200",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "important"
+    },
+    {
+      "id": "VC-30",
+      "claim_signature": "api_contract:agent_memory.py:existing-collection-no-ef:55",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-31",
+      "claim_signature": "dependency_interaction:agent_memory.py:onnx-download-host-path:96",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-36",
+      "claim_signature": "dependency_interaction:agent_memory.py:ef-download-on-embed:69",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-37",
+      "claim_signature": "dependency_interaction:README.md:mcpb-download-host-cache:41",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-38",
+      "claim_signature": "dependency_interaction:production-readiness-v0.1.0.md:p9-download-host:690",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-39",
+      "claim_signature": "absolute_claim:preflight.md:open-collection-no-download:72",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-40",
+      "claim_signature": "api_contract:transport.md:readyz-not-attest-store:130",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-47",
+      "claim_signature": "api_contract:transport.md:first-query-reuses-store:141",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-50",
+      "claim_signature": "api_contract:transport.md:boot-pays-build-and-open:239",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-51",
+      "claim_signature": "absolute_claim:transport.md:warmup-failure-never-blocks:241",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-52",
+      "claim_signature": "api_contract:transport.md:first-query-clean-error:243",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "FAIL",
+      "severity": "important"
+    },
+    {
+      "id": "VC-53",
+      "claim_signature": "api_contract:transport.md:readyz-after-failed-warmup:135",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-59",
+      "claim_signature": "api_contract:tools.md:init-no-io-lazy-open:94",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-62",
+      "claim_signature": "absolute_claim:tools.md:warmup-cost-constant:554",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-64",
+      "claim_signature": "api_contract:tools.md:warm-failure-state-populated:555",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-65",
+      "claim_signature": "dependency_interaction:cli.py:import-hint-download-host:541",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-66",
+      "claim_signature": "dependency_interaction:cli.py:import-path-embeds:541",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-67",
+      "claim_signature": "test_mock_alignment:test_warm_memory_store.py:class-level-embed-patch:75",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-68",
+      "claim_signature": "dependency_interaction:test_warm_memory_store.py:shared-system-cache:29",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-69",
+      "claim_signature": "test_mock_alignment:test_warm_memory_store.py:spy-collection-class:125",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-70",
+      "claim_signature": "test_mock_alignment:test_warm_memory_store.py:get-spy-limit-kwarg:132",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-72",
+      "claim_signature": "dependency_interaction:test_warm_memory_store.py:list-collections-name:158",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "important"
+    },
+    {
+      "id": "VC-73",
+      "claim_signature": "data_format_assumption:test_warm_memory_store.py:seed-metadata-shape:46",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-74",
+      "claim_signature": "dependency_interaction:_memory_helpers.py:rehydrate-default-embedder:35",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-75",
+      "claim_signature": "test_mock_alignment:test_query_database.py:no-real-store-needed:10",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-76",
+      "claim_signature": "api_contract:http.py:warmup-failure-retried:482",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-77",
+      "claim_signature": "api_contract:http.py:warmup-failure-retried:573",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-1",
+      "id": "VC-78",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-2",
+      "id": "VC-79",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-3",
+      "id": "VC-80",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-4",
+      "id": "VC-81",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-5",
+      "id": "VC-82",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-6",
+      "id": "VC-83",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-7",
+      "id": "VC-84",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-8",
+      "id": "VC-85",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-9",
+      "id": "VC-86",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "id": "VC-15",
+      "claim_signature": "api_contract:memory.md:import-error-hints:245",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 2
+    },
+    {
+      "id": "VC-16",
+      "claim_signature": "api_contract:memory.md:verify-store-not-preopened:277",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 2
+    },
+    {
+      "id": "VC-26",
+      "claim_signature": "api_contract:base.py:open-store-default-contract:106",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 2
+    },
+    {
+      "id": "VC-33",
+      "claim_signature": "test_mock_alignment:tools.md:warm-tests-pin-claims:554",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 2
+    },
+    {
+      "id": "VC-34",
+      "claim_signature": "api_contract:tools.md:stdio-first-query-opens:558",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 2
+    },
+    {
+      "id": "VC-35",
+      "claim_signature": "api_contract:tools.md:internal-error-covers-build:580",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 2
+    },
+    {
+      "id": "VC-41",
+      "claim_signature": "api_contract:_agent.py:prime-agent-download-on-embed:88",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 2
+    },
+    {
+      "id": "VC-42",
+      "claim_signature": "api_contract:http.py:readyz-docstring-reuse:69",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 2
+    },
+    {
+      "id": "VC-43",
+      "claim_signature": "data_format_assumption:http.py:prime-agent-module-path:69",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 2
+    },
+    {
+      "id": "VC-44",
+      "claim_signature": "api_contract:http.py:warmup-failure-modes:544",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 2
+    },
+    {
+      "id": "VC-45",
+      "claim_signature": "api_contract:http.py:warmup-log-retries:565",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 2
+    },
+    {
+      "id": "VC-46",
+      "claim_signature": "api_contract:http.py:readiness-after-attempt:745",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 2
+    },
+    {
+      "id": "VC-48",
+      "claim_signature": "test_mock_alignment:test_http_transport.py:build-fail-no-network:497",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 2
+    },
+    {
+      "id": "VC-49",
+      "claim_signature": "test_mock_alignment:_agent_stubs.py:abstract-methods-raise:218",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 2
+    },
+    {
+      "id": "VC-61",
+      "claim_signature": "test_mock_alignment:test_warm_memory_store.py:seed-dim-snapshot:39",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 2
+    },
+    {
+      "id": "VC-63",
+      "claim_signature": "test_mock_alignment:test_warm_memory_store.py:open-error-identity:178",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 2
+    },
+    {
+      "id": "VC-11",
+      "claim_signature": "api_contract:factory.md:prime-agent-shared-singleton:203",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-32",
+      "claim_signature": "api_contract:preflight.md:probe-checks-dir-sqlite:72",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-54",
+      "claim_signature": "dependency_interaction:cli.py:memorystore-init-no-embed:511",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-55",
+      "claim_signature": "dependency_interaction:cli.py:export-no-embed:803",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-56",
+      "claim_signature": "absolute_claim:preflight.py:probe-memory-no-collection:16",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-57",
+      "claim_signature": "absolute_claim:preflight.py:probe-memory-no-collection:225",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-58",
+      "claim_signature": "test_mock_alignment:_agent_stubs.py:open-store-signature:226",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-60",
+      "claim_signature": "test_mock_alignment:_agent_stubs.py:stub-get-recent-raises:231",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-71",
+      "claim_signature": "dependency_interaction:test_query_database.py:unwritable-persist-dir-example:941",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    }
+  ],
+  "fix_files": [
+    "docs/external/getting-started.md",
+    "docs/internal/agent/memory.md",
+    "docs/internal/mcp-server/transport.md",
+    "src/sqllens/transport/http.py",
+    "tests/unit/test_warm_memory_store.py"
+  ],
+  "synthesized": false
+}

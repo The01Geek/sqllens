@@ -1,0 +1,58 @@
+[
+ {
+  "agent": "prflow:comment-analyzer",
+  "severity": "important",
+  "description": "docs/external/getting-started.md:136 and :140 (rewritten by the diff) say GET /readyz returns HTTP 503 while the server is still warming up at startup. Under `sqllens serve` (uvicorn.run, transport/http.py:253) uvicorn awaits lifespan.startup before it binds the socket (uvicorn/server.py:116 then :154/:161), and the lifespan awaits the warm-up and mark_ready() before startup.complete, so no probe can reach /readyz during the warm-up; it sees a refused connection, never the 503 body. The diff's own new line getting-started.md:62 ('the server starts accepting requests once the warm-up finishes') contradicts it. Related instances: docs/internal/mcp-server/transport.md:132 and the docstring at src/sqllens/transport/http.py:67. Capped at Important by the behavior-inert prose cap (first conjunct and limb one held; published external doc, so limb two not held).",
+  "defect_signature": {
+   "file": "docs/external/getting-started.md",
+   "line_range": [
+    136,
+    140
+   ],
+   "kind": "documented_falsehood"
+  },
+  "fix_decision": "applied"
+ },
+ {
+  "agent": "prflow:comment-analyzer",
+  "severity": "suggestion",
+  "description": "docs/internal/agent/memory.md:273 (verify-memory Cost paragraph): the diff removed 'and embedding-model load', so the paragraph no longer says the first golden case embeds text in its memory search, which loads the model and downloads it on a host without a cached copy.",
+  "defect_signature": {
+   "file": "docs/internal/agent/memory.md",
+   "line_range": [
+    273,
+    273
+   ],
+   "kind": "comment_drift"
+  },
+  "fix_decision": "applied"
+ },
+ {
+  "agent": "completeness-critic",
+  "severity": "suggestion",
+  "description": "tests/unit/test_warm_memory_store.py:118-128: the warm-up read spy patches Collection.get and forbids count/peek/query, but chromadb 1.5.9's Collection also has search (chromadb/api/models/Collection.py:350), which reads records and which the spy neither records nor forbids, so a warm-up that called collection.search would pass the 'no other collection read' assertion. The criterion names count, peek and query explicitly, so this is a gap beyond the criterion.",
+  "defect_signature": {
+   "file": "tests/unit/test_warm_memory_store.py",
+   "line_range": [
+    118,
+    128
+   ],
+   "kind": "test_gap"
+  },
+  "fix_decision": "applied"
+ },
+ {
+  "agent": "prflow:checklist-verifier",
+  "severity": "suggestion",
+  "description": "Sibling of VC-52 swept in-loop: src/sqllens/transport/http.py:549 comment said the request path surfaces a clean MCP error after a failed warmup; false for a collection-level open failure after the client opened.",
+  "defect_signature": {
+   "file": "src/sqllens/transport/http.py",
+   "line_range": [
+    546,
+    549
+   ],
+   "kind": "comment_drift"
+  },
+  "fix_decision": "applied"
+ }
+]

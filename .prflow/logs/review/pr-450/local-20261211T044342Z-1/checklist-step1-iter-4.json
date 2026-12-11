@@ -1,0 +1,1531 @@
+[
+  {
+    "id": "VC-1",
+    "category": "dependency_interaction",
+    "claim": "The Debugging checklist says the embedding model downloads (~80 MB) into ~/.cache/chroma/onnx_models the first time the store embeds text, unless that directory already holds it.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "AGENTS.md",
+    "source_line": 224,
+    "verify_against": "chromadb's DefaultEmbeddingFunction / ONNXMiniLM_L6_V2 (DOWNLOAD_PATH and its download-if-not-exists logic) in the installed chromadb 1.5.9",
+    "verify_hint": "Check chromadb/utils/embedding_functions/onnx_mini_lm_l6_v2.py for DOWNLOAD_PATH, the point where _download_model_if_not_exists runs (on __call__, not __init__), and the existence check that skips the download.",
+    "claim_signature": "dependency_interaction:AGENTS.md:model-cache-path:224",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-2",
+    "category": "dependency_interaction",
+    "claim": "configuration.md says the first time the store embeds text ChromaDB downloads ~80 MB of model weights from chroma-onnx-models.s3.amazonaws.com into ~/.cache/chroma/onnx_models, not into persist_dir, and skips the download when that directory already holds the model.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/external/configuration.md",
+    "source_line": 87,
+    "verify_against": "chromadb's ONNXMiniLM_L6_V2 embedding function (MODEL_DOWNLOAD_URL, DOWNLOAD_PATH, download-if-not-exists) in chromadb 1.5.9",
+    "verify_hint": "Check MODEL_DOWNLOAD_URL's host and DOWNLOAD_PATH in chromadb/utils/embedding_functions/onnx_mini_lm_l6_v2.py, and that nothing derives the path from the PersistentClient path.",
+    "claim_signature": "dependency_interaction:configuration.md:model-download-host-path:87",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-4",
+    "category": "dependency_interaction",
+    "claim": "getting-started.md says the first query that searches memory downloads ~80 MB from chroma-onnx-models.s3.amazonaws.com into ~/.cache/chroma/onnx_models unless that directory already holds them, in both stdio and HTTP mode.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/external/getting-started.md",
+    "source_line": 60,
+    "verify_against": "chromadb's ONNXMiniLM_L6_V2 (MODEL_DOWNLOAD_URL, DOWNLOAD_PATH); ChromaAgentMemory.search_text_memories / search_similar_usage; DefaultLlmContextEnhancer",
+    "verify_hint": "Check the download host and path in chromadb's onnx_mini_lm_l6_v2.py, and that the query path in both transports reaches a collection.query(query_texts=...) call via the enhancer in src/sqllens/agent/core/enhancer/default.py.",
+    "claim_signature": "dependency_interaction:getting-started.md:first-query-download:60",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-6",
+    "category": "api_contract",
+    "claim": "getting-started.md says that over HTTP `sqllens serve` builds the agent and opens the memory store while starting up, without downloading the model.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/external/getting-started.md",
+    "source_line": 60,
+    "verify_against": "_warmup in src/sqllens/transport/http.py, prime_agent/_warm_memory in src/sqllens/tools/_agent.py, ChromaAgentMemory.open_store",
+    "verify_hint": "Check the HTTP lifespan awaits on_startup (the _warmup closure calling prime_agent), and that open_store only calls get(limit=1, include=[]) with no embedding call.",
+    "claim_signature": "api_contract:getting-started.md:http-startup-builds-opens:60",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-7",
+    "category": "absolute_claim",
+    "claim": "getting-started.md says a slow first query does not stop the server from accepting other requests.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Note: A slow first query does not stop the server from accepting other requests.",
+    "source_file": "docs/external/getting-started.md",
+    "source_line": 62,
+    "verify_against": "get_agent's _AGENT_LOCK in src/sqllens/tools/_agent.py; the run_in_executor calls in ChromaAgentMemory; the per-conversation lock in src/sqllens/tools/query_database.py",
+    "verify_hint": "Trace two concurrent first requests in stdio mode, one slow while the embedding model downloads inside collection.query: does the download run on the executor thread so the event loop keeps accepting, and does a second request block on _AGENT_LOCK or the memory executor (max_workers=2) while the first builds or downloads?",
+    "claim_signature": "absolute_claim:getting-started.md:slow-first-query-nonblocking:62",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-8",
+    "category": "api_contract",
+    "claim": "getting-started.md says that over HTTP the server starts accepting requests once the warm-up finishes, and if the warm-up fails (for example the memory store cannot be opened) SQL Lens still starts and retries the next time a question is asked.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/external/getting-started.md",
+    "source_line": 62,
+    "verify_against": "_SessionManagerLifespan in src/sqllens/transport/http.py; get_agent and ChromaAgentMemory._get_client retry path",
+    "verify_hint": "Check the lifespan catches an on_startup exception, logs it and completes startup, and that a failed open leaves _client None (or a failed build leaves _AGENT_STATE None) so the next query_database call retries.",
+    "claim_signature": "api_contract:getting-started.md:warmup-fail-retry:62",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-9",
+    "category": "dependency_interaction",
+    "claim": "getting-started.md says `sqllens serve` does not accept connections until startup (including the warm-up attempt) has finished, so a probe sent during startup fails to connect, and /readyz answers 503 only to a request that reaches it before startup finishes.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/external/getting-started.md",
+    "source_line": 136,
+    "verify_against": "uvicorn Server.startup ordering (lifespan startup before socket bind) and the serve path in src/sqllens/transport/http.py; the /readyz handler",
+    "verify_hint": "Check that src/sqllens/transport/http.py runs via uvicorn.run with lifespan on, that uvicorn/server.py awaits lifespan.startup before creating the listening socket, and that the /readyz handler returns 503 while the readiness flag is unset.",
+    "claim_signature": "dependency_interaction:getting-started.md:no-connect-until-ready:136",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-10",
+    "category": "data_format_assumption",
+    "claim": "The getting-started /readyz example shows curl reporting `curl: (7) Failed to connect` during startup and HTTP 200 with {\"status\":\"ready\"} once the warm-up attempt finished.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# curl: (7) Failed to connect ...              (during startup)\n# HTTP/1.1 200 ...   {\"status\":\"ready\"}       (once the warm-up attempt finished)",
+    "source_file": "docs/external/getting-started.md",
+    "source_line": 140,
+    "source_line_end": 141,
+    "verify_against": "the /readyz route and lifespan in src/sqllens/transport/http.py; uvicorn startup ordering",
+    "verify_hint": "Check the ready body text and status code in the /readyz handler, and that no listening socket exists during the lifespan startup (connection refused is curl exit 7).",
+    "claim_signature": "data_format_assumption:getting-started.md:readyz-curl-example:140",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-10"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-12",
+    "category": "dependency_interaction",
+    "claim": "The external Windows install guide says the first query that searches memory downloads ~80 MB of model weights into C:\\Users\\USERNAME\\.cache\\chroma\\onnx_models\\ unless that folder already holds them.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/external/install-claude-desktop-windows.md",
+    "source_line": 71,
+    "verify_against": "DOWNLOAD_PATH in chromadb's ONNXMiniLM_L6_V2 and how it expands '~' on Windows",
+    "verify_hint": "Check how chromadb's onnx_mini_lm_l6_v2.py builds DOWNLOAD_PATH (Path.home() or os.path.expanduser) and whether that resolves to %USERPROFILE%\\.cache\\chroma\\onnx_models on Windows.",
+    "claim_signature": "dependency_interaction:install-claude-desktop-windows.md:windows-cache-path:71",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-12"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-13",
+    "category": "dependency_interaction",
+    "claim": "The external Windows guide's troubleshooting row says a first query that hangs is ChromaDB downloading the model the first time the store embeds text, and the user should confirm access to chroma-onnx-models.s3.amazonaws.com.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/external/install-claude-desktop-windows.md",
+    "source_line": 101,
+    "verify_against": "MODEL_DOWNLOAD_URL in chromadb's ONNXMiniLM_L6_V2",
+    "verify_hint": "Check the host in MODEL_DOWNLOAD_URL in chromadb/utils/embedding_functions/onnx_mini_lm_l6_v2.py.",
+    "claim_signature": "dependency_interaction:install-claude-desktop-windows.md:download-host:101",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-13"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-14",
+    "category": "dependency_interaction",
+    "claim": "The internal Windows install doc says the first query that searches memory downloads ~80 MB into C:\\Users\\USERNAME\\.cache\\chroma\\onnx_models\\ unless that folder already holds them.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/installation/claude-desktop-windows-install.md",
+    "source_line": 70,
+    "verify_against": "DOWNLOAD_PATH in chromadb's ONNXMiniLM_L6_V2 and its Windows home expansion",
+    "verify_hint": "Check how DOWNLOAD_PATH is built in chromadb's onnx_mini_lm_l6_v2.py and what it resolves to on Windows.",
+    "claim_signature": "dependency_interaction:claude-desktop-windows-install.md:windows-cache-path:70",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-14"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-15",
+    "category": "dependency_interaction",
+    "claim": "The internal Windows install doc's troubleshooting row names chroma-onnx-models.s3.amazonaws.com as the host to allow for the first-embed model download.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/installation/claude-desktop-windows-install.md",
+    "source_line": 96,
+    "verify_against": "MODEL_DOWNLOAD_URL in chromadb's ONNXMiniLM_L6_V2",
+    "verify_hint": "Check the host in MODEL_DOWNLOAD_URL in chromadb/utils/embedding_functions/onnx_mini_lm_l6_v2.py.",
+    "claim_signature": "dependency_interaction:claude-desktop-windows-install.md:download-host:96",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-15"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-16",
+    "category": "dependency_interaction",
+    "claim": "memory.md says saving a memory or a query's memory search embeds text, while creating the client, constructing the store, opening or creating a collection and reading records do not; the first embed downloads the model from chroma-onnx-models.s3.amazonaws.com into ~/.cache/chroma/onnx_models (chromadb 1.5.9) unless already cached, and persist_dir does not hold the model.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/agent/memory.md",
+    "source_line": 131,
+    "verify_against": "chromadb's PersistentClient, create_collection/get_collection, Collection.get and ONNXMiniLM_L6_V2; ChromaAgentMemory._get_collection and save/search methods",
+    "verify_hint": "Check whether chromadb's create_collection (or embedding-function config validation/persistence) invokes the embedding function or its model download, whether DefaultEmbeddingFunction.__init__ downloads, and whether Collection.get with include=[] or metadatas embeds anything.",
+    "claim_signature": "dependency_interaction:memory.md:which-calls-embed:131",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-16"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-17",
+    "category": "api_contract",
+    "claim": "memory.md says ChromaAgentMemory exposes async methods including open_store, each reached at runtime, with open_store reached via the HTTP warm-up, and each runs its sync body on a ThreadPoolExecutor.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/agent/memory.md",
+    "source_line": 149,
+    "verify_against": "ChromaAgentMemory in src/sqllens/agent/integrations/chromadb/agent_memory.py; _warm_memory in src/sqllens/tools/_agent.py",
+    "verify_hint": "Check that open_store and each listed method run their body via loop.run_in_executor(self._executor, ...), and that open_store's only caller is _warm_memory reached from the HTTP _warmup.",
+    "claim_signature": "api_contract:memory.md:async-methods-open-store:149",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-17"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-18",
+    "category": "api_contract",
+    "claim": "memory.md says an import-memory store-construction error carries a 'check the configured persist_dir is writable' hint and an import error's hint also names the ~80 MB model download from chroma-onnx-models.s3.amazonaws.com into ~/.cache/chroma/onnx_models the first time the store embeds text.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/agent/memory.md",
+    "source_line": 245,
+    "verify_against": "the import_memory command's error handlers in src/sqllens/cli.py",
+    "verify_hint": "Compare the MemoryStore(cfg) construction handler and the import-failure handler texts in the import-memory command in cli.py with the doc's description of each hint.",
+    "claim_signature": "api_contract:memory.md:import-error-hints:245",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-18"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-19",
+    "category": "api_contract",
+    "claim": "memory.md's verify-memory Cost paragraph says the first golden case pays the lazy ChromaDB open because the verify agent's store is not opened at startup, and its memory search embeds text so on a host lacking the cached model it also pays the ~80 MB download.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/agent/memory.md",
+    "source_line": 277,
+    "verify_against": "src/sqllens/eval/runner.py (the verify agent build) and the agent's memory search path",
+    "verify_hint": "Check that eval/runner.py builds its agent with build_agent and never calls prime_agent or open_store, and that the first case's run reaches search_text_memories/search_similar_usage (collection.query with query_texts).",
+    "claim_signature": "api_contract:memory.md:verify-memory-cost:277",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-19"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-20",
+    "category": "dependency_interaction",
+    "claim": "overview.md says the agent singleton is rebuilt by the first call after a restart, the model is cached outside persist_dir in ~/.cache/chroma/onnx_models so a restart does not download it again, and it downloads only the first time the store embeds text on a host whose cache does not hold it.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/architecture/overview.md",
+    "source_line": 154,
+    "verify_against": "get_agent in src/sqllens/tools/_agent.py; chromadb's ONNXMiniLM_L6_V2 DOWNLOAD_PATH and download-if-not-exists check",
+    "verify_hint": "Check get_agent builds on first call when _AGENT_STATE is None, and that chromadb skips the download when the model files already exist under DOWNLOAD_PATH.",
+    "claim_signature": "dependency_interaction:overview.md:restart-no-redownload:154",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-20"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-21",
+    "category": "absolute_claim",
+    "claim": "transport.md says that under `sqllens serve` a client never sees the 503 not-ready answer during startup, because uvicorn awaits lifespan startup (and so the warmup) before it binds the listening socket, so a probe sent then fails to connect.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Under `sqllens serve` a client never sees this during startup: uvicorn awaits lifespan startup (and so the warmup) before it binds the listening socket, so a probe sent then fails to connect.",
+    "source_file": "docs/internal/mcp-server/transport.md",
+    "source_line": 132,
+    "verify_against": "uvicorn Server.startup ordering (lifespan startup vs socket bind) in the installed uvicorn, and `run` in src/sqllens/transport/http.py",
+    "verify_hint": "Check how `run` in transport/http.py starts uvicorn (uvicorn.run with the app vs a pre-bound socket or fd), then in uvicorn's server.py `startup` whether `lifespan.startup()` is awaited before the socket is created/bound. Falsifying input to trace: an HTTP `GET /readyz` arriving while the `_warmup` hook is still awaiting `prime_agent`.",
+    "claim_signature": "absolute_claim:transport.md:readyz-503-never-seen-startup:132",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-22",
+    "category": "api_contract",
+    "claim": "transport.md says a ready `/readyz` answer does not mean the memory store opened and does not mean the embedding model is on disk.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/mcp-server/transport.md",
+    "source_line": 130,
+    "verify_against": "_SessionManagerLifespan startup handling in src/sqllens/transport/http.py",
+    "verify_hint": "Check that `readiness.mark_ready()` in `_SessionManagerLifespan` runs after the `on_startup` hook whether it raised an Exception or not, and that nothing on the warm path loads the embedding model (ChromaAgentMemory.open_store).",
+    "claim_signature": "api_contract:transport.md:ready-not-store-opened:130",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-23",
+    "category": "api_contract",
+    "claim": "transport.md says a failed warmup does not keep `/readyz` at 503 and the request path retries on the first query.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/mcp-server/transport.md",
+    "source_line": 135,
+    "verify_against": "_SessionManagerLifespan in src/sqllens/transport/http.py; get_agent and ChromaAgentMemory._get_client/_get_collection",
+    "verify_hint": "Check the `except Exception` arm around `on_startup` still calls `mark_ready`, and that after a build failure `_AGENT_STATE` stays None and after an open failure `_client`/`_collection` stay None so the first query retries.",
+    "claim_signature": "api_contract:transport.md:failed-warmup-retry-first-query:135",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-24",
+    "category": "api_contract",
+    "claim": "transport.md says a successful warmup means the first `query_database` call reuses the already-built agent and its already-open memory store, and that the first query that searches memory still pays the embedding-model download when the model is not cached.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/mcp-server/transport.md",
+    "source_line": 141,
+    "verify_against": "get_agent/prime_agent in src/sqllens/tools/_agent.py; ChromaAgentMemory._get_collection caching of `_collection`; search_text_memories/search_similar_usage collection.query(query_texts=...)",
+    "verify_hint": "Check that `_get_collection` caches `self._collection` so the request path reuses the collection opened by `open_store`, and that the first query's memory search passes `query_texts`, which embeds text.",
+    "claim_signature": "api_contract:transport.md:first-query-reuses-open-store:141",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-27",
+    "category": "api_contract",
+    "claim": "transport.md says the agent build and the ChromaDB open are paid at server boot by the warmup, while the embedding-model download happens the first time the store embeds text, such as a query's memory search.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/mcp-server/transport.md",
+    "source_line": 239,
+    "verify_against": "_warmup closure in build_asgi_app (src/sqllens/transport/http.py), prime_agent/_warm_memory in src/sqllens/tools/_agent.py, ChromaAgentMemory.open_store",
+    "verify_hint": "Check `_warmup` awaits `prime_agent(cfg)`, which calls `get_agent` then `open_store`, and that `open_store` reaches `_get_client` and `_get_collection` but no embed call.",
+    "claim_signature": "api_contract:transport.md:boot-pays-build-and-open:239",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-28",
+    "category": "absolute_claim",
+    "claim": "transport.md says a warmup failure never blocks boot, while a slow or hanging warmup delays it because startup awaits the hook.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The hook is **best-effort: a warmup failure never blocks boot** (a warmup that is slow or hangs does delay it, since startup awaits the hook):",
+    "source_file": "docs/internal/mcp-server/transport.md",
+    "source_line": 241,
+    "verify_against": "_SessionManagerLifespan on_startup handling in src/sqllens/transport/http.py",
+    "verify_hint": "Trace the `on_startup` await in `_SessionManagerLifespan`: whether it has a timeout, and what happens for each failure kind. Falsifying input to trace: the hook raising a BaseException such as `asyncio.CancelledError` or `SystemExit` (the next bullet says these propagate uncaught), and the hook raising an Exception subclass.",
+    "claim_signature": "absolute_claim:transport.md:warmup-failure-never-blocks:241",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-29",
+    "category": "api_contract",
+    "claim": "transport.md says that after a failed warmup, a build failure or a Chroma client-open failure that persists surfaces on the first query as a clean MCP error, while a collection open or read that fails after the client opened sets no `open_error`, so the memory search failure is logged and the turn answers without saved memory.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/mcp-server/transport.md",
+    "source_line": 243,
+    "verify_against": "ChromaAgentMemory._get_client/_get_collection/open_error; DefaultLlmContextEnhancer.enhance_system_prompt exception handling in src/sqllens/agent/core/enhancer/default.py; the open_error check and get_agent error handling in src/sqllens/tools/query_database.py",
+    "verify_hint": "Check that only `_get_client` sets `_open_error`, that a `get_collection`/`create_collection`/`get` failure inside `_get_collection` leaves it unset, that the enhancer catches and logs memory-search exceptions and continues, and that `query_database_impl_with_widgets` raises `_MEMORY_UNAVAILABLE_MESSAGE` when `open_error` is set and `_INTERNAL_ERROR_MESSAGE` when `get_agent` raises.",
+    "claim_signature": "api_contract:transport.md:post-warmup-failure-surfacing:243",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-31",
+    "category": "dependency_interaction",
+    "claim": "`ChromaAgentMemory.open_store` calls `collection.get(limit=1, include=[])`, assuming chromadb's `Collection.get` accepts an empty `include` list and returns at most one id without loading documents, metadatas or embeddings.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/integrations/chromadb/agent_memory.py",
+    "source_line": 365,
+    "verify_against": "chromadb Collection.get and its include validation in the installed chromadb (locked version in requirements.txt)",
+    "verify_hint": "Check `Collection.get` in chromadb/api/models/Collection.py and the include validation (e.g. `validate_include` in chromadb/api/types.py) to confirm `include=[]` is accepted and `limit=1` caps the result.",
+    "claim_signature": "dependency_interaction:agent_memory.py:get-limit-include-empty:365",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-33",
+    "category": "absolute_claim",
+    "claim": "The `open_store` docstring says it reads at most one record, ids only, writes no record and never calls the embedding function, so it does not download the embedding model.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Reads at most one record, ids only, so the cost does not grow with the\n        store. Writes no record and never calls the embedding function, so it\n        does not download the embedding model.",
+    "source_file": "src/sqllens/agent/integrations/chromadb/agent_memory.py",
+    "source_line": 359,
+    "source_line_end": 361,
+    "verify_against": "chromadb ClientAPI.create_collection / get_collection and DefaultEmbeddingFunction (ONNXMiniLM_L6_V2) in the installed chromadb",
+    "verify_hint": "Falsifying inputs to trace: a persist_dir with no collection (create_collection receives the DefaultEmbeddingFunction; check whether chromadb calls it, its `__call__`, or a model-loading helper while validating or persisting the collection config), and an existing collection loaded by `get_collection` with no embedding_function (check whether chromadb rebuilds the stored embedding function and whether that construction loads or downloads the model).",
+    "claim_signature": "absolute_claim:agent_memory.py:open-store-never-embeds:359",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-36",
+    "category": "dependency_interaction",
+    "claim": "The ChromaAgentMemory class docstring Note says the default embedding function downloads an ONNX model (~80MB) from chroma-onnx-models.s3.amazonaws.com into ~/.cache/chroma/onnx_models the first time the store embeds text, unless that directory already holds it.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The default embedding function downloads an ONNX model (~80MB) from\n        chroma-onnx-models.s3.amazonaws.com into ~/.cache/chroma/onnx_models the\n        first time the store embeds text, unless that directory already holds it.",
+    "source_file": "src/sqllens/agent/integrations/chromadb/agent_memory.py",
+    "source_line": 96,
+    "source_line_end": 98,
+    "verify_against": "ONNXMiniLM_L6_V2 in chromadb/utils/embedding_functions/onnx_mini_lm_l6_v2.py of the installed chromadb",
+    "verify_hint": "Check `MODEL_DOWNLOAD_URL`, `DOWNLOAD_PATH` and where `_download_model_if_not_exists` is called (in `__call__`/model load vs `__init__`) in ONNXMiniLM_L6_V2, and that DefaultEmbeddingFunction resolves to it.",
+    "claim_signature": "dependency_interaction:agent_memory.py:default-ef-download-host-path:96",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-10"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-37",
+    "category": "dependency_interaction",
+    "claim": "The `embedding_function` Args entry says that when none is provided ChromaDB's DefaultEmbeddingFunction is used, which downloads its model the first time the store embeds text.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "ChromaDB's DefaultEmbeddingFunction is used, which\n                           downloads its model the first time the store embeds\n                           text (see the Note below).",
+    "source_file": "src/sqllens/agent/integrations/chromadb/agent_memory.py",
+    "source_line": 69,
+    "source_line_end": 71,
+    "verify_against": "_get_embedding_function in agent_memory.py and DefaultEmbeddingFunction/ONNXMiniLM_L6_V2 in the installed chromadb",
+    "verify_hint": "Check `_get_embedding_function` instantiates `embedding_functions.DefaultEmbeddingFunction()` and that chromadb defers the model download from construction to the first `__call__`.",
+    "claim_signature": "dependency_interaction:agent_memory.py:default-ef-lazy-download:69",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-11"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-38",
+    "category": "dependency_interaction",
+    "claim": "mcpb/README.md says that the first time the memory store embeds text, ChromaDB downloads its ~80 MB ONNX embedding model into `~/.cache/chroma/onnx_models` unless that directory already holds it, and that the process must reach `chroma-onnx-models.s3.amazonaws.com`.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "mcpb/README.md",
+    "source_line": 41,
+    "verify_against": "ONNXMiniLM_L6_V2 in the installed chromadb; mcpb/launcher.py and mcpb/manifest.json for the bundle's environment",
+    "verify_hint": "Check the download URL host and DOWNLOAD_PATH in chromadb's onnx_mini_lm_l6_v2.py, and whether the bundle's launcher or manifest overrides HOME or the cache location so the path differs under Claude Desktop.",
+    "claim_signature": "dependency_interaction:README.md:mcpb-download-host-path:41",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-12"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-39",
+    "category": "dependency_interaction",
+    "claim": "The production-readiness P-9 row names `chroma-onnx-models.s3.amazonaws.com` as the host the one-time embedding model comes from.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/operations/production-readiness-v0.1.0.md",
+    "source_line": 690,
+    "verify_against": "ONNXMiniLM_L6_V2.MODEL_DOWNLOAD_URL in the installed chromadb",
+    "verify_hint": "Check the model download URL constant in chromadb/utils/embedding_functions/onnx_mini_lm_l6_v2.py.",
+    "claim_signature": "dependency_interaction:production-readiness-v0.1.0.md:model-host:690",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-13"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-40",
+    "category": "dependency_interaction",
+    "claim": "preflight.md says opening a Chroma collection would not download the embedding model, which happens the first time the store embeds text.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Opening a collection would not download the embedding model either: that happens the first time the store embeds text (see [agent/memory.md](../agent/memory.md)).",
+    "source_file": "docs/internal/setup/preflight.md",
+    "source_line": 72,
+    "verify_against": "ChromaAgentMemory._get_collection and chromadb get_collection/create_collection with DefaultEmbeddingFunction",
+    "verify_hint": "Check that neither `client.get_collection` nor `client.create_collection(embedding_function=DefaultEmbeddingFunction())` in chromadb invokes the embedding function or its model download, and that the linked anchor target docs/internal/agent/memory.md exists.",
+    "claim_signature": "dependency_interaction:preflight.md:open-collection-no-download:72",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-14"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-42",
+    "category": "test_mock_alignment",
+    "claim": "tools.md says `tests/unit/test_warm_memory_store.py` uses a real Chroma store and asserts at most one record read, no embedding call, no metadata change and a fresh collection created, and that `test_prime_agent_primes_request_path_singleton` asserts the store open landed on the same memory object the request path serves.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 554,
+    "verify_against": "tests/unit/test_warm_memory_store.py and tests/unit/test_query_database.py::test_prime_agent_primes_request_path_singleton",
+    "verify_hint": "Read the tests in test_warm_memory_store.py for a real ChromaAgentMemory, the record-count/limit assertion, the DefaultEmbeddingFunction.__call__ patch, the hit_count/last_hit_date comparison and the missing-collection case; read the prime_agent test for an `open_store_calls` assertion on the same memory object the request path uses.",
+    "claim_signature": "test_mock_alignment:tools.md:warm-tests-pin-claims:554",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-15"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-43",
+    "category": "dependency_interaction",
+    "claim": "The READYZ_PATH docstring says that under `sqllens serve`, uvicorn binds the socket only after lifespan startup completes, so a probe during startup fails to connect rather than seeing the 503.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Under ``sqllens serve``, uvicorn binds the socket only after lifespan startup\ncompletes, so a probe during startup fails to connect rather than seeing the\n``503``.",
+    "source_file": "src/sqllens/transport/http.py",
+    "source_line": 68,
+    "source_line_end": 70,
+    "verify_against": "uvicorn's Server.serve/startup ordering (lifespan startup before socket bind) in the installed uvicorn package; the `sqllens serve` HTTP entry point in src/sqllens/transport/http.py that calls uvicorn.run",
+    "verify_hint": "Check the serve function in src/sqllens/transport/http.py (uvicorn.run call) and uvicorn/server.py `Server.startup`/`_serve`: whether `self.lifespan.startup()` is awaited before the socket is created/bound, and whether any other startup path (e.g. a pre-bound fd or socket passed in) binds earlier.",
+    "claim_signature": "dependency_interaction:http.py:uvicorn-binds-after-lifespan:68",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-44",
+    "category": "api_contract",
+    "claim": "The on_startup failure comment says a failed warmup is an agent build error or a ChromaDB open error, and that the request path retries on the first query.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# Best-effort: a failed warmup (an agent build error or\n                        # a ChromaDB open error) must not stop the server from\n                        # booting — the request path retries on the first\n                        # query.",
+    "source_file": "src/sqllens/transport/http.py",
+    "source_line": 546,
+    "source_line_end": 549,
+    "verify_against": "prime_agent/get_agent/_warm_memory in src/sqllens/tools/_agent.py; ChromaAgentMemory.open_store, _get_collection and _get_client in src/sqllens/agent/integrations/chromadb/agent_memory.py",
+    "verify_hint": "Enumerate what prime_agent can raise (build_agent in get_agent; PersistentClient creation and collection_state in _get_client; get_collection/create_collection in _get_collection; the get(limit=1, include=[]) in open_store) and, for each failure point, check whether the cached state (_client, _collection, _open_error, _AGENT_STATE) lets the first query re-attempt it rather than reuse a half-opened or recorded-failed state.",
+    "claim_signature": "api_contract:http.py:warmup-failure-retried:546",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-45",
+    "category": "api_contract",
+    "claim": "The warmup-failure log message says the first query retries the failed build or store open.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "\"eager agent warmup failed (%s: %s); the server \"\n                            \"started degraded — the first query retries the \"\n                            \"failed build or store open\",",
+    "source_file": "src/sqllens/transport/http.py",
+    "source_line": 566,
+    "source_line_end": 568,
+    "verify_against": "get_agent in src/sqllens/tools/_agent.py and ChromaAgentMemory._get_client/_get_collection in agent_memory.py; the request path in src/sqllens/tools/query_database.py",
+    "verify_hint": "Check that after a build failure _AGENT_STATE stays None (so get_agent rebuilds on the first query) and after a store-open failure at the client or collection stage the first query's memory call (e.g. search_text_memories via the context enhancer) calls _get_client/_get_collection again.",
+    "claim_signature": "api_contract:http.py:warmup-failure-retried:566",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-46",
+    "category": "api_contract",
+    "claim": "The READYZ_PATH docstring says a failed warmup is logged and the server still boots, with the first query retrying.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "a failed warmup is logged and the server still boots (the first\nquery retries)",
+    "source_file": "src/sqllens/transport/http.py",
+    "source_line": 74,
+    "source_line_end": 75,
+    "verify_against": "_SessionManagerLifespan on_startup handling in src/sqllens/transport/http.py and get_agent/ChromaAgentMemory retry state",
+    "verify_hint": "Check the except Exception around `await self.on_startup()` logs and continues to mark_ready, and that the request path re-attempts the failed build or store open.",
+    "claim_signature": "api_contract:http.py:warmup-failure-retried:74",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-47",
+    "category": "api_contract",
+    "claim": "The `_send_readiness` comment says /readyz returns 200 once the warmup attempt finished, else 503.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# 200 {\"status\":\"ready\"} once the warmup attempt finished, else 503",
+    "source_file": "src/sqllens/transport/http.py",
+    "source_line": 747,
+    "verify_against": "_Readiness.mark_ready call sites in src/sqllens/transport/http.py",
+    "verify_hint": "Check every place `mark_ready` is called (line ~579 in _SessionManagerLifespan) and whether readiness can flip when on_startup is None (no warmup configured) or before the warmup attempt finishes, and whether a session-manager startup failure leaves it 503.",
+    "claim_signature": "api_contract:http.py:readyz-after-warmup-attempt:747",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-50",
+    "category": "dependency_interaction",
+    "claim": "The `_warm_memory` docstring says embedding text downloads the embedding model (and that reading every record would make the warm-up cost grow with the store).",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Must not read every record or embed text: the warm-up's cost would then grow\n    with the store, and embedding text downloads the embedding model.",
+    "source_file": "src/sqllens/tools/_agent.py",
+    "source_line": 76,
+    "source_line_end": 77,
+    "verify_against": "chromadb's DefaultEmbeddingFunction / ONNXMiniLM_L6_V2 lazy model download in the installed chromadb package; criterion 6 of the brief",
+    "verify_hint": "Check chromadb/utils/embedding_functions/onnx_mini_lm_l6_v2.py `__call__` and `_download_model_if_not_exists`: whether a call downloads only when the cache directory lacks the model, and compare with criterion 6's requirement that a statement about when the model downloads name the cache condition.",
+    "claim_signature": "dependency_interaction:_agent.py:embed-downloads-model:76",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-51",
+    "category": "dependency_interaction",
+    "claim": "The import-memory error hint says the embedding model (~80 MB) downloads from chroma-onnx-models.s3.amazonaws.com into ~/.cache/chroma/onnx_models the first time the store embeds text.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "\"If this is a download or storage issue: the embedding model (~80 MB) \"\n            \"downloads from chroma-onnx-models.s3.amazonaws.com into \"\n            \"~/.cache/chroma/onnx_models the first time the store embeds text; \"",
+    "source_file": "src/sqllens/cli.py",
+    "source_line": 541,
+    "source_line_end": 543,
+    "verify_against": "ONNXMiniLM_L6_V2 in chromadb/utils/embedding_functions/onnx_mini_lm_l6_v2.py (MODEL_DOWNLOAD_URL, DOWNLOAD_PATH) in the chromadb version locked in requirements.txt",
+    "verify_hint": "Check the class constants MODEL_DOWNLOAD_URL (host) and DOWNLOAD_PATH (Path.home() / '.cache' / 'chroma' / 'onnx_models' / ...) and that the download is triggered from the embedding call path, not construction; also check the archive size is roughly 80 MB.",
+    "claim_signature": "dependency_interaction:cli.py:model-download-host-path:541",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-52",
+    "category": "dependency_interaction",
+    "claim": "The `patch_fake_embeddings` docstring says ChromaDB re-derives the real default embedder when `get_collection` rehydrates an existing on-disk collection, and that its next embed would download the ~80 MB model and cause a dimension mismatch against the fake-embedded vectors.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "ChromaDB\n    re-derives the real default embedder when ``get_collection`` rehydrates an\n    existing on-disk collection (e.g. each CLI invocation builds a fresh store\n    against the same persist dir); its next embed would download the ~80 MB\n    model and cause a dimension mismatch against the fake-embedded vectors.",
+    "source_file": "tests/unit/_memory_helpers.py",
+    "source_line": 34,
+    "source_line_end": 38,
+    "verify_against": "chromadb Client.get_collection (embedding_function default argument and persisted embedding-function configuration handling) in chromadb/api/client.py and chromadb/api/models/CollectionCommon.py",
+    "verify_hint": "Check what embedding function a Collection returned by `client.get_collection(name)` (no embedding_function passed) uses for a collection created with a custom EmbeddingFunction, and whether the download happens on embed (not on rehydration); note the model download is conditional on the user's cache.",
+    "claim_signature": "dependency_interaction:_memory_helpers.py:rehydrate-default-embedder:34",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-53",
+    "category": "dependency_interaction",
+    "claim": "The `embed_calls` fixture docstring says chromadb binds a `DefaultEmbeddingFunction()` instance as a default argument at import, so patching `__call__` on the class (not the module name) catches every default-embedder call.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Patched on the class: chromadb binds a ``DefaultEmbeddingFunction()``\n    instance as a default argument at import, so patching the module name\n    would miss it.",
+    "source_file": "tests/unit/test_warm_memory_store.py",
+    "source_line": 75,
+    "source_line_end": 77,
+    "verify_against": "chromadb/api/client.py (get_collection/create_collection/get_or_create_collection signatures) and chromadb/utils/embedding_functions DefaultEmbeddingFunction definition, plus ChromaAgentMemory._get_embedding_function",
+    "verify_hint": "Check that DefaultEmbeddingFunction in chromadb 1.5.9 is a class (not a factory function returning an ONNXMiniLM_L6_V2 instance of another class) so patching its `__call__` intercepts calls on instances, including the default-argument instance and the one ChromaAgentMemory._get_embedding_function builds.",
+    "claim_signature": "dependency_interaction:test_warm_memory_store.py:default-ef-class-patch:75",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-61",
+    "category": "dependency_interaction",
+    "claim": "The fixture comment says Chroma shares one client system per path, that stopping it per instance breaks the next open of the same path in this process, and that `SharedSystemClient.clear_system_cache()` stops them all.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# Chroma shares one client system per path; stopping it per instance breaks\n    # the next open of the same path in this process, so stop them all at the end.",
+    "source_file": "tests/unit/test_warm_memory_store.py",
+    "source_line": 29,
+    "source_line_end": 32,
+    "verify_against": "SharedSystemClient in chromadb/api/client.py (system cache keyed by identifier/path, clear_system_cache)",
+    "verify_hint": "Check `SharedSystemClient._identifier_to_system` caching and `clear_system_cache` (whether it stops each cached system and clears the cache).",
+    "claim_signature": "dependency_interaction:test_warm_memory_store.py:shared-system-per-path:29",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-10"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-62",
+    "category": "dependency_interaction",
+    "claim": "Patching `Collection.get` (and count/peek/query/search) on `chromadb.api.models.Collection.Collection` intercepts the read that `ChromaAgentMemory.open_store` performs, i.e. the collection object returned by the PersistentClient is an instance of that class that does not override these methods.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_warm_memory_store.py",
+    "source_line": 125,
+    "source_line_end": 129,
+    "verify_against": "chromadb Client.get_collection/create_collection return type in chromadb/api/client.py; ChromaAgentMemory.open_store in src/sqllens/agent/integrations/chromadb/agent_memory.py",
+    "verify_hint": "Check which class `client.get_collection`/`create_collection` instantiate for a PersistentClient, and that open_store calls `.get(...)` on that object rather than a lower-level API (e.g. `_client._get`).",
+    "claim_signature": "dependency_interaction:test_warm_memory_store.py:collection-class-spy:125",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-11"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-63",
+    "category": "test_mock_alignment",
+    "claim": "The spy records only keyword arguments, so its `limit` assertion holds only if every warm-up `Collection.get` call passes `limit` as a keyword; a call with `limit` passed positionally, or a read through another Collection method not spied (e.g. `get` via a different alias, `_get`, or a client-level read in `_get_client`'s collection_state) would not be seen.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_warm_memory_store.py",
+    "source_line": 113,
+    "source_line_end": 134,
+    "verify_against": "ChromaAgentMemory.open_store, _get_collection, _get_client and collection_state in src/sqllens/agent/integrations/chromadb/agent_memory.py (and any helper they call)",
+    "verify_hint": "Trace every record read on the warm-up path (including the collection_state helper used by _get_client) and check each uses Collection.get with limit as a keyword, or another read the spy records or forbids.",
+    "claim_signature": "test_mock_alignment:test_warm_memory_store.py:spy-covers-all-reads:113",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-12"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-65",
+    "category": "data_format_assumption",
+    "claim": "`Collection.get(...)` returns a mapping with an `ids` list even when called with `include=[]`, so `len(result[\"ids\"])` counts returned records.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_warm_memory_store.py",
+    "source_line": 115,
+    "verify_against": "GetResult type and Collection.get in chromadb/api/types.py and chromadb/api/models/Collection.py",
+    "verify_hint": "Check `Collection.get` return construction in chromadb 1.5.9 and that `ids` is always present regardless of `include`.",
+    "claim_signature": "data_format_assumption:test_warm_memory_store.py:get-result-ids:115",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-13"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-66",
+    "category": "dependency_interaction",
+    "claim": "A `ChromaAgentMemory` with no embedding function can open (client.get_collection by name) and read, without embedding or raising, an existing collection that was created with the custom `FakeEmbeddingFunction` (used both by `_snapshot` and by the warm-up in `_prime`).",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_warm_memory_store.py",
+    "source_line": 40,
+    "source_line_end": 66,
+    "verify_against": "chromadb get_collection handling of a persisted embedding-function configuration for a non-registered/legacy custom EmbeddingFunction (chromadb/api/models/CollectionCommon.py, chromadb/api/collection_configuration.py)",
+    "verify_hint": "Check what chromadb 1.5.9 persists as the embedding-function config for a collection created with a custom EmbeddingFunction subclass lacking name()/get_config, and whether get_collection without an embedding function raises, warns or instantiates something on reopen.",
+    "claim_signature": "dependency_interaction:test_warm_memory_store.py:reopen-custom-ef-collection:40",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-14"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-67",
+    "category": "data_format_assumption",
+    "claim": "Two `Collection.get(include=[\"metadatas\", \"documents\"])` calls on an unchanged collection return the records in the same order, so list equality of ids, metadatas and documents in the before/after snapshots is a valid unchanged-check.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_warm_memory_store.py",
+    "source_line": 141,
+    "source_line_end": 143,
+    "verify_against": "chromadb local segment get ordering (chromadb/segment/impl/metadata/sqlite.py get_metadata ordering)",
+    "verify_hint": "Check whether the sqlite metadata segment orders get() results deterministically (e.g. by seq_id/ROWID).",
+    "claim_signature": "data_format_assumption:test_warm_memory_store.py:get-order-stable:141",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-15"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-68",
+    "category": "absolute_claim",
+    "claim": "The test comment says the warm-up writes nothing: every record, its metadata (hit_count, last_hit_date included) and its document are unchanged.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# Writes nothing: every record, its metadata (hit_count, last_hit_date\n    # included) and its document are unchanged.",
+    "source_file": "tests/unit/test_warm_memory_store.py",
+    "source_line": 138,
+    "source_line_end": 139,
+    "verify_against": "the assertions at lines 140-144 of tests/unit/test_warm_memory_store.py and the snapshot's include list in _snapshot",
+    "verify_hint": "Trace a warm-up that changes only a record's embedding, or one that adds a record to a second collection / changes collection metadata: would the assertions (ids, metadatas, documents only, single collection) catch it, and does the comment's 'writes nothing' claim exceed what is compared.",
+    "claim_signature": "absolute_claim:test_warm_memory_store.py:writes-nothing:138",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-16"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-69",
+    "category": "data_format_assumption",
+    "claim": "In chromadb 1.5.9, `client.list_collections()` returns collection objects with a `.name` attribute (not bare name strings), and `ChromaAgentMemory.collection_name` is the name the warm-up created.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_warm_memory_store.py",
+    "source_line": 158,
+    "source_line_end": 162,
+    "verify_against": "Client.list_collections in chromadb/api/client.py; ChromaAgentMemory.__init__ and _get_collection in agent_memory.py",
+    "verify_hint": "Check list_collections' return type in the locked chromadb version and that _get_collection creates the collection under self.collection_name.",
+    "claim_signature": "data_format_assumption:test_warm_memory_store.py:list-collections-objects:158",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-17"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-70",
+    "category": "api_contract",
+    "claim": "When the persist path's parent is a regular file, `prime_agent` raises the very exception object that `ChromaAgentMemory.open_error` then exposes (identity), and the comment says Chroma's open error type is not public.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_warm_memory_store.py",
+    "source_line": 178,
+    "source_line_end": 181,
+    "verify_against": "ChromaAgentMemory._get_client (records _open_error then re-raises), the open_error property, and open_store's run_in_executor in agent_memory.py",
+    "verify_hint": "Check that _get_client stores the caught exception object in _open_error and re-raises it unwrapped, that open_error returns that object, and that nothing between open_store and prime_agent wraps or replaces it.",
+    "claim_signature": "api_contract:test_warm_memory_store.py:open-error-identity:178",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-18"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-72",
+    "category": "test_mock_alignment",
+    "claim": "The test_prime_agent_primes_request_path_singleton docstring says the warm-up opens the memory store and that `build_agent` alone only wires objects.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "(b) The warm-up opens the memory store — ``build_agent``\n    alone only wires objects.",
+    "source_file": "tests/unit/test_query_database.py",
+    "source_line": 805,
+    "source_line_end": 806,
+    "verify_against": "build_agent in src/sqllens/agent/factory.py and ChromaAgentMemory.__init__",
+    "verify_hint": "Check build_agent never calls _get_client/_get_collection/open_store on the memory it constructs.",
+    "claim_signature": "test_mock_alignment:test_query_database.py:build-agent-only-wires:805",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-19"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "With a real Chroma collection holding at least 500 records (counted as the records the test adds), the HTTP warm-up (`prime_agent`) reads at most one record from the collection in total. Every `collection.get` call it makes passes a `limit`, and it calls no other collection read (`count`, `peek` or `query`). A unit test on such a collection asserts this.",
+    "claim_signature": "issue-acceptance-1",
+    "criteria_file": ".prflow/tmp/review/pr-450/local-20261211T044342Z-1/criteria.json",
+    "source_file": "src/sqllens/agent/integrations/chromadb/agent_memory.py",
+    "source_line": 365,
+    "verify_hint": "Check open_store and every call it makes on the collection, and the unit test that seeds 500 records.",
+    "id": "VC-73",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The warm-up does not call the embedding function. A test that patches `DefaultEmbeddingFunction.__call__` on the class asserts it is not called during `prime_agent`, on a store whose collection already exists and on one with no collection yet.",
+    "claim_signature": "issue-acceptance-2",
+    "criteria_file": ".prflow/tmp/review/pr-450/local-20261211T044342Z-1/criteria.json",
+    "source_file": "src/sqllens/agent/integrations/chromadb/agent_memory.py",
+    "source_line": 365,
+    "verify_hint": "Check the create_collection path and the test patching DefaultEmbeddingFunction.__call__ on both store states.",
+    "id": "VC-74",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The warm-up writes no record and changes no record's metadata on an existing store, so `hit_count` and `last_hit_date` stay as they were.",
+    "claim_signature": "issue-acceptance-3",
+    "criteria_file": ".prflow/tmp/review/pr-450/local-20261211T044342Z-1/criteria.json",
+    "source_file": "src/sqllens/agent/integrations/chromadb/agent_memory.py",
+    "source_line": 365,
+    "verify_hint": "Check open_store issues no upsert/update/add and the test compares metadata before and after.",
+    "id": "VC-76",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "On a store with no collection yet, the collection exists after the warm-up.",
+    "claim_signature": "issue-acceptance-4",
+    "criteria_file": ".prflow/tmp/review/pr-450/local-20261211T044342Z-1/criteria.json",
+    "source_file": "src/sqllens/agent/integrations/chromadb/agent_memory.py",
+    "source_line": 365,
+    "verify_hint": "Check `_get_collection` creates the collection on NotFoundError and open_store reaches it.",
+    "id": "VC-77",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "A warm-up failure still propagates out of `prime_agent`, and HTTP startup still logs it, keeps booting, and turns `/readyz` ready once the attempt finishes.",
+    "claim_signature": "issue-acceptance-5",
+    "criteria_file": ".prflow/tmp/review/pr-450/local-20261211T044342Z-1/criteria.json",
+    "source_file": "src/sqllens/agent/integrations/chromadb/agent_memory.py",
+    "source_line": 367,
+    "verify_hint": "Check that open_store does not catch exceptions from `_open`, and that the lifespan's `except Exception` arm logs and still marks ready.",
+    "id": "VC-78",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "No code comment, docstring, test docstring, user-facing CLI message or document in the tracked tree, other than `docs/external/release-notes.md`, says any of these: that HTTP startup, the warm-up, `prime_agent` or a `get_recent_memories` call downloads or loads the embedding model; that the warm-up or `prime_agent` connects to the database or can fail because the database is unreachable; that building the agent, instantiating the embedding function, creating the Chroma client, constructing the memory store, opening or creating a collection, or reading from it downloads the model; that the model downloads on first run or start rather than the first time the store embeds text; that whether the model downloads depends on whether the store directory exists; that the model downloads into `persist_dir` or a folder under it; or that the model downloads from `huggingface.co`. Each such statement is corrected to match the code. A statement about the warm-up says that it builds the agent and opens the memory store. A statement about when or where the model downloads says that it downloads the first time the store embeds text, when the user's home cache directory (`~/.cache/chroma/onnx_models` in chromadb 1.5.9) does not already hold it, and into that directory. A statement about the download host names `chroma-onnx-models.s3.amazonaws.com`. Statements that `sqllens serve`'s preflight connects to the database are true and stay. The search `git grep -n -i -E \"warm|download|80 MB|embedding.model|DB connect|unreachable|huggingface|first run\"` over the whole tracked tree finds the statements to check.",
+    "claim_signature": "issue-acceptance-6",
+    "criteria_file": ".prflow/tmp/review/pr-450/local-20261211T044342Z-1/criteria.json",
+    "source_file": "docs/external/getting-started.md",
+    "source_line": 60,
+    "verify_hint": "Search the head view for those terms and check each hit, including files this batch did not change (e.g. docs/internal/operations/, docs/internal/mcp-server/, src/sqllens/cli.py, tests/).",
+    "id": "VC-79",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "In AGENTS.md's \"Boot vs. lazy / first-call\" bullet, the clause \"only a real query/`get_recent_memories` touch does\" is replaced with one saying that only a call that embeds text, such as a query's memory search, triggers the download. The rest of the bullet, its \"(#117)\" reference included, stays.",
+    "claim_signature": "issue-acceptance-7",
+    "criteria_file": ".prflow/tmp/review/pr-450/local-20261211T044342Z-1/criteria.json",
+    "source_file": "AGENTS.md",
+    "source_line": 144,
+    "verify_hint": "Compare the 'Boot vs. lazy / first-call' bullet in the base and head AGENTS.md (head view file AGENTS.md.src) word for word outside the replaced clause.",
+    "id": "VC-80",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The change leaves `get_recent_memories` (which reads every record) and `get_recent_text_memories` (which reads every text-memory record) unchanged, for every caller and every `limit`, and adds no group-scope filter to the `/memories` command. It also adds no boot-time model download.",
+    "claim_signature": "issue-acceptance-8",
+    "criteria_file": ".prflow/tmp/review/pr-450/local-20261211T044342Z-1/criteria.json",
+    "source_file": "src/sqllens/agent/integrations/chromadb/agent_memory.py",
+    "source_line": 369,
+    "verify_hint": "Compare those two methods and the /memories handler between the base and head views.",
+    "id": "VC-81",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The change does not edit `docs/external/release-notes.md`.",
+    "claim_signature": "issue-acceptance-9",
+    "criteria_file": ".prflow/tmp/review/pr-450/local-20261211T044342Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-450/local-20261211T044342Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: The change does not edit `docs/external/release-notes.md`.",
+    "id": "VC-82",
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-3",
+    "category": "api_contract",
+    "claim": "The changelog fragment says HTTP startup opens the memory store by reading at most one record, where the base revision's warm-up read every record in the store.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "changelog.d/450.fixed.md",
+    "source_line": 1,
+    "source_line_end": 2,
+    "verify_against": "_warm_memory/prime_agent in src/sqllens/tools/_agent.py in the head and base views; ChromaAgentMemory.open_store and get_recent_memories",
+    "verify_hint": "In the base view, check what _warm_memory called (e.g. get_recent_memories, which reads every record); in the head view, check open_store calls get(limit=1, include=[]).",
+    "claim_signature": "api_contract:450.fixed.md:warmup-reads-one-record:1",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-5"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "Changelog line 1-2 of changelog.d/450.fixed.md (head view) says HTTP startup opens the memory store by reading at most one record instead of every record. Base view src/sqllens/tools/_agent.py:104: _warm_memory called agent.agent_memory.get_recent_memories(context, limit=1); base src/sqllens/agent/integrations/chromadb/agent_memory.py:357-399: get_recent_memories runs collection.get() with no limit/include (line 366), loading every record's metadata/documents, parses and sorts them all, and applies limit only afterward (line 399), so the base warm-up read every record. Head src/sqllens/tools/_agent.py:73-79: _warm_memory now calls agent.agent_memory.open_store(); head chromadb/agent_memory.py:356-367: open_store runs self._get_collection().get(limit=1, include=[]), i.e. at most one record, ids only. _get_collection (head :193-209) uses client.get_collection and only creates a collection (with the embedding function object, not embedding any text) on NotFoundError; it reads no records. HTTP startup path: transport/http.py:192-197 binds _warmup -> prime_agent(cfg) -> _warm_memory (head _agent.py:97-98). The claim describes the HTTP startup path in both revisions accurately.",
+    "file_checked": "src/sqllens/agent/integrations/chromadb/agent_memory.py:356-367",
+    "normalization_ineligible": null,
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 3
+  },
+  {
+    "id": "VC-5",
+    "category": "api_contract",
+    "claim": "The changelog fragment says the import-memory error message and the Getting started and Configuration guides give the download location and host.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "changelog.d/450.fixed.md",
+    "source_line": 6,
+    "source_line_end": 9,
+    "verify_against": "import_memory command's error handlers in src/sqllens/cli.py; docs/external/getting-started.md; docs/external/configuration.md",
+    "verify_hint": "Check that the import-memory error text in cli.py, getting-started.md and configuration.md each name both ~/.cache/chroma/onnx_models and chroma-onnx-models.s3.amazonaws.com, and that the relative links resolve from changelog.d/.",
+    "claim_signature": "api_contract:450.fixed.md:guides-give-host-location:6",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-7"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "Fragment changelog.d/450.fixed.md:6-9 says the `import-memory` error message and the Getting started and Configuration guides give the download location and host (`~/.cache/chroma/onnx_models`, `chroma-onnx-models.s3.amazonaws.com`). Checked each source in the head view. (1) src/sqllens/cli.py:446-447 is the `import-memory` command; its import-failure handler (cli.py:529-547) prints 'If this is a download or storage issue: the embedding model (~80 MB) downloads from chroma-onnx-models.s3.amazonaws.com into ~/.cache/chroma/onnx_models the first time the store embeds text; check network access to that host...' - both location and host named. The earlier MemoryStore-construction handler (cli.py:510-517) carries no download text, which fits the fragment: it says startup/store open does not download, and the first embedding happens during the import. (2) docs/external/getting-started.md:60 names both `chroma-onnx-models.s3.amazonaws.com` and `~/.cache/chroma/onnx_models`. (3) docs/external/configuration.md:87 names both. Links: the fragment links `docs/external/getting-started.md` and `docs/external/configuration.md`; both files exist at the repo root. They do not resolve literally from changelog.d/, but changelog.d/README.md:8-9 says 'Links should work from the repository root where the generated CHANGELOG.md lives', and every other fragment (for example 276.fixed.md, 326.fixed.md, 437.changed.md) uses the same root-relative form, so the links follow the project convention. The verify_hint's 'resolve from changelog.d/' check does not match that documented convention.",
+    "file_checked": "src/sqllens/cli.py:538-546",
+    "normalization_ineligible": null,
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 3
+  },
+  {
+    "id": "VC-25",
+    "category": "api_contract",
+    "claim": "The glossary says the warm-up (prime_agent in src/sqllens/tools/_agent.py, run at HTTP startup) builds the shared agent and opens the memory store reading at most one record, and does not download the embedding model.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/glossary.md",
+    "source_line": 36,
+    "verify_against": "prime_agent/_warm_memory in src/sqllens/tools/_agent.py; ChromaAgentMemory.open_store",
+    "verify_hint": "Check prime_agent's location, that it calls get_agent then open_store, and that open_store's get passes limit=1 and embeds nothing.",
+    "claim_signature": "api_contract:glossary.md:warmup-definition:36",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-25"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "Glossary line docs/internal/glossary.md:36 says: Warmup is prime_agent in src/sqllens/tools/_agent.py, run at HTTP server startup, which builds the shared agent and opens the memory store, reading at most one record, and it does not download the embedding model. Checked each part against the head view. (1) Location and startup: prime_agent is defined at src/sqllens/tools/_agent.py:82. src/sqllens/transport/http.py:192-196 wraps it as the _warmup closure and passes it as on_startup to _SessionManagerLifespan. The lifespan handler awaits self.on_startup() at http.py:540-542. (2) Builds the shared agent: _agent.py:97 is `agent = await get_agent(cfg)`. get_agent (lines 40-70) builds and caches the process-wide _AGENT_STATE singleton under _AGENT_LOCK, so the request path reuses this agent. (3) Opens the store: _agent.py:98 awaits _warm_memory(agent), whose only statement is `await agent.agent_memory.open_store()` (line 79). build_agent (src/sqllens/agent/factory.py:164-169, 241) sets agent_memory to a ChromaAgentMemory. (4) At most one record: ChromaAgentMemory.open_store (src/sqllens/agent/integrations/chromadb/agent_memory.py:356-367) runs `self._get_collection().get(limit=1, include=[])` in the executor. That is the only store read, and it is capped at one record and returns ids only. _get_collection (193-209) does get_collection, or create_collection when the collection is absent. It reads no records. (5) No embedding: the warm-up path calls no add, upsert, query or embedding call. The embedding function is only constructed and passed to create_collection when the collection is missing (agent_memory.py:203-208), and it is never invoked. The comment at _agent.py:88-89 and the docstring at agent_memory.py:359-361 agree with the glossary. The PR's test tests/unit/test_warm_memory_store.py asserts this, but I did not run it. It patches DefaultEmbeddingFunction.__call__ to raise, forbids count, peek and query, and asserts every get has a limit and returns at most one record. It covers both the seeded-store and the missing-collection cases. The glossary's last sentence, that the model downloads the first time the store embeds text, is consistent with _agent.py:88-89. Absolute-claim input traced: a fresh persist dir with no collection. That path only constructs the embedding function and calls create_collection, with no embedding call in sqllens code. Caveat: no dependency_sources were supplied, so I did not read chromadb's source. I did not confirm from its source that constructing DefaultEmbeddingFunction() or calling create_collection triggers no download. The verdict rests on the repository code never invoking embedding, plus the PR's own test of that behavior.",
+    "file_checked": "src/sqllens/agent/integrations/chromadb/agent_memory.py:356-367",
+    "normalization_ineligible": null,
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 3
+  },
+  {
+    "id": "VC-30",
+    "category": "api_contract",
+    "claim": "The class docstring says existing collections are loaded without passing an embedding function.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "- Stored configuration: Existing collections are loaded without passing an\n      embedding function",
+    "source_file": "src/sqllens/agent/integrations/chromadb/agent_memory.py",
+    "source_line": 55,
+    "source_line_end": 56,
+    "verify_against": "ChromaAgentMemory._get_collection",
+    "verify_hint": "Check that the existing-collection branch of `_get_collection` calls `client.get_collection(name=self.collection_name)` with no embedding_function argument.",
+    "claim_signature": "api_contract:agent_memory.py:existing-collection-no-ef:55",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-4"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "Head view src/sqllens/agent/integrations/chromadb/agent_memory.py lines 55-56 carry the docstring bullet 'Stored configuration: Existing collections are loaded without passing an embedding function'. The implementation, ChromaAgentMemory._get_collection (lines 193-209), tries the existing-collection path first at line 200: `self._collection = client.get_collection(name=self.collection_name)`. That call passes only `name` and no embedding_function argument. The embedding function is resolved (`self._get_embedding_function()`, line 203) and passed (`embedding_function=embedding_func`, line 206) only in the `except NotFoundError` branch, which creates a new collection. A grep of the file shows `get_collection` is called once (line 200) and `get_or_create_collection` never appears, so no other load path passes an embedding function. The docstring statement therefore matches the code. The diff (diff.patch) shows the PR replaced the old bullet 'Efficient retrieval: Existing collections are loaded without re-initializing embedding functions, avoiding unnecessary model downloads' with this narrower wording. I did not read the chromadb library, because the claim only concerns what this code passes, not what Chroma does with the stored config.",
+    "file_checked": "src/sqllens/agent/integrations/chromadb/agent_memory.py:193-209",
+    "normalization_ineligible": null,
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 3
+  },
+  {
+    "id": "VC-59",
+    "category": "api_contract",
+    "claim": "tools.md says ChromaAgentMemory.__init__ does no I/O, the ChromaDB open is not triggered by build_agent but fires lazily the first time a memory method touches the collection (or eagerly via _warm_memory), and the ~80 MB model download happens later, the first time the store embeds text.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 94,
+    "verify_against": "ChromaAgentMemory.__init__ and _get_client in agent_memory.py, build_agent in src/sqllens/agent/factory.py",
+    "verify_hint": "Check __init__ only assigns fields and creates a ThreadPoolExecutor, build_agent never calls `_get_client`/`_get_collection`/`open_store`, and `_warm_memory` calls `open_store`.",
+    "claim_signature": "api_contract:tools.md:init-no-io-lazy-open:94",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-16"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "Read docs/internal/mcp-server/tools.md:94 (head view): the sentence says build_agent only wires objects, ChromaAgentMemory.__init__ does no I/O, the ChromaDB open is not triggered by build_agent but fires lazily the first time a memory method touches the collection (or eagerly at boot via _warm_memory), and the ~80 MB model download is later still, the first time the store embeds text. Traced against code. (1) src/sqllens/agent/integrations/chromadb/agent_memory.py:113-136: __init__ only checks CHROMADB_AVAILABLE (an import-time flag) and assigns fields (persist_directory, collection_name, _write_state=None, _client=None, _open_error=None, _collection=None, _embedding_function, _track_usage, _group_scope). It also creates ThreadPoolExecutor(max_workers=2), which starts no threads until work is submitted. No chromadb.PersistentClient call, no filesystem access, no network. (2) The ChromaDB open is in _get_client (151-167, chromadb.PersistentClient) and _get_collection (193-209, which calls _get_client). They are reached only from the memory methods, each inside a run_in_executor closure (save_tool_usage:231, search_similar_usage:269, open_store:365, get_recent_memories:375, and the others up to :575), and from the _collection_state property (146-149). Nothing runs at construction. (3) src/sqllens/agent/factory.py build_agent: ChromaAgentMemory(...) is constructed at :164-169. DefaultLlmContextEnhancer.__init__ (agent/core/enhancer/default.py:64-88) only stores the memory and thresholds. Agent.__init__ (agent/core/agent/agent.py:96-154) only assigns attributes. A grep of factory.py for _get_client, _get_collection and open_store found no call, so build_agent never opens the store. (4) src/sqllens/tools/_agent.py:62 get_agent calls build_agent(cfg) and nothing else on memory. _warm_memory (73-79) calls agent.agent_memory.open_store(), and prime_agent (82-98) calls get_agent then _warm_memory. transport/http.py:35 and :193 call prime_agent at boot, which matches 'eagerly at boot via _warm_memory'. (5) agent_memory.py:356-367 open_store runs self._get_collection().get(limit=1, include=[]). That is an ids-only read and embeds no text. The only embedding-function code in src is _get_embedding_function (181-191), which merely instantiates DefaultEmbeddingFunction when a collection must be created. Text is embedded only inside Chroma's upsert/query calls (save_tool_usage:250, search_similar_usage:277), so the model download is later, as the doc says. The class docstring (lines 68-71, 95-100) and AGENTS.md.src:224 say the same. Scope note: no dependency_sources were supplied, so I did not read chromadb's DefaultEmbeddingFunction source. The 'download happens when the store first embeds text' clause rests on the repo code never embedding outside Chroma's upsert/query paths, plus the repo's own docstrings and test helper comments (tests/unit/_memory_helpers.py:37). The load-bearing parts of the claim, __init__ no I/O, build_agent not opening the store, lazy open, and _warm_memory calling open_store, are fully settled from the head source.",
+    "file_checked": "src/sqllens/agent/integrations/chromadb/agent_memory.py:113-136",
+    "normalization_ineligible": null,
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 3
+  },
+  {
+    "id": "VC-64",
+    "category": "api_contract",
+    "claim": "tools.md says a warm failure (e.g. an unwritable persist_dir) leaves _AGENT_STATE populated, and the request path still serves and re-attempts the lazy store open itself.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 555,
+    "verify_against": "prime_agent and get_agent in src/sqllens/tools/_agent.py, ChromaAgentMemory._get_client",
+    "verify_hint": "Check prime_agent assigns `_AGENT_STATE` via get_agent before `_warm_memory` runs, and that a failed `_get_client` leaves `_client` None so a later memory call reopens.",
+    "claim_signature": "api_contract:tools.md:warm-failure-state-populated:555",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-18"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "docs/internal/mcp-server/tools.md:555 says a warm failure (e.g. an unwritable persist_dir) leaves _AGENT_STATE populated, and the request path still serves and re-attempts the lazy store open itself. Traced in the head view. (1) src/sqllens/tools/_agent.py:97-98: prime_agent does `agent = await get_agent(cfg)` and only then `await _warm_memory(agent)`. get_agent assigns `_AGENT_STATE = (build_agent(cfg), cfg)` at :62. _warm_memory (:73-79) just awaits `agent.agent_memory.open_store()`, and neither function catches or resets _AGENT_STATE. A warm failure therefore propagates with _AGENT_STATE still populated. A build failure raises inside get_agent before the assignment, so _AGENT_STATE stays None, which matches the doc's first sentence. (2) src/sqllens/agent/integrations/chromadb/agent_memory.py:356-367: open_store runs `_get_collection().get(limit=1, include=[])` in the executor. _get_collection (:193-209) calls _get_client. _get_client (:151-167) sets `self._client = client` only after both chromadb.PersistentClient(...) and collection_state(...) succeed. On an exception it records `_open_error` and re-raises (:162-164), so `_client` stays None. The next memory call enters `if self._client is None:` again and retries the open. (3) Request path: src/sqllens/tools/query_database.py:761 calls `get_agent(cfg)`, which returns the cached singleton at _agent.py:63. The agent's memory calls (search_similar_usage, etc. in chromadb/agent_memory.py) go through _get_collection and _get_client, so they retry the open lazily. The test tests/unit/test_query_database.py:933-963 (test_prime_agent_propagates_warm_memory_failure) asserts the failure propagates and `_AGENT_STATE is not None` afterwards. Scope note: with a persistently unwritable persist_dir the retry fails too, and query_database then raises the pre-existing memory-unavailable AgentRunError (query_database.py:921-932). tools.md:583 documents that. So 'still serves' means the singleton stays usable and re-attempts the open. It does not mean a query succeeds while the directory stays unwritable. That wording is pre-existing (the base docstring said 'still serves'), and it does not contradict the mechanism the claim names.",
+    "file_checked": "src/sqllens/tools/_agent.py:97-98",
+    "normalization_ineligible": null,
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 3
+  },
+  {
+    "id": "VC-75",
+    "category": "test_mock_alignment",
+    "claim": "The test_query_database module docstring says the agent is stubbed via agent_stub_factory so no LLM key or real memory store is required.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "so no LLM key or real memory store is required.",
+    "source_file": "tests/unit/test_query_database.py",
+    "source_line": 10,
+    "verify_against": "agent_stub_factory in tests/unit/conftest.py and StubAgent/StubAgentMemory in tests/unit/_agent_stubs.py",
+    "verify_hint": "Check agent_stub_factory builds a StubAgent whose agent_memory is a StubAgentMemory (no ChromaAgentMemory), and look for tests in test_query_database.py that build a real ChromaAgentMemory or real agent.",
+    "claim_signature": "test_mock_alignment:test_query_database.py:no-real-store-needed:10",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-10"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "tests/unit/test_query_database.py:9-10 says the agent is stubbed via agent_stub_factory so no LLM key or real memory store is required. tests/unit/conftest.py:21-23 defines agent_stub_factory as a fixture returning the StubAgent class. tests/unit/_agent_stubs.py:297 shows StubAgent.__init__ setting self.agent_memory = StubAgentMemory(...). StubAgentMemory (_agent_stubs.py:213-256) subclasses the AgentMemory ABC. It counts open_store calls, and every other method raises NotImplementedError. No ChromaAgentMemory is imported or built there. Grepping test_query_database.py for Chroma, api_key, OPENAI and ANTHROPIC finds no real agent or memory construction. The only hits for 'Chroma' are the tmp_path/'chroma' persist_dir strings, and nothing opens that directory. Every test that reaches the agent monkeypatches agent_module.build_agent with a fake that returns a StubAgent, or with a raising fake (boom_build_agent at line 851, flaky_build_agent at line 161). test_with_widgets_injected_agent_bypasses_singleton passes a StubAgent through agent=. src/sqllens/tools/_agent.py:73-98 shows prime_agent/_warm_memory touching only agent.agent_memory.open_store(), which the stub records. Caveat: build_test_config (tests/unit/_config_builders.py:49) supplies a dummy LLMConfig(api_key=SecretStr('sk-ant-test')) to satisfy Config validation. That is a placeholder, never used for a call, since build_agent is always replaced, so 'no LLM key required' holds in the sense of no real key. Absolute-claim input considered: a test that calls query_database_impl without patching build_agent would construct a real agent. None exists, because every call site in the file is preceded by a build_agent monkeypatch or an injected stub.",
+    "file_checked": "tests/unit/test_query_database.py:9-10",
+    "normalization_ineligible": null,
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 3
+  },
+  {
+    "id": "VC-26",
+    "category": "api_contract",
+    "claim": "The base `AgentMemory.open_store` docstring states the default is a no-op for a backend with no lazily opened store, and that an override reads at most one record, embeds nothing and propagates any failure to open the store; every AgentMemory subclass in src/ that opens a store lazily overrides it.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "\"\"\"Open the backing store, reading at most one record and embedding nothing.\n\n        The HTTP warm-up calls this. A backend with no lazily opened store keeps\n        this no-op default; an override propagates any failure to open the store.\n        \"\"\"",
+    "source_file": "src/sqllens/agent/capabilities/agent_memory/base.py",
+    "source_line": 106,
+    "source_line_end": 110,
+    "verify_against": "every subclass of AgentMemory under src/sqllens/ (e.g. any in-memory or other integration backends) and ChromaAgentMemory.open_store",
+    "verify_hint": "Search src/sqllens for classes subclassing `AgentMemory`; for each, check whether it opens a store lazily and, if so, overrides `open_store`. Check `ChromaAgentMemory.open_store` lets executor exceptions propagate.",
+    "claim_signature": "api_contract:base.py:open-store-default-contract:106",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-6"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "Docstring (head view src/sqllens/agent/capabilities/agent_memory/base.py:105-110, added by this PR; the base view has no open_store anywhere) reads: 'Open the backing store, reading at most one record and embedding nothing. The HTTP warm-up calls this. A backend with no lazily opened store keeps this no-op default; an override propagates any failure to open the store.' The method body is only the docstring, so the default is a no-op, matching the claim's first part. Subclass enumeration: Grep of `AgentMemory\\b` across head src/**/*.py and of `class \\w+\\(.*Memory` across all of src finds exactly one subclass, `ChromaAgentMemory(AgentMemory)` at src/sqllens/agent/integrations/chromadb/agent_memory.py:47. Nothing subclasses ChromaAgentMemory; `memory/store.py:MemoryStore` (line 214) only wraps a ChromaAgentMemory and is not an AgentMemory subclass. Test stubs (tests/unit/_agent_stubs.py StubAgentMemory etc.) are outside src. ChromaAgentMemory lazily opens its store (`_get_client` creates the PersistentClient on first use, agent_memory.py:151-167; `_get_collection` lazily gets/creates the collection, 193-209) and does override `open_store` (356-367). The override runs `self._get_collection().get(limit=1, include=[])` on the executor: at most one record, ids only, and no embedding call (embedding_function is only passed to create_collection, never invoked). Failures propagate: `_get_client` re-raises after recording `_open_error` (162-164), `_get_collection` only catches NotFoundError (201), and `await loop.run_in_executor(...)` re-raises worker exceptions to the caller. Caller side: src/sqllens/tools/_agent.py:73-79 `_warm_memory` awaits `agent.agent_memory.open_store()`, `prime_agent` (82-98) calls it, and src/sqllens/transport/http.py:193 calls `prime_agent(cfg)`, so 'The HTTP warm-up calls this' is accurate. Adversarial input for 'every subclass': a second src subclass that opens a store lazily without overriding; the searches above find none. No dependency_sources were supplied, and the claim concerns repository code and docstring, so the library's internals were not needed.",
+    "file_checked": "src/sqllens/agent/capabilities/agent_memory/base.py:105-110",
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 2
+  },
+  {
+    "id": "VC-34",
+    "category": "api_contract",
+    "claim": "tools.md says stdio mode does not warm up, and the first `query_database` call builds the agent and opens the store.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 558,
+    "verify_against": "src/sqllens/server.py stdio dispatch and src/sqllens/tools/query_database.py request path",
+    "verify_hint": "Check that the stdio branch in server.py never calls prime_agent, and that query_database_impl_with_widgets calls get_agent and reaches a memory method (e.g. search_similar_usage via the context enhancer) that calls `_get_collection` on every first query, including when memory search is configured off.",
+    "claim_signature": "api_contract:tools.md:stdio-first-query-opens:558",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-12"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "Claim at docs/internal/mcp-server/tools.md:558: 'stdio mode does not warm up ... the first query_database call builds the agent and opens the store as before.' Traced in the head view. (1) No stdio warm-up: src/sqllens/server.py:1231-1235 run() for transport 'stdio' only does build_server(cfg) then mcp.run(). A grep of src/ for prime_agent finds it defined at tools/_agent.py:82, re-exported at tools/query_database.py:51/59, and called only at transport/http.py:193 inside the _warmup closure. build_agent( is called only from tools/_agent.py:62 (inside get_agent), eval/runner.py:281 and its definition. Nothing in the stdio path builds the agent or opens the store at startup. (2) First query builds the agent: server.py:493 query_database calls query_database_impl_with_widgets without an agent argument, so agent=None. tools/query_database.py:760-761 (_query_database_turn) then does 'agent = await get_agent(cfg)', and tools/_agent.py:59-62 builds it under _AGENT_LOCK when _AGENT_STATE is None. (3) The store is lazy at build: ChromaAgentMemory.__init__ (agent/integrations/chromadb/agent_memory.py:113-136) only sets fields (_client=None, _collection=None); build_agent (agent/factory.py:164-178) never opens it. (4) First query opens the store: factory.py:174-178 and 241-242 always wire DefaultLlmContextEnhancer(memory, ...) into the Agent. agent/core/agent/agent.py:618-635 calls llm_context_enhancer.enhance_system_prompt on every send_message. agent/core/enhancer/default.py:106-141 (when agent_memory is set, which is always) calls agent_memory.search_text_memories unconditionally. That calls self._get_collection() in the executor (agent_memory.py:478-479), and _get_collection calls _get_client, which creates the chromadb.PersistentClient (agent_memory.py:151-167, 193-209). The tier-gated search_similar_usage the hint names (default.py:150-158) is not needed for this. The text search alone opens the store. Config has no switch that turns the text-memory search off. context_similarity_threshold=None disables only the pair tier (default.py:130-132), so the store opens on the first query in every configuration. An enhancer failure is caught (default.py:182-188), but the open was still attempted, which is also why the memory open_error check exists (query_database.py:862). Absolute-input check: the stdio dispatch path with transport='stdio' reaches no prime_agent call, and the only other build_agent caller (eval/runner.py:281) builds a separate verify agent, not the stdio server's. The claim is accurate for the shipped code.",
+    "file_checked": "src/sqllens/server.py:1231-1235",
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 2
+  },
+  {
+    "id": "VC-35",
+    "category": "api_contract",
+    "claim": "tools.md says `_INTERNAL_ERROR_MESSAGE` covers agent cold-start/build failures (`get_agent` raised) and `agent.send_message` failures.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 580,
+    "verify_against": "src/sqllens/tools/query_database.py error handling around get_agent and send_message",
+    "verify_hint": "Check the try/except around `get_agent(cfg)` and around `agent.send_message` in query_database.py raise a ToolError/AgentRunError carrying `_INTERNAL_ERROR_MESSAGE` and log via logger.exception.",
+    "claim_signature": "api_contract:tools.md:internal-error-covers-build:580",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-13"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "docs/internal/mcp-server/tools.md:580 says `_INTERNAL_ERROR_MESSAGE` is the sanitized message for tool-internal failures, logged server-side via `logger.exception`, and that it \"covers both agent cold-start/build failures (`get_agent` raised) and `agent.send_message` failures\". The head-view src/sqllens/tools/query_database.py matches. Line 111 defines `_INTERNAL_ERROR_MESSAGE = \"internal error; see server logs\"`. Lines 759-764: `agent = await get_agent(cfg)` sits in `try/except Exception as e`, which calls `logger.exception(\"agent construction failed\")` and then `raise RuntimeError(_INTERNAL_ERROR_MESSAGE) from e`. Lines 808-852: `async for comp in agent.send_message(...)` is followed by guard handlers for UnsafeSqlError (835-842) and RlsError (843-846) that re-raise verbatim, and then a generic `except Exception as e` (847-852) that calls `logger.exception(\"agent.send_message failed\")` and `raise RuntimeError(_INTERNAL_ERROR_MESSAGE) from e`. The only `get_agent` call (761) and the only `send_message` call (809) in the module are both covered by these handlers. The error type is RuntimeError, not the ToolError/AgentRunError the verify_hint guessed, and tools.md:589-590 correctly says `RuntimeError(\"internal error; see server logs\")`. The doc's \"both ... send_message failures\" leaves out the UnsafeSqlError and RlsError exceptions, but tools.md:582 and :590 name them as separate verbatim cases, so the doc is accurate. The claim holds.",
+    "file_checked": "src/sqllens/tools/query_database.py:759-764,808-852",
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 2
+  },
+  {
+    "id": "VC-41",
+    "category": "api_contract",
+    "claim": "The `prime_agent` docstring says the embedding model still downloads the first time the store embeds text, such as a query's memory search (i.e. the request path's memory search embeds the question).",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The embedding model still downloads the first time\n    the store embeds text, such as a query's memory search.",
+    "source_file": "src/sqllens/tools/_agent.py",
+    "source_line": 88,
+    "source_line_end": 89,
+    "verify_against": "ChromaAgentMemory.search_similar_usage (collection.query with query_texts) in agent_memory.py",
+    "verify_hint": "Check that the query path's memory search calls `collection.query(query_texts=...)`, which embeds text, and that the download is conditional on the user's cache not holding the model.",
+    "claim_signature": "api_contract:_agent.py:prime-agent-download-on-embed:88",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-4"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "Docstring at src/sqllens/tools/_agent.py:88-89 says: 'The embedding model still downloads the first time the store embeds text, such as a query's memory search.' Traced against the code. (1) Warm-up does not embed: prime_agent -> _warm_memory (_agent.py:73-79) -> ChromaAgentMemory.open_store (agent/integrations/chromadb/agent_memory.py:356-367), which only runs _get_collection().get(limit=1, include=[]). _get_collection (193-209) only builds the DefaultEmbeddingFunction object via _get_embedding_function (181-191) and passes it to create_collection when the collection is absent. Nothing there calls it on text, so 'still' (warm-up does not remove the download) is accurate. (2) The request path's memory search does embed the question: ChromaAgentMemory.search_similar_usage (agent_memory.py:256-279) calls collection.query(query_texts=[question], ...) at line 277-279, and search_text_memories does the same at line 484 with query_texts=[query]. Shipped callers on the query path: agent/core/enhancer/default.py:138 (search_text_memories) and :152 (search_similar_usage), and agent/tools/agent_memory.py:169 (search_similar_usage). Passing query_texts makes Chroma embed the text with the collection's embedding function. (3) Cache condition: the claim's docstring does not say the download is unconditional. The sibling class docstring at agent_memory.py:95-100 states it is skipped 'unless that directory already holds it', and docs/external/configuration.md:87 says the same, so the repo is consistent. Limit of this check: chromadb's own lazy-download implementation is not in the views and no dependency_sources were supplied, so the download-on-first-embed mechanism itself rests on the repo's documented behavior (AGENTS.md.src:144 citing #117). The property the claim names, that the request path's memory search embeds the question, is established from the repo code. The prime_agent sentence omits the 'unless cached' qualifier, which is loose wording only, not a counterexample.",
+    "file_checked": "src/sqllens/tools/_agent.py:88-89",
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 2
+  },
+  {
+    "id": "VC-48",
+    "category": "test_mock_alignment",
+    "claim": "The integration test docstring says the agent build is forced to fail deterministically with no network by patching the builder in `sqllens.tools._agent`.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The agent build is forced to fail deterministically (no network) by\n        patching the builder in the shared",
+    "source_file": "tests/integration/test_http_transport.py",
+    "source_line": 497,
+    "source_line_end": 498,
+    "verify_against": "the test body in tests/integration/test_http_transport.py TestAgentFailure",
+    "verify_hint": "Check the test monkeypatches `sqllens.tools._agent.build_agent` to raise, so neither the warm-up nor the request path reaches a real store or network.",
+    "claim_signature": "test_mock_alignment:test_http_transport.py:build-fail-no-network:497",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-10"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "tests/integration/test_http_transport.py:497-508: the docstring says the agent build is forced to fail deterministically (no network) by patching the builder in the shared sqllens.tools._agent singleton. The body does `monkeypatch.setattr(agent_module, \"build_agent\", _boom)`. `agent_module` is `from sqllens.tools import _agent as agent_module` (line 22), and `_boom` raises RuntimeError unconditionally (505-506), so no store or network is reached. src/sqllens/tools/_agent.py:24 imports `build_agent` as a module global and `get_agent` calls it at line 62 (`_AGENT_STATE = (build_agent(cfg), cfg)`), looking the name up at call time. The patch therefore intercepts it. Both consumers go through that site. The request path is query_database.py:761, `get_agent(cfg)`, wrapped at 762-764 to raise the sanitized _INTERNAL_ERROR_MESSAGE, which the test asserts as 'internal error'. The warm-up path is `_warmup` -> `prime_agent` -> `get_agent` (http.py:192-193, _agent.py:97), so the same patched builder is hit before `_warm_memory` and the real store is never opened. The docstring's claim that the warm-up is best-effort also holds: http.py:540-569 catches Exception from on_startup and logs, and the server still latches readiness. The server runs in a thread of the same process (tests/integration/conftest.py:6,120, uvicorn.Server in threading.Thread), so the in-process monkeypatch applies. tests/conftest.py:94-108 autouse-resets `_AGENT_STATE` to None around each test, so a previously cached agent cannot bypass the patched builder. The docstring matches the test body and the code.",
+    "file_checked": "tests/integration/test_http_transport.py:497-508",
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 2
+  },
+  {
+    "id": "VC-49",
+    "category": "test_mock_alignment",
+    "claim": "The StubAgentMemory docstring says every abstract method of AgentMemory raises NotImplementedError in the stub and the warm path uses only open_store.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Every abstract method raises ``NotImplementedError`` — the warm path uses\n    only ``open_store``, so an unexpected call is a loud test bug.",
+    "source_file": "tests/unit/_agent_stubs.py",
+    "source_line": 218,
+    "source_line_end": 219,
+    "verify_against": "AgentMemory abstract methods in src/sqllens/agent/capabilities/agent_memory/base.py",
+    "verify_hint": "List every @abstractmethod on AgentMemory and confirm StubAgentMemory overrides each with a NotImplementedError raise; confirm _warm_memory calls only open_store.",
+    "claim_signature": "test_mock_alignment:_agent_stubs.py:abstract-methods-raise:218",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-11"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "AgentMemory (src/sqllens/agent/capabilities/agent_memory/base.py:23-103) declares exactly nine @abstractmethod members: save_tool_usage (26), save_text_memory (39), search_similar_usage (46), search_text_memories (59), get_recent_memories (71), get_recent_text_memories (78), delete_by_id (85), delete_text_memory (90), clear_memories (95). open_store (105) is NOT abstract (a no-op default), so the docstring's 'every abstract method' does not cover it. tests/unit/_agent_stubs.py StubAgentMemory (213-256) overrides all nine: get_recent_memories (231-232), save_tool_usage (234-235), save_text_memory (237-238), search_similar_usage (240-241), search_text_memories (243-244), get_recent_text_memories (246-247), delete_by_id (249-250), delete_text_memory (252-253), clear_memories (255-256). Each body is `raise NotImplementedError(\"StubAgentMemory: warm path only\")`. open_store (226-229) is the only non-raising method (it counts calls and raises the injected exception). Warm path: src/sqllens/tools/_agent.py:73-79 `_warm_memory` has the single statement `await agent.agent_memory.open_store()`, and prime_agent (82-98) only calls get_agent(cfg) then _warm_memory(agent); a grep of src for open_store/_warm_memory shows no other memory call on that path. Both halves of the docstring sentence match the code. Absolute-claim check: an abstract method missing from the stub would be the counterexample; the 9-to-9 match above rules it out (the stub could not be instantiated otherwise, and it is instantiated in tests). Other tests that set a method on the stub (e.g. tests/unit/test_memory_bounds.py:161-162 replaces search_similar_usage with an AsyncMock) override it deliberately and do not contradict the docstring.",
+    "file_checked": "tests/unit/_agent_stubs.py:213-256",
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 2
+  },
+  {
+    "id": "VC-11",
+    "category": "api_contract",
+    "claim": "The first MCP call pays the agent construction cost unless prime_agent already built the agent and opened its memory store at HTTP startup (the singleton is shared).",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/agent/factory.md",
+    "source_line": 203,
+    "verify_against": "src/sqllens/tools/_agent.py get_agent and prime_agent",
+    "verify_hint": "Check that prime_agent stores the built agent in the same singleton get_agent returns and that it calls open_store on its memory.",
+    "claim_signature": "api_contract:factory.md:prime-agent-shared-singleton:203",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-13"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "Read src/sqllens/tools/_agent.py at the head view. get_agent (lines 40-70) builds via build_agent(cfg) on first call and stores it in the module-level singleton _AGENT_STATE (line 62), so the first call to it pays the construction cost. prime_agent (lines 82-98) calls `agent = await get_agent(cfg)` (line 97), which is the same singleton the request path uses. query_database.py:761 calls the same get_agent(cfg), so a primed agent is reused. prime_agent then calls _warm_memory(agent) (line 98), which does `await agent.agent_memory.open_store()` (line 79), so it opens the memory store. open_store exists in agent/integrations/chromadb/agent_memory.py:356-367 and base.py:105, and agent.agent_memory is set at agent/core/agent/agent.py:118. prime_agent is wired in at HTTP startup: transport/http.py:192-193 defines _warmup calling prime_agent(cfg), and http.py:195-197 passes it as on_startup to _SessionManagerLifespan. The docs line 203 in docs/internal/agent/factory.md matches this. Its pointer anchor in mcp-server/tools.md exists (line 549, 'Eager warmup shares the request-path singleton (issue #116)'). The doc's extra sentence that neither the build nor the warm-up downloads the embedding model is consistent with open_store (get(limit=1, include=[]), no embedding call), though it is outside this claim.",
+    "file_checked": "src/sqllens/tools/_agent.py:40-98",
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 1
+  },
+  {
+    "id": "VC-32",
+    "category": "api_contract",
+    "claim": "The preflight doc states that the memory probe does not open a Chroma collection and checks only the directory and chroma.sqlite3.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "**Does not open a Chroma collection.** It checks only the directory and `chroma.sqlite3`.",
+    "source_file": "docs/internal/setup/preflight.md",
+    "source_line": 72,
+    "verify_against": "src/sqllens/preflight.py memory probe",
+    "verify_hint": "Check the memory/persist_dir probe function in src/sqllens/preflight.py for every path and file it touches (persist_dir creation, the `.sqllens-preflight` sentinel, the chroma.sqlite3 check) and whether it opens a chromadb client or collection.",
+    "claim_signature": "api_contract:preflight.md:probe-checks-dir-sqlite:72",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-12"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "docs/internal/setup/preflight.md:72 says: \"Does not open a Chroma collection. It checks only the directory and `chroma.sqlite3`.\" I read probe_memory in src/sqllens/preflight.py:216-269 in the head view. It touches exactly three things. (1) persist_dir.mkdir(parents=True, exist_ok=True) at :234. (2) The sentinel persist_dir/.sqllens-preflight, touched at :242 and unlinked at :252 as the directory writability check. (3) open(persist_dir/'chroma.sqlite3', 'r+b') at :259, closed at once without a write, with FileNotFoundError returning at :261 and other OSErrors raising PreflightError at :263-269. The function never opens a Chroma client or collection. The module imports (preflight.py:27-39) are contextlib, errno, pathlib, typing, sqllens.auth, sqllens.config and sqllens.rule_sets. There is no chromadb import, and the only 'chroma' matches in the file are comments, docstrings and the 'chroma.sqlite3' filename string. The docstring at :225 and the module docstring at :16 also say it does not open a Chroma collection. The sentinel is part of the directory writability check and is not a separate resource, so 'directory and chroma.sqlite3' covers everything the probe touches. The doc at :82 adds that nothing inside segment directories is opened, which also matches the code. Callers of probe_memory (cli.py:275 and :313, and the _PROBES tuple at preflight.py:291) just invoke it, so they add no Chroma access to the probe.",
+    "file_checked": "src/sqllens/preflight.py:216-269",
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 1
+  },
+  {
+    "id": "VC-54",
+    "category": "dependency_interaction",
+    "claim": "`MemoryStore(cfg)` construction in import-memory does not embed text, so the storage-only hint printed when it fails (no download mention) covers its failure modes.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/cli.py",
+    "source_line": 511,
+    "source_line_end": 516,
+    "verify_against": "MemoryStore.__init__ in src/sqllens/memory/",
+    "verify_hint": "Check `MemoryStore.__init__` in the sqllens.memory package for any collection open, query or add that would trigger the embedding function.",
+    "claim_signature": "dependency_interaction:cli.py:memorystore-init-no-embed:511",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-12"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "cli.py:510-517 (head view) wraps only `MemoryStore(cfg)` in the try whose handler prints \"If this is a storage issue: check the configured persist_dir is writable.\" with no download mention. `MemoryStore.__init__` (src/sqllens/memory/store.py:217-233) does three things: it builds `ChromaAgentMemory(persist_directory=str(...), collection_name=...)`, builds a `ToolContext(user=User(...), conversation_id, request_id, agent_memory=self._mem)`, and sets `last_skipped_rows = 0`. `ChromaAgentMemory.__init__` (src/sqllens/agent/integrations/chromadb/agent_memory.py:113-136) raises ImportError if chromadb is missing (122-125). Otherwise it only assigns attributes (`_client=None`, `_collection=None`, `_embedding_function=embedding_function`, which is None by default) and creates a `ThreadPoolExecutor`. It never calls `_get_client`, `_get_collection` or `_get_embedding_function`. The embedding function is built only in `_get_collection` (193-209), and only on the `NotFoundError` branch before `create_collection` (203). The constructor calls none of these, so no client or collection is opened and no text is embedded. `ToolContext` (src/sqllens/agent/core/tool/models.py:35-51) is a plain pydantic model with no validators that touch the memory. The module-level chromadb imports (17-33) do not instantiate `DefaultEmbeddingFunction`. So construction cannot reach the embedding-model download, and the storage-only hint with no download text is consistent with it. The diff (diff.patch around lines 416-420) shows the PR removed the earlier \"downloads on first use (~80 MB)\" wording from this handler. Caveat that does not change the verdict: construction does no filesystem I/O either, since persist_dir is only passed through `str()`. The realistic failure modes are the chromadb ImportError and a config or attribute error, and the printed `{type(e).__name__}: {e}` covers those. The hint is conditional (\"If this is a storage issue\").",
+    "file_checked": "src/sqllens/memory/store.py:217-233",
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 1
+  },
+  {
+    "id": "VC-55",
+    "category": "dependency_interaction",
+    "claim": "In export-memory, neither `MemoryStore(cfg)` nor `export_bundle(store, fmt)` embeds text, so the storage-only 'persist_dir is readable' hint (no download mention) covers the failures of that try block.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/cli.py",
+    "source_line": 803,
+    "source_line_end": 821,
+    "verify_against": "MemoryStore and export_bundle in src/sqllens/memory/",
+    "verify_hint": "Check `export_bundle` and the MemoryStore read path it uses (iter_all / collection.get) for any call that embeds text.",
+    "claim_signature": "dependency_interaction:cli.py:export-no-embed:803",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-13"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "Head view src/sqllens/cli.py:803-821: the try block is `store = MemoryStore(cfg); result = export_bundle(store, fmt)`; MemoryCorruptionError is caught separately (806-815) and the generic handler (816-821) prints only 'If this is a storage issue: check the configured persist_dir is readable.' (no download mention; the PR diff hunk @@ -816,9 +816,7 @@ removed the old download sentence). Traced what the block does. (1) MemoryStore.__init__ (src/sqllens/memory/store.py:217-233) builds ChromaAgentMemory(persist_directory, collection_name), a ToolContext and a User, and sets last_skipped_rows; ChromaAgentMemory.__init__ (src/sqllens/agent/integrations/chromadb/agent_memory.py:113-136) only assigns fields and creates a ThreadPoolExecutor. It opens no client or collection and never calls the embedding function (it stores embedding_function=None). (2) export_bundle (src/sqllens/memory/exporter.py:48-82) calls store.iter_all(), then only counts items and builds warnings, then serialize_json/serialize_csv (src/sqllens/memory/io.py:203-226), which are pure string/CSV/JSON serialisation. (3) iter_all (store.py:342-369) calls self._mem._get_collection() and then collection.get(include=['metadatas']), a metadata-only read with no documents, query_texts, add or upsert; _bundle_from_metadatas (371-439) is pure in-memory reconstruction of Pydantic models. (4) _get_collection (agent_memory.py:193-209) calls client.get_collection(name) with no embedding function, or, when the collection is absent, create_collection(..., embedding_function=DefaultEmbeddingFunction()). That constructs the embedding function but passes it no text. Every call in the repo that hands text to an embedder (save_tool_usage/save_text_memory add/upsert, the search query) is outside this path; tests/unit/_memory_helpers.py:34-38 also describes the download as happening on 'its next embed', and the PR-added open_store docstring (agent_memory.py:356-361) says the same open path never calls the embedding function. So the only failures reachable from this try block are storage/open errors (chromadb open/sqlite, ImportError) and MemoryCorruptionError (handled separately), and the storage-only hint is accurate with no download-related failure left uncovered. Scope note: no dependency_sources were supplied, so chromadb's own source was not read. The PASS rests on the repository code showing that no text-carrying embed call exists on this path, not on reading chromadb internals. The same-PR diff also changes the import-memory hint at cli.py:~540 to keep the download mention, which is correct because import does embed text; that is outside this claim.",
+    "file_checked": "src/sqllens/cli.py:803-821",
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 1
+  },
+  {
+    "id": "VC-56",
+    "category": "absolute_claim",
+    "claim": "The preflight module docstring states `probe_memory` does not open a Chroma collection.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "``probe_memory`` does not open a Chroma collection.",
+    "source_file": "src/sqllens/preflight.py",
+    "source_line": 16,
+    "verify_against": "probe_memory in src/sqllens/preflight.py",
+    "verify_hint": "Trace `probe_memory` body (from line 216) for any chromadb client or collection construction.",
+    "claim_signature": "absolute_claim:preflight.py:probe-memory-no-collection:16",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-14"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "Docstring text at src/sqllens/preflight.py:16 reads '``probe_memory`` does not open a Chroma collection.' I read the whole probe_memory body (preflight.py:216-269) in the head view. It does only: Path(cfg.memory.persist_dir) (persist_dir is a plain pydantic Path field, config.py:200); persist_dir.mkdir(parents=True, exist_ok=True); sentinel.touch(); sentinel.unlink(missing_ok=True) in a finally under contextlib.suppress(OSError); and open(persist_dir / 'chroma.sqlite3', 'r+b') with an empty body, which returns on FileNotFoundError and raises PreflightError on other OSErrors. There is no chromadb import or client/collection construction. A case-insensitive grep for 'chroma|collection' in preflight.py matches only docstrings/comments (lines 6, 15, 16, 217, 222, 223, 225, 228) and the 'chroma.sqlite3' filename string (line 257). The module imports (lines 27-39) are contextlib, errno, pathlib.Path, typing.Literal, sqllens.auth, sqllens.config and sqllens.rule_sets, with no chromadb. Absolute-claim check: the input that would break the claim is a store file present at chroma.sqlite3 (or any other persist_dir state, including a missing dir or an unwritable file). I traced it. With the file present, the r+b open is a raw file open, not a Chroma collection open, and it raises PreflightError on failure. With the file absent, the function returns. No input path reaches chromadb code. The only caller sites are cli.py:275/313 and the _PROBES tuple (preflight.py:291), which call probe_memory(cfg) and add nothing. The property holds on every path.",
+    "file_checked": "src/sqllens/preflight.py:216-269",
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 1
+  },
+  {
+    "id": "VC-57",
+    "category": "absolute_claim",
+    "claim": "The `probe_memory` docstring states it does not open a Chroma collection.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Does **not** open a Chroma collection.",
+    "source_file": "src/sqllens/preflight.py",
+    "source_line": 225,
+    "verify_against": "probe_memory in src/sqllens/preflight.py",
+    "verify_hint": "Trace `probe_memory` body for any chromadb import, PersistentClient or get_collection call.",
+    "claim_signature": "absolute_claim:preflight.py:probe-memory-no-collection:225",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-15"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "Read probe_memory in the head view of src/sqllens/preflight.py:216-269. The docstring at line 225 says 'Does **not** open a Chroma collection.' The body only does: Path(cfg.memory.persist_dir) (config.py:200 shows persist_dir is a plain pydantic Path field, no side effects), persist_dir.mkdir, sentinel.touch/unlink, and open(store_file, 'r+b') on chroma.sqlite3 with an empty `with` body (a plain file open, no write, not a Chroma client or collection). No chromadb import, PersistentClient, get_collection or get_or_create_collection appears in the function. A case-insensitive grep of the whole file for 'chroma' finds only docstring/comment text and the 'chroma.sqlite3' filename string (lines 6, 15, 16, 217, 222-225, 257); the module-level imports (lines 27-34) are contextlib, errno, Path, Literal, sqllens.auth, sqllens.config and sqllens.rule_sets, none of which is chromadb. Absolute-claim input traced: a persist_dir that already holds chroma.sqlite3 (the case most likely to open the store). The code takes the r+b path at lines 257-269, which either returns, returns on FileNotFoundError, or raises PreflightError. It never constructs a Chroma client or collection. The claim holds.",
+    "file_checked": "src/sqllens/preflight.py:216-269",
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 1
+  },
+  {
+    "id": "VC-58",
+    "category": "test_mock_alignment",
+    "claim": "`StubAgentMemory.open_store(self) -> None` (async, no arguments) matches the signature of the real `AgentMemory.open_store` / `ChromaAgentMemory.open_store`.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/_agent_stubs.py",
+    "source_line": 226,
+    "source_line_end": 229,
+    "verify_against": "src/sqllens/agent/capabilities/agent_memory/base.py and src/sqllens/agent/integrations/chromadb/agent_memory.py",
+    "verify_hint": "Compare `open_store` signatures in base.py (line ~105) and chromadb/agent_memory.py (line ~356) with the stub.",
+    "claim_signature": "test_mock_alignment:_agent_stubs.py:open-store-signature:226",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-16"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "Stub: tests/unit/_agent_stubs.py:226 `async def open_store(self) -> None:` (increments open_store_calls, raises raise_exc if set). Base: src/sqllens/agent/capabilities/agent_memory/base.py:105 `async def open_store(self) -> None:` (non-abstract no-op default). Chroma override: src/sqllens/agent/integrations/chromadb/agent_memory.py:356 `async def open_store(self) -> None:`. All three are coroutine functions taking only self and annotated -> None. A grep of `def open_store` across the whole head view finds exactly these three definitions, so no other real implementation has a different signature. The only production caller, src/sqllens/tools/_agent.py:79 `await agent.agent_memory.open_store()`, passes no arguments, which the stub accepts. StubAgentMemory subclasses AgentMemory (line 213), so the override is also a signature-compatible override of the base method.",
+    "file_checked": "tests/unit/_agent_stubs.py:226-229",
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 1
+  },
+  {
+    "id": "VC-60",
+    "category": "test_mock_alignment",
+    "claim": "No test in the tree still reads `get_recent_memories_calls` or relies on `StubAgentMemory.get_recent_memories` returning a value, now that the stub's `get_recent_memories` raises NotImplementedError.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/_agent_stubs.py",
+    "source_line": 231,
+    "source_line_end": 232,
+    "verify_against": "tests/ in the head view",
+    "verify_hint": "Search tests/ for `get_recent_memories_calls` and for code paths using StubAgent / agent_stub_factory that call agent_memory.get_recent_memories (e.g. the /memories command path in query_database tests).",
+    "claim_signature": "test_mock_alignment:_agent_stubs.py:stub-get-recent-raises:231",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-18"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "Head view, whole tree searched. (1) Grep for `get_recent_memories_calls|recent_memories_calls` over the entire head view returns no matches, so no test, doc or source reads the removed recording attribute. The only remaining mentions are in the diff's removed lines (diff.patch:646-659, 747, 799, 835). (2) The stub itself is tests/unit/_agent_stubs.py:231-232: `get_recent_memories` raises NotImplementedError(\"StubAgentMemory: warm path only\"), and `StubAgentMemory.__init__` (222-224) keeps only `open_store_calls`. (3) Every `get_recent_memories` definition or call in tests/: _agent_stubs.py:231 (the stub), test_enhancer_context_band.py:118 and test_search_memory_threshold.py:84 (their own independent AgentMemory subclasses, not StubAgentMemory), and test_tool_error_text.py:819 (`_FailingCommandMemory`, a StubAgentMemory subclass that overrides get_recent_memories to raise a store error on purpose, so it does not rely on the stub returning a value). (4) The only src caller of `agent_memory.get_recent_memories` is src/sqllens/agent/core/workflow/default.py:572, reached only via the `/memories` slash command (default.py:165). The only test that sends `/memories` is test_tool_error_text.py:829-851, and it uses `_FailingCommandMemory`, which overrides the method. No test drives `/memories` through a plain StubAgentMemory or StubAgent. (5) Other StubAgentMemory users (test_agent_memory_tool.py `_CapturingAgentMemory` overrides only save_tool_usage; `_FailingStoreMemory` at test_tool_error_text.py:722 overrides save/search; test_emit_*, test_run_sql_writes_no_files, test_safety_masking, test_truncated_tool_calls, test_memory_bounds, test_memory_context_boundary, test_query_database_tool_history, test_factory_wiring.py:80, tests/connectors/test_row_rules_mysql.py:630) pass the stub only as ToolContext.agent_memory or as the factory's ChromaAgentMemory replacement. Those paths use save/search/open_store, never get_recent_memories; the mysql verify test sends non-slash questions (\"q0\", \"q1\"). StubAgent users (conftest.py `agent_stub_factory`, test_query_database.py:826/963, test_transport_http.py:1459) assert only `open_store_calls`. test_memory_unavailable.py's `stub.agent_memory.open_error = ...` is a plain attribute assignment on the stub, unrelated to get_recent_memories. Absolute-claim input traced: a test running `/memories` through query_database with a default StubAgentMemory. None exists (grep for `/memories`, `_get_recent_memories`, `recent_memories` in tests/ shows only the files above), so the property holds.",
+    "file_checked": "tests/unit/_agent_stubs.py:231-232",
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 1
+  },
+  {
+    "id": "VC-71",
+    "category": "dependency_interaction",
+    "claim": "The `test_prime_agent_propagates_warm_memory_failure` docstring gives an unwritable `persist_dir` as an example of a store-open failure.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "If that open fails (e.g. an unwritable\n    ``persist_dir``), the failure must propagate",
+    "source_file": "tests/unit/test_query_database.py",
+    "source_line": 941,
+    "source_line_end": 942,
+    "verify_against": "ChromaAgentMemory.open_store / _get_client in src/sqllens/agent/integrations/chromadb/agent_memory.py",
+    "verify_hint": "Check that open_store creates a PersistentClient on persist_directory, which fails when that directory cannot be created or written.",
+    "claim_signature": "dependency_interaction:test_query_database.py:unwritable-persist-dir-example:941",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-29"
+    ],
+    "reused_from_iter_prev": true,
+    "verdict": "PASS",
+    "raw_verdict": "PASS",
+    "normalized": false,
+    "evidence": "The docstring at tests/unit/test_query_database.py:938-946 does say 'If that open fails (e.g. an unwritable ``persist_dir``), the failure must propagate'. The call chain it describes matches the code. prime_agent calls _warm_memory (src/sqllens/tools/_agent.py:73-98), which awaits agent.agent_memory.open_store() (_agent.py:79). ChromaAgentMemory.open_store (src/sqllens/agent/integrations/chromadb/agent_memory.py:356-367) runs self._get_collection().get(limit=1, include=[]) on the executor. _get_collection calls _get_client (agent_memory.py:196). _get_client builds chromadb.PersistentClient(path=self.persist_directory, ...) at lines 155-158. Any exception is recorded in _open_error and re-raised (lines 162-164), so a store-open failure from the persist directory propagates out of open_store. Evidence that an unwritable persist dir makes Chroma's open fail: (1) tests/unit/test_warm_memory_store.py:167-182 uses real ChromaAgentMemory on a persist path that cannot be created (parent is a regular file). It asserts that prime_agent raises and memory.open_error is set. (2) src/sqllens/preflight.py:216-225 (probe_memory docstring) records that Chroma (observed on 1.5.9) cannot open a store whose database file this process cannot write. changelog.d/326.fixed.md says the same. changelog.d/352.fixed.md names 'files not writable by the server process' as a case where the vector memory store cannot be opened. (3) The repo's own tests use the phrase 'unwritable persist_dir' for this failure class (tests/unit/test_cli.py:195, tests/unit/test_preflight.py:451). The docstring's example is therefore accurate and consistent with the implementation. Limit: no dependency_sources were supplied, so I did not read chromadb's own source. The conclusion rests on the repo's code and its real-Chroma test and docs. The claim is only an 'e.g.' example and no counterexample exists in scope.",
+    "file_checked": "tests/unit/test_query_database.py:938-946",
+    "severity": "suggestion",
+    "carried": true,
+    "reused_from_iter": 1
+  }
+]
