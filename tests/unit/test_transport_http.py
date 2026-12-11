@@ -1253,7 +1253,7 @@ def test_lifespan_startup_hook_failure_does_not_block_boot(
     """#116: a failed warmup is logged but startup still acks ``complete``.
 
     The warmup is best-effort — a failed agent build or memory-store open must
-    not stop the server from booting; the request path rebuilds on first query. A
+    not stop the server from booting; the request path retries on first query. A
     failed hook must therefore NOT downgrade the ack to ``startup.failed``.
     """
     sm = _FakeSessionManager()
@@ -1361,7 +1361,7 @@ def test_warmup_failure_still_flips_readiness_and_boots(
 
     Integrated contract (#116 over the readiness gate): the warmup is
     best-effort — the server can serve after a failed warmup because the
-    request path rebuilds on the first query — so ``/readyz`` must not stay
+    request path retries on the first query — so ``/readyz`` must not stay
     503 forever. Readiness is latched after the warmup *attempt* regardless
     of outcome; only a *session-manager* ``__aenter__`` failure (covered
     elsewhere) keeps readiness off and surfaces ``startup.failed``.

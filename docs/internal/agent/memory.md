@@ -128,7 +128,7 @@ The Claude Desktop installer ([src/sqllens/installers/claude_desktop.py](../../.
 
 ## What lives on disk
 
-`persist_dir` ends up containing a Chroma duckdb-or-sqlite store. The embedding model is not stored there. **The first time the store embeds text, Chroma's default embedding function (an ONNX MiniLM model) downloads ~80 MB of model weights** from `chroma-onnx-models.s3.amazonaws.com` into the user's home cache directory (`~/.cache/chroma/onnx_models` in chromadb 1.5.9), unless that directory already holds them — this is the most common "why is the first query slow / blocked" cause. Saving a memory or a query's memory search embeds text; creating the client, constructing the store, opening or creating a collection, and reading records do not.
+`persist_dir` ends up containing the Chroma store (`chroma.sqlite3` among its files). The embedding model is not stored there. **The first time the store embeds text, Chroma's default embedding function (an ONNX MiniLM model) downloads ~80 MB of model weights** from `chroma-onnx-models.s3.amazonaws.com` into the user's home cache directory (`~/.cache/chroma/onnx_models` in chromadb 1.5.9), unless that directory already holds them — this is the most common "why is the first query slow / blocked" cause. Saving a memory or a query's memory search embeds text; creating the client, constructing the store, opening or creating a collection, and reading records do not.
 
 The directory is anchored under `/chroma/` in `.gitignore` (note the leading slash — see AGENTS.md "Gotchas" for the lesson behind that anchoring). If you need a clean memory, delete the directory; it'll be rebuilt on next run.
 
@@ -146,7 +146,7 @@ The configured value is the *server-side default*. The LLM may pass a per-call `
 
 ## Async-over-thread pattern
 
-`ChromaAgentMemory` exposes async methods (`save_tool_usage`, `search_similar_usage`, `get_recent_memories`, `delete_by_id`, `save_text_memory`, `search_text_memories`, `open_store`), all of which are reachable from the agent: the first two via `SaveQuestionToolArgsTool` / `SearchSavedCorrectToolUsesTool`, `save_text_memory` via `SaveTextMemoryTool` when `cfg.memory.save_text_memories` is on, `open_store` via the HTTP warm-up (see [mcp-server/tools.md](../mcp-server/tools.md#eager-warmup-shares-the-request-path-singleton-issue-116)), and the rest via internal code paths on `agent_memory` itself. ChromaDB's Python client is synchronous, so each method defines a sync inner function and runs it on a `ThreadPoolExecutor` so the agent's async loop doesn't block.
+`ChromaAgentMemory` exposes async methods (`save_tool_usage`, `search_similar_usage`, `get_recent_memories`, `delete_by_id`, `save_text_memory`, `search_text_memories`, `open_store`), each reached at runtime: the first two via `SaveQuestionToolArgsTool` / `SearchSavedCorrectToolUsesTool`, `save_text_memory` via `SaveTextMemoryTool` when `cfg.memory.save_text_memories` is on, `open_store` via the HTTP warm-up (see [mcp-server/tools.md](../mcp-server/tools.md#eager-warmup-shares-the-request-path-singleton-issue-116)), and the rest via internal code paths on `agent_memory` itself. ChromaDB's Python client is synchronous, so each method defines a sync inner function and runs it on a `ThreadPoolExecutor` so the agent's async loop doesn't block.
 
 If you're profiling and see Chroma operations blocking, check that the executor is actually being used — bypassing it is an easy regression.
 
@@ -274,7 +274,7 @@ Implementation lives outside the vendored agent tree in [src/sqllens/eval/](../.
 
 The verifier uses the persisted `default` profile's similarity threshold and limits, capped by the configured row and iteration limits. It overrides `show_details` to retain the SQL the agent wrote (never the note line a rewriting guard adds to the outgoing answer) without changing the caller's config or the stored profile. It does not select named profiles.
 
-**Cost.** Each golden case is a full live agent run with no shared conversation. That means typically several billed LLM requests (roughly one per agent-loop iteration; `agent.max_tool_iterations` caps the loop), plus the SQL the agent executes against the configured database through the same guarded runner stack `build_agent` gives `serve`. The first case also pays the lazy ChromaDB open and embedding-model load, because the verify agent is not warmed the way `serve` warms the singleton.
+**Cost.** Each golden case is a full live agent run with no shared conversation. That means typically several billed LLM requests (roughly one per agent-loop iteration; `agent.max_tool_iterations` caps the loop), plus the SQL the agent executes against the configured database through the same guarded runner stack `build_agent` gives `serve`. The first case also pays the lazy ChromaDB open, because the verify agent's store is not opened at startup the way the HTTP `serve` warm-up opens it.
 
 **Status semantics** (and what each one means for the operator):
 

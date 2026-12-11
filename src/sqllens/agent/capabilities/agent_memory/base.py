@@ -106,6 +106,6 @@ class AgentMemory(ABC):
         """Open the backing store, reading at most one record and embedding nothing.
 
         The HTTP warm-up calls this. A backend with no lazily opened store keeps
-        this no-op default. Propagates any failure to open the store.
+        this no-op default; an override propagates any failure to open the store.
         """
 

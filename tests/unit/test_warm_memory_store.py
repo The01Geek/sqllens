@@ -175,8 +175,9 @@ async def test_warm_up_store_open_failure_propagates(
         agent_module, "build_agent", lambda _cfg: SimpleNamespace(agent_memory=memory)
     )
     try:
-        with pytest.raises(Exception):  # noqa: B017 - Chroma's open error type is not public
+        # Chroma's open error type is not public; identity with open_error pins it.
+        with pytest.raises(Exception) as exc_info:
             await prime_agent(build_test_config(persist_dir=tmp_path / "chroma"))
-        assert memory.open_error is not None
+        assert exc_info.value is memory.open_error
     finally:
         _close(memory)

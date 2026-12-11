@@ -479,7 +479,7 @@ class _SessionManagerLifespan:
                     # The eager agent warmup is intentionally NOT here. It runs
                     # via the best-effort ``on_startup`` hook below (after
                     # ``_started = True``), so a warmup failure is logged and
-                    # the server still boots — the request path rebuilds on the
+                    # the server still boots — the request path retries on the
                     # first query. Only a *session-manager* startup failure
                     # must surface as lifespan.startup.failed, which is what
                     # this try guards. Readiness is latched after the warmup
@@ -562,15 +562,15 @@ class _SessionManagerLifespan:
                         # session-manager-startup log above.
                         logger.exception(
                             "eager agent warmup failed (%s: %s); the server "
-                            "started degraded — the first query will rebuild "
-                            "and pay the cold-start cost",
+                            "started degraded — the first query retries the "
+                            "failed build or store open",
                             type(exc).__name__,
                             exc,
                         )
                 # Latch readiness once the startup sequence — session manager
                 # up plus the best-effort warmup *attempt* — has finished,
                 # whether the warmup succeeded or failed. The server can serve
-                # either way (a failed warmup is rebuilt on the first query),
+                # either way (the first query retries a failed warmup),
                 # so /readyz must not stay 503 indefinitely after a warmup
                 # error. /readyz=200 therefore attests "startup finished",
                 # not "warmup succeeded".
