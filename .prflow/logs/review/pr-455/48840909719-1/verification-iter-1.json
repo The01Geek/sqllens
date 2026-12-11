@@ -1,0 +1,72 @@
+[
+ {
+  "id": "VC-1",
+  "raw_verdict": "FAIL",
+  "verdict": "FAIL",
+  "normalized": false,
+  "evidence": "tests/unit/test_access_rules_widget_render.py:47-49 uses ~/Library/Caches on darwin and ~/.cache otherwise, and its comment calls that the 'per-platform default'. Playwright's documented Windows default is %USERPROFILE%\\AppData\\Local\\ms-playwright, so ~/.cache/ms-playwright is wrong on Windows. The helper's glob also ends in a binary name with no .exe suffix. On a Windows developer machine the helper therefore can't find Playwright's installed headless shell. It returns None and the module skips through the skipif at line 56, with no failure. The claim's 'including Windows' part is incorrect. Windows is a platform the repo touches: .github/workflows/mcpb.yml:37 builds on windows-latest. This is a limited-reach, graceful-skip defect. I did not run Playwright; I'm relying on its documented cache locations.",
+  "file_checked": "tests/unit/test_access_rules_widget_render.py:47-52",
+  "source": "file",
+  "defect": null,
+  "defect_class": null,
+  "normalization_ineligible": null,
+  "severity": "suggestion",
+  "verification_shortfall": null
+ },
+ {
+  "id": "VC-2",
+  "raw_verdict": "FAIL",
+  "verdict": "FAIL",
+  "normalized": false,
+  "evidence": "tests/unit/test_access_rules_widget_render.py:49 uses Path(os.environ.get('PLAYWRIGHT_BROWSERS_PATH') or default/'ms-playwright'). The first half of the claim holds: a set value is used as the cache root and no ms-playwright segment is appended. The 'every value Playwright accepts' half does not hold. Playwright documents PLAYWRIGHT_BROWSERS_PATH=0 as a special value meaning browsers are installed inside the playwright package (node_modules or site-packages .local-browsers) and is not a directory path. Here '0' becomes Path('0'), a relative directory, so the glob at line 51 matches nothing, CHROMIUM is None, and the render test is silently skipped even if Playwright's browsers are installed. Relative paths do work, since Playwright and glob both resolve them against the cwd. The 0 value is a documented input that a user can set without a code change. The effect is limited to a skipped test.",
+  "file_checked": "tests/unit/test_access_rules_widget_render.py:49",
+  "source": "file",
+  "defect": null,
+  "defect_class": null,
+  "normalization_ineligible": null,
+  "severity": "suggestion",
+  "verification_shortfall": null
+ },
+ {
+  "id": "VC-3",
+  "raw_verdict": "PASS",
+  "verdict": "PASS",
+  "normalized": false,
+  "evidence": "tests/unit/test_access_rules_widget_render.py:48-52: the cache is ~/Library/Caches/ms-playwright on darwin and ~/.cache/ms-playwright elsewhere, or PLAYWRIGHT_BROWSERS_PATH if set. The glob is chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell, and sorted(...)[-1] picks the last match. I did not run `playwright install` or inspect a real cache, so the layout below comes from my recollection of Playwright's layout, not from an artifact. Recent Playwright installs headless shells at chromium_headless_shell-<build>/chrome-headless-shell-linux64/chrome-headless-shell on Linux and chrome-headless-shell-mac-arm64/chrome-headless-shell (or mac-x64) on macOS, so both match the glob. Build numbers are currently 4 digits (e.g. 1187, 1200), so lexicographic order equals numeric order and the newest sorts last. This would break only if a build number reached 5 digits, or if digit counts were mixed. Older Playwright versions used chrome-linux/headless_shell, which the glob does not match. The code then falls through to None and the test skips, so nothing fails.",
+  "file_checked": "tests/unit/test_access_rules_widget_render.py:48-52",
+  "source": "file",
+  "defect": null,
+  "defect_class": null,
+  "normalization_ineligible": null,
+  "severity": "suggestion",
+  "verification_shortfall": null
+ },
+ {
+  "id": "VC-4",
+  "raw_verdict": "PASS",
+  "verdict": "PASS",
+  "normalized": false,
+  "evidence": "test_access_rules_widget_render.py:39-56 defines _chromium() (with per-platform cache default at line 48) and CHROMIUM = _chromium() at import time (line 55). tests/unit/test_memory_admin_widget_render.py:23 imports CHROMIUM from .test_access_rules_widget_render and line 25 uses pytestmark skipif(CHROMIUM is None, ...); line 233 launches it. So the resolution change applies to both files.",
+  "file_checked": "tests/unit/test_memory_admin_widget_render.py:23-25",
+  "source": "file",
+  "defect": null,
+  "defect_class": null,
+  "normalization_ineligible": null,
+  "severity": "suggestion",
+  "verification_shortfall": null
+ },
+ {
+  "id": "VC-5",
+  "raw_verdict": "FAIL",
+  "verdict": "FAIL",
+  "normalized": false,
+  "evidence": "tests/unit/test_access_rules_widget_render.py:47-49: the comment says the path is Playwright's override variable (PLAYWRIGHT_BROWSERS_PATH, correct) else the per-platform default. The code only distinguishes darwin (~/Library/Caches/ms-playwright) from everything else (~/.cache/ms-playwright). That is right for Linux and macOS. On Windows, Playwright's default is %USERPROFILE%\\AppData\\Local\\ms-playwright, so the code resolves a path that is not Playwright's cache. The glob pattern at line 50 also lacks the .exe suffix, so it would not match there anyway. 'The per-platform default' therefore does not hold for all platforms. The effect is only that the test is skipped on Windows, so this is a minor comment inaccuracy.",
+  "file_checked": "tests/unit/test_access_rules_widget_render.py:47-49",
+  "source": "file",
+  "defect": null,
+  "defect_class": null,
+  "normalization_ineligible": null,
+  "severity": "suggestion",
+  "verification_shortfall": null
+ }
+]
