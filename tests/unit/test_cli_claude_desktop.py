@@ -1709,6 +1709,19 @@ class TestMalformedExistingFiles:
         assert "is not valid UTF-8 text; refusing to overwrite." in _strip_ansi(result.stderr)
         assert sorted(p.name for p in base.iterdir()) == ["e", "x"]
 
+    def test_absent_dirs_lists_nothing_when_a_check_fails(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A stat error (EACCES on an unsearchable parent) must not escape
+        # before mkdir, which reports the problem as an InstallError.
+        from sqllens.installers import claude_desktop as installer_mod
+
+        def _denied(self: Path, *args: object, **kwargs: object) -> bool:
+            raise PermissionError(13, "Permission denied", str(self))
+
+        monkeypatch.setattr(installer_mod.Path, "exists", _denied)
+        assert installer_mod._absent_dirs(tmp_path / "a" / "b") == []
+
     def test_existing_toml_differs_through_dotdot_leaves_no_directory(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

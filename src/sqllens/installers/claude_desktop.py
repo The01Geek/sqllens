@@ -553,7 +553,8 @@ def run_install(
     if toml_changed and existing_toml is not None and not force:
         _remove_empty_dirs(absent_dirs)
         raise InstallError(
-            f"{toml_path} already exists with different content. Pass --force to overwrite."
+            f"{_shown_path(toml_path)} already exists with different content. "
+            "Pass --force to overwrite."
         )
     if toml_changed:
         try:
@@ -756,16 +757,17 @@ def _too_deep_message(path: Path) -> str:
 def _absent_dirs(working_dir: Path) -> list[Path]:
     """Return, deepest first, the directories ``mkdir(parents=True)`` may create.
 
-    Each candidate is resolved before its existence is checked, so a ``..``
-    step through an existing directory ("m/../e") names that directory and
-    is never listed. A path that cannot be resolved lists nothing, so no
-    directory is removed for it.
+    Each candidate is resolved before its existence is checked, so the
+    candidate "m/../e" resolves to the existing directory "e" and is never
+    listed. When a path cannot be resolved or checked (an ``OSError`` such as
+    a parent without search permission), nothing is listed and no directory
+    is removed; the ``mkdir`` that follows reports the problem.
     """
     try:
         resolved = [p.resolve() for p in (working_dir, *working_dir.parents)]
+        absent = {p for p in resolved if not p.exists()}
     except (OSError, RuntimeError):
         return []
-    absent = {p for p in resolved if not p.exists()}
     return sorted(absent, key=lambda p: len(p.parts), reverse=True)
 
 
