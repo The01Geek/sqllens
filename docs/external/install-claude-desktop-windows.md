@@ -68,7 +68,7 @@ Reopen Claude Desktop from the Start menu, then jump to [Verify the connection](
 
 - At the bottom right of the chat input, the MCP indicator should show the server name you configured (for example, `chinook`) with two tools: `query_database` and `list_data_sources`.
 - In a new chat, ask: *"Using sqllens, how many albums did AC/DC release in the chinook database?"* The expected answer is 2 albums. Docker Desktop must be running with the demo database started.
-- Approve the tool call when prompted. The first query takes 30 to 60 seconds because ChromaDB downloads roughly 80 MB of embedding model weights into `C:\Users\USERNAME\sqllens\chroma\`. Subsequent queries are fast.
+- Approve the tool call when prompted. The first query takes 30 to 60 seconds because, when it searches memory, ChromaDB downloads roughly 80 MB of embedding model weights into `C:\Users\USERNAME\.cache\chroma\onnx_models\`, unless that folder already holds them. Subsequent queries are fast.
 - A query writes no result files. If you find a `C:\Users\USERNAME\sqllens\<16-hex-chars>\` or `%LOCALAPPDATA%\Temp\sqllens\<16-hex-chars>\` directory with `query_results_*.csv` files, an earlier version of SQL Lens wrote them. You can delete them.
 
 ## Point at a real database
@@ -98,7 +98,7 @@ Keep the default `--read-only` unless you specifically need to allow writes.
 | SQL Lens does not appear in Claude Desktop's MCP list | Inspect `%APPDATA%\Claude\logs\mcp.log` for a JSON typo or a missing executable. |
 | The server connects, but every query reports access errors | Inspect `%APPDATA%\Claude\logs\mcp-server-sqllens.log`. A `[WinError 5] Access is denied` line on older SQL Lens versions meant per-query scratch files were being written under a non-writable directory; current builds write no scratch files, so upgrade SQL Lens if you still see this. |
 | A generic "An unexpected error occurred" message | Check the Anthropic API status at [status.anthropic.com](https://status.anthropic.com/), or look at the same per-server log for an unhandled exception. |
-| The first query hangs for a long time | ChromaDB is downloading embedding model weights on first run. Allow roughly a minute and confirm internet access to `huggingface.co`. |
+| The first query hangs for a long time | ChromaDB is downloading embedding model weights the first time the memory store embeds text. Allow roughly a minute and confirm internet access to `chroma-onnx-models.s3.amazonaws.com`. |
 
 ## Manual install
 

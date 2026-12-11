@@ -200,7 +200,7 @@ async def get_agent(cfg: Config) -> Agent:
     return agent
 ```
 
-Lazy singleton — first MCP call pays the construction cost (which on first ever run also pays the ~80 MB embedding-model download, unless `prime_agent` ran at HTTP startup; see [mcp-server/tools.md](../mcp-server/tools.md#eager-warmup-shares-the-request-path-singleton-issue-116)). Subsequent calls reuse it. The agent itself is reusable across requests; the `RequestContext` is built per-call inside each tool's `_impl`.
+Lazy singleton — first MCP call pays the construction cost, unless `prime_agent` already built the agent and opened its memory store at HTTP startup (see [mcp-server/tools.md](../mcp-server/tools.md#eager-warmup-shares-the-request-path-singleton-issue-116)). Neither the build nor the warm-up downloads the ~80 MB embedding model; that happens the first time the store embeds text, such as a query's memory search. Subsequent calls reuse it. The agent itself is reusable across requests; the `RequestContext` is built per-call inside each tool's `_impl`.
 
 `prime_agent` and `get_agent` are also re-exported from `tools/query_database.py` (`__all__`) so the HTTP transport's `_warmup` closure and existing tests that imported them from there continue to work.
 

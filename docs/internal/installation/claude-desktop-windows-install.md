@@ -67,7 +67,7 @@ See [claude-desktop-installer.md](claude-desktop-installer.md) for the installer
 
 - Bottom-right of the chat input → MCP indicator should show your configured server name (e.g. `chinook`) with 2 tools (`query_database`, `list_data_sources`).
 - New chat: *"Using sqllens, how many albums did AC/DC release in the chinook database?"* The expected answer is 2 albums.
-- Approve the tool call when prompted. **First query takes 30–60 seconds** — ChromaDB downloads ~80 MB of embedding model weights into `C:\Users\USERNAME\sqllens\chroma\`. Subsequent queries are fast.
+- Approve the tool call when prompted. **First query takes 30–60 seconds** — when it searches memory, ChromaDB downloads ~80 MB of embedding model weights into `C:\Users\USERNAME\.cache\chroma\onnx_models\`, unless that folder already holds them. Subsequent queries are fast.
 - A query writes no result files. A `C:\Users\USERNAME\sqllens\<16-hex-chars>\` or `%LOCALAPPDATA%\Temp\sqllens\<16-hex-chars>\` directory holding `query_results_*.csv` is left over from an earlier version and can be deleted.
 
 Expected answer: 2 albums.
@@ -93,7 +93,7 @@ This regenerates `sqllens.toml`, regenerates the `.cmd`, and replaces the `mcpSe
 | `sqllens` doesn't appear in Claude Desktop's MCP list | `%APPDATA%\Claude\logs\mcp.log` — JSON typo or missing executable |
 | Server connects, but every query says "experiencing access issues" / "database permissions" | `%APPDATA%\Claude\logs\mcp-server-sqllens.log` — look for `[WinError 5] Access is denied`. Means the generated `.cmd` launcher isn't being invoked (check that `mcpServers[<name>].command` points at `run-sqllens.cmd`, not `sqllens.exe`). |
 | Generic "An unexpected error occurred while processing your message" | Anthropic API hiccup (check status.anthropic.com), or the server raised an unhandled exception. Same per-server log. |
-| First query hangs forever | ChromaDB downloading embeddings on first run. Allow ~80 MB / a minute. Confirm internet access to `huggingface.co`. |
+| First query hangs forever | ChromaDB is downloading the embedding model the first time the memory store embeds text. Allow ~80 MB / a minute. Confirm internet access to `chroma-onnx-models.s3.amazonaws.com`. |
 | Installer says `Claude Desktop config not found at …` | Claude Desktop hasn't been launched once yet (it creates the file on first run), or it's installed somewhere unusual. Launch Claude Desktop once, or pass `--config-path` to point at the right file. |
 | Installer says `<path>\sqllens.toml already exists with different content` | A previous install or hand-edit diverged. Inspect the file, then pass `--force` to overwrite or move it out of the way. |
 | Installer says `'sqllens' was not found on PATH; using 'python -m sqllens' fallback` | `pip install` worked but its `Scripts\` directory isn't on PATH for the user running the installer. The fallback works fine but a new PowerShell session usually fixes the underlying PATH. |

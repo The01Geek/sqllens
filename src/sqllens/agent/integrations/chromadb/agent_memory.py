@@ -52,8 +52,8 @@ class ChromaAgentMemory(AgentMemory):
 
     Key Features:
     - Persistent storage: All memories are automatically saved to disk
-    - Efficient retrieval: Existing collections are loaded without re-initializing
-      embedding functions, avoiding unnecessary model downloads
+    - Efficient retrieval: Existing collections are loaded without passing an
+      embedding function
     - Flexible embedding: Supports custom embedding functions or uses ChromaDB's
       default embedding function
 
@@ -66,11 +66,9 @@ class ChromaAgentMemory(AgentMemory):
                         can share the same persist_directory with different
                         collection names.
         embedding_function: Optional custom embedding function. If not provided,
-                           ChromaDB's DefaultEmbeddingFunction is used (requires
-                           internet connection on first use to download the model).
-                           Once a collection is created, subsequent application
-                           restarts will retrieve the existing collection without
-                           re-downloading the model.
+                           ChromaDB's DefaultEmbeddingFunction is used, which
+                           downloads its model the first time the store embeds
+                           text (see the Note below).
         track_usage: Whether retrieval updates stored hit counters and timestamps.
         group_scope: Returns the memory groups the current request may read;
                     searches then return only untagged records and records
@@ -95,7 +93,9 @@ class ChromaAgentMemory(AgentMemory):
         ... )
 
     Note:
-        The default embedding function downloads an ONNX model (~80MB) on first use.
+        The default embedding function downloads an ONNX model (~80MB) from
+        chroma-onnx-models.s3.amazonaws.com into ~/.cache/chroma/onnx_models the
+        first time the store embeds text, unless that directory already holds it.
         For air-gapped or offline environments, pre-download the model or provide
         a custom embedding function.
 
@@ -196,7 +196,6 @@ class ChromaAgentMemory(AgentMemory):
             client = self._get_client()
             try:
                 # Try to get existing collection first
-                # Don't pass embedding_function here to avoid re-instantiating/downloading it
                 # For existing collections, ChromaDB uses the stored embedding function configuration
                 self._collection = client.get_collection(name=self.collection_name)
             except NotFoundError:
@@ -353,6 +352,19 @@ class ChromaAgentMemory(AgentMemory):
             return search_results
 
         return await asyncio.get_event_loop().run_in_executor(self._executor, _search)
+
+    async def open_store(self) -> None:
+        """Open the client and collection, creating the collection when absent.
+
+        Reads at most one record, ids only, so the cost does not grow with the
+        store. Writes no record and never calls the embedding function, so it
+        does not download the embedding model.
+        """
+
+        def _open():
+            self._get_collection().get(limit=1, include=[])
+
+        await asyncio.get_event_loop().run_in_executor(self._executor, _open)
 
     async def get_recent_memories(
         self, context: ToolContext, limit: int = 10

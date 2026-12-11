@@ -67,12 +67,13 @@ READYZ_PATH = "/readyz"
 Returns ``503`` until the lifespan startup sequence finishes, then ``200``.
 That sequence is: session manager up, then a best-effort eager warmup that
 calls ``tools.query_database.prime_agent`` to build *the* request-path
-agent singleton (DB connect, ChromaDB open, agent wiring, ~80 MB
-embedding-model download) so the first ``query_database`` call reuses it
-instead of paying cold start. Readiness latches after the warmup *attempt*
-regardless of outcome: a failed warmup is logged and the server still boots
-(the first query rebuilds), so ``/readyz=200`` attests "startup finished
-and the server can serve", not "warmup succeeded". Short-circuited in
+agent singleton and open its memory store, so the first ``query_database``
+call reuses both. Readiness latches after the warmup *attempt* regardless of
+outcome: a failed warmup is logged and the server still boots (the first
+query retries), so ``/readyz=200`` attests "startup finished and the server
+can serve", not "warmup succeeded" — not that the store opened, and not that
+the embedding model is on disk. The model downloads the first time the store
+embeds text, such as a query's memory search. Short-circuited in
 ``_PathNormalizer`` next to ``HEALTHZ_PATH`` — ahead of ``_AuthMiddleware``
 (orchestrators need no ``Authorization``) but *behind* ``TrustedHostMiddleware``
 so a disallowed ``Host`` cannot fingerprint readiness state from a
@@ -540,11 +541,10 @@ class _SessionManagerLifespan:
                     try:
                         await self.on_startup()
                     except Exception as exc:
-                        # Best-effort: a failed warmup (bad API key, DB
-                        # unreachable, ChromaDB open error, embedding-model
-                        # download failure) must not stop the server from
-                        # booting — the request path retries the build on the
-                        # first query and surfaces a clean MCP error there.
+                        # Best-effort: a failed warmup (an agent build error or
+                        # a ChromaDB open error) must not stop the server from
+                        # booting — the request path retries on the first
+                        # query and surfaces a clean MCP error there.
                         # Log the full traceback for operators. BaseException
                         # (asyncio.CancelledError on lifespan-task
                         # cancellation, KeyboardInterrupt, SystemExit) is
@@ -742,7 +742,7 @@ async def _send_health(send: Send) -> None:
 
 
 async def _send_readiness(send: Send, ready: bool) -> None:
-    # 200 {"status":"ready"} once agent warmup completed, else 503
+    # 200 {"status":"ready"} once the warmup attempt finished, else 503
     # {"status":"not ready"}. Compact separators mirror _send_health so
     # orchestrator probes can match on the literal body bytes.
     status, payload = (200, "ready") if ready else (503, "not ready")

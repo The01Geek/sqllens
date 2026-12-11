@@ -1252,8 +1252,8 @@ def test_lifespan_startup_hook_failure_does_not_block_boot(
 ) -> None:
     """#116: a failed warmup is logged but startup still acks ``complete``.
 
-    The warmup is best-effort — a bad API key / unreachable DB must not stop
-    the server from booting; the request path rebuilds on first query. A
+    The warmup is best-effort — a failed agent build or memory-store open must
+    not stop the server from booting; the request path rebuilds on first query. A
     failed hook must therefore NOT downgrade the ack to ``startup.failed``.
     """
     sm = _FakeSessionManager()
@@ -1441,9 +1441,8 @@ def test_build_asgi_app_warmup_primes_singleton_with_closed_over_cfg(
 
     def fake_build_agent(c: Config):
         builds.append(c)
-        # A real agent-shaped stub: prime_agent now also runs _warm_memory,
-        # which touches agent.agent_memory.get_recent_memories to force the
-        # boot-time cold start. StubAgent carries a StubAgentMemory.
+        # prime_agent also runs _warm_memory, which calls
+        # agent.agent_memory.open_store(); StubAgent carries a StubAgentMemory.
         return StubAgent()
 
     monkeypatch.setattr(agent_module, "build_agent", fake_build_agent)
@@ -1457,4 +1456,4 @@ def test_build_asgi_app_warmup_primes_singleton_with_closed_over_cfg(
     assert agent_module._AGENT_STATE[1] is cfg
     # The boot-time warm step ran against the primed singleton's memory.
     primed_agent = agent_module._AGENT_STATE[0]
-    assert len(primed_agent.agent_memory.get_recent_memories_calls) == 1
+    assert primed_agent.agent_memory.open_store_calls == 1

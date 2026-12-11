@@ -12,9 +12,8 @@ The probes are side-effect-light by design — except ``probe_memory``, which
 necessarily writes to disk: it creates the persist dir (and any missing
 parents) and touches then removes a sentinel file to confirm writability,
 since ``os.access`` alone gives wrong answers under EUID/ACL setups; an
-existing ``chroma.sqlite3`` is opened for writing but left unchanged. Even
-``probe_memory`` avoids opening a Chroma collection so the ~80 MB embedding
-download stays lazy. The remaining probes are non-mutating: open and
+existing ``chroma.sqlite3`` is opened for writing but left unchanged.
+``probe_memory`` does not open a Chroma collection. The remaining probes are non-mutating: open and
 immediately close a connection (no query, except the rule-set catalog check
 when a rule-set file is configured and, while ``[[rls]]`` rules or a rule-set
 file are configured, one loadable-function lookup, which reports a check that
@@ -223,9 +222,7 @@ def probe_memory(cfg: Config) -> None:
     already holds ``chroma.sqlite3``, also opens it for writing (``r+b``,
     nothing written), because Chroma (observed on 1.5.9) cannot open a store
     whose database file this process cannot write, even to read it. Segment
-    directories are not checked. Does **not** open a Chroma collection (that
-    would trigger the ~80 MB embedding model download, which stays lazy by
-    design).
+    directories are not checked. Does **not** open a Chroma collection.
 
     Must run before this process opens the store: on unix, closing any
     descriptor on ``chroma.sqlite3`` drops every SQLite lock the process

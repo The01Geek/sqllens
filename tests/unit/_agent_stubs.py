@@ -211,29 +211,25 @@ def make_chart(
 
 
 class StubAgentMemory(AgentMemory):
-    """Minimal ``AgentMemory`` recording the boot-time warm touch.
+    """Minimal ``AgentMemory`` recording the boot-time store open.
 
-    ``prime_agent`` builds a real ``ToolContext`` (pydantic-validated:
-    ``agent_memory`` must be an ``AgentMemory`` instance) and calls
-    ``agent.agent_memory.get_recent_memories(...)`` to force the otherwise-
-    lazy ChromaDB open + ~80 MB embedding-model download at server boot.
-    Subclassing the real ABC keeps that ``ToolContext`` construction valid
-    while substituting the Chroma backend (which would download the model).
-    Tests assert the touch happened (or made it raise) via
-    ``get_recent_memories_calls`` / ``raise_exc``. Every other abstract
-    method raises ``NotImplementedError`` — the warm path uses only
-    ``get_recent_memories``, so an unexpected call is a loud test bug.
+    ``prime_agent`` calls ``agent.agent_memory.open_store()``. Tests assert the
+    open happened (or made it raise) via ``open_store_calls`` / ``raise_exc``.
+    Every abstract method raises ``NotImplementedError`` — the warm path uses
+    only ``open_store``, so an unexpected call is a loud test bug.
     """
 
     def __init__(self, *, raise_exc: BaseException | None = None) -> None:
         self._raise_exc = raise_exc
-        self.get_recent_memories_calls: list[tuple[Any, int]] = []
+        self.open_store_calls = 0
 
-    async def get_recent_memories(self, context: Any, limit: int = 10) -> list[Any]:
-        self.get_recent_memories_calls.append((context, limit))
+    async def open_store(self) -> None:
+        self.open_store_calls += 1
         if self._raise_exc is not None:
             raise self._raise_exc
-        return []
+
+    async def get_recent_memories(self, *args: Any, **kwargs: Any) -> list[Any]:
+        raise NotImplementedError("StubAgentMemory: warm path only")
 
     async def save_tool_usage(self, *args: Any, **kwargs: Any) -> None:
         raise NotImplementedError("StubAgentMemory: warm path only")
@@ -264,8 +260,8 @@ class StubAgent:
     """Agent-shaped stub whose ``send_message`` yields a configurable stream.
 
     The implementation under test touches ``agent.send_message(...)`` (request
-    path) and ``agent.agent_memory.get_recent_memories(...)`` (the boot-time
-    warm step in ``prime_agent``), so this stub mirrors both surfaces without
+    path) and ``agent.agent_memory.open_store()`` (the boot-time warm step in
+    ``prime_agent``), so this stub mirrors both surfaces without
     depending on any agent internals.
 
     ``conversation_store`` and ``user_resolver`` mirror the two attributes the

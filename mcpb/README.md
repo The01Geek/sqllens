@@ -38,5 +38,5 @@ Drag the `.mcpb` matching your platform onto Claude Desktop. It'll prompt for th
 ## Caveats
 
 - **Python 3.11+ required on the host.** True zero-deps bundling (shipping CPython inside the `.mcpb`) is a follow-up. macOS users typically have a system Python; Windows users may need to install one.
-- **Network access.** First run downloads ONNX models for ChromaDB. Allow the process to reach `huggingface.co`.
+- **Network access.** The first time the memory store embeds text (a query's memory search), ChromaDB downloads its ~80 MB ONNX embedding model into `~/.cache/chroma/onnx_models`, unless that directory already holds it. Allow the process to reach `chroma-onnx-models.s3.amazonaws.com`.
 - **Single database per bundle.** This matches the rest of SQL Lens — to query multiple DBs, install multiple bundles with different display names.

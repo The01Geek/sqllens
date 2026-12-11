@@ -127,7 +127,7 @@ The Claude Desktop installer ([src/sqllens/installers/claude_desktop.py](../../.
 
 ## What lives on disk
 
-`persist_dir` ends up containing a Chroma duckdb-or-sqlite store plus the embedding model files. **First use downloads ~80 MB of embedding model weights** (Chroma's default sentence-transformer) — this is the most common "why is the first query slow / blocked" cause. The download happens inside the Chroma client's constructor on first read/write.
+`persist_dir` ends up containing a Chroma duckdb-or-sqlite store. The embedding model is not stored there. **The first time the store embeds text, Chroma's default embedding function (an ONNX MiniLM model) downloads ~80 MB of model weights** from `chroma-onnx-models.s3.amazonaws.com` into the user's home cache directory (`~/.cache/chroma/onnx_models` in chromadb 1.5.9), unless that directory already holds them — this is the most common "why is the first query slow / blocked" cause. Saving a memory or a query's memory search embeds text; creating the client, constructing the store, opening or creating a collection, and reading records do not.
 
 The directory is anchored under `/chroma/` in `.gitignore` (note the leading slash — see AGENTS.md "Gotchas" for the lesson behind that anchoring). If you need a clean memory, delete the directory; it'll be rebuilt on next run.
 
@@ -241,7 +241,7 @@ sqllens verify-memory PATH [--format json|csv] [--fail-under PCT] [-c CONFIG]
                        [--rule-set NAME --user ID [--account ID]]
 ```
 
-`import-memory` exit codes: `2` for a config-load error (consistent with `serve`/`validate`), `1` for a bad `--format`, an unreadable file, an invalid bundle, a store/import failure, or any per-item import error in the report. `--clear` prompts for confirmation (`typer.confirm(..., abort=True)`) unless combined with `--dry-run`. If a `--clear` import fails *after* the store was constructed, the error message states the collection may now be empty/partial (the wipe already ran). Store/import errors carry the standard "embedding model downloads on first use (~80 MB); check persist_dir" hint. **The CLI commands work regardless of `allow_import`** — that flag only gates the MCP tool.
+`import-memory` exit codes: `2` for a config-load error (consistent with `serve`/`validate`), `1` for a bad `--format`, an unreadable file, an invalid bundle, a store/import failure, or any per-item import error in the report. `--clear` prompts for confirmation (`typer.confirm(..., abort=True)`) unless combined with `--dry-run`. If a `--clear` import fails *after* the store was constructed, the error message states the collection may now be empty/partial (the wipe already ran). A store-construction error carries a "check the configured persist_dir is writable" hint; an import error's hint also names the embedding-model download (~80 MB, from `chroma-onnx-models.s3.amazonaws.com` into `~/.cache/chroma/onnx_models` the first time the store embeds text). **The CLI commands work regardless of `allow_import`** — that flag only gates the MCP tool.
 
 ### Verifying an import (`verify-memory`)
 
