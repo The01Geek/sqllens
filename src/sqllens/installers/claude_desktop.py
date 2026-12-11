@@ -352,7 +352,13 @@ def validate_toml(toml_path: Path, *, api_key: str) -> None:
 
 
 def _reject_symlink(path: Path) -> None:
-    if path.is_symlink():
+    # Path.is_symlink re-raises errors such as EACCES on some Pythons (3.11 and
+    # 3.12 among them); unwrapped, they reach the CLI's exit-2 backstop.
+    try:
+        is_link = path.is_symlink()
+    except OSError as exc:
+        raise InstallError(f"Could not check {_shown_path(path)} for a symlink: {exc}") from exc
+    if is_link:
         raise InstallError(f"Refusing symlink destination: {_shown_path(path)}")
 
 
@@ -680,10 +686,10 @@ def _read_existing_config(path: Path) -> dict[str, Any]:
 
     Each refusal listed here is an `InstallError`, so the CLI prints it on its
     user-friendly exit-1 channel rather than the generic "file an issue"
-    backstop: a symlinked path; a missing file ("install Claude Desktop or
-    pass --config-path"); another `OSError` from reading the file ("Could not
-    read"); text that is not UTF-8; a JSON syntax error; a number with more digits
-    than the interpreter converts; JSON nested deeper than `MAX_CONFIG_DEPTH`
+    backstop: a symlinked path, or an `OSError` from checking for one; a
+    missing file ("install Claude Desktop or pass --config-path"); another
+    `OSError` from reading the file ("Could not read"); text that is not UTF-8;
+    a JSON syntax error; a number with more digits than the interpreter converts; JSON nested deeper than `MAX_CONFIG_DEPTH`
     levels or too deep for `json.loads`; and a top-level value that is not an
     object. Each message names the path.
     """
