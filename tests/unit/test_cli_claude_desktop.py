@@ -1613,6 +1613,59 @@ class TestMalformedExistingFiles:
         assert sorted(p.name for p in cfg.parent.iterdir()) == [cfg.name]
         assert sorted(p.name for p in workdir.iterdir()) == ["sqllens.toml"]
 
+    def test_bracketed_path_printed_verbatim(self, tmp_path: Path) -> None:
+        # A path segment such as "[dev]" is Rich markup unless escaped; the
+        # refusal must still name the path as written.
+        cfg = tmp_path / "[dev]" / "claude_desktop_config.json"
+        cfg.parent.mkdir()
+        raw = b'{"theme": "caf\xe9"}'
+        cfg.write_bytes(raw)
+        workdir = tmp_path / "workdir"
+        result = self._install(cfg, workdir)
+        self._assert_refused(
+            result, f"{cfg} is not valid UTF-8 text; refusing to overwrite."
+        )
+        self._assert_nothing_written(cfg, raw, workdir)
+
+    def test_newline_in_path_keeps_message_one_line(self, tmp_path: Path) -> None:
+        cfg = tmp_path / "a\nb" / "claude_desktop_config.json"
+        try:
+            cfg.parent.mkdir()
+        except OSError:
+            pytest.skip("this filesystem does not allow a newline in a file name")
+        raw = ('{"a": ' + _over_long_integer() + "}").encode()
+        cfg.write_bytes(raw)
+        workdir = tmp_path / "workdir"
+        result = self._install(cfg, workdir, "--dry-run")
+        shown = str(cfg).replace("\n", "\\n")
+        self._assert_refused(
+            result,
+            f"{shown} holds a number with too many digits to parse; refusing to overwrite.",
+        )
+        self._assert_nothing_written(cfg, raw, workdir)
+
+    @pytest.mark.parametrize(
+        "raw, expected",
+        [
+            ("{}".encode("utf-16"), "is not valid UTF-8 text"),
+            (_nested_config_objects(65).encode(), "is nested more than 64 levels deep"),
+        ],
+        ids=["not-utf8", "too-deep"],
+    )
+    def test_reader_escapes_control_characters_in_path(
+        self, tmp_path: Path, raw: bytes, expected: str
+    ) -> None:
+        from sqllens.installers.claude_desktop import InstallError, _read_existing_config
+
+        cfg = tmp_path / "a\tb" / "claude_desktop_config.json"
+        cfg.parent.mkdir()
+        cfg.write_bytes(raw)
+        with pytest.raises(InstallError) as excinfo:
+            _read_existing_config(cfg)
+        message = str(excinfo.value)
+        assert "\t" not in message
+        assert message.startswith(str(cfg).replace("\t", "\\t") + " " + expected)
+
     def test_config_syntax_error_keeps_existing_message(self, tmp_path: Path) -> None:
         cfg = tmp_path / "claude_desktop_config.json"
         cfg.write_text("{ not json", encoding="utf-8")
