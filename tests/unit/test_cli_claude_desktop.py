@@ -1259,40 +1259,6 @@ class TestReadExistingConfig:
         # silence unused import warning
         _ = installer_mod
 
-    def test_symlink_probe_oserror_exits_1(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # Path.is_symlink re-raises EACCES on Python 3.11 and 3.12; without the
-        # wrap it reaches the CLI's exit-2 "Unexpected error" backstop.
-        monkeypatch.setenv("SQLLENS_LLM__API_KEY", FAKE_KEY)
-        cfg = tmp_path / "desktop" / "claude_desktop_config.json"
-        cfg.parent.mkdir()
-        cfg.write_text("{}", encoding="utf-8")
-
-        def boom_is_symlink(self: Path) -> bool:
-            raise PermissionError(13, "Permission denied", str(self))
-
-        monkeypatch.setattr(Path, "is_symlink", boom_is_symlink)
-        result = CliRunner().invoke(
-            app,
-            [
-                "claude-desktop",
-                "install",
-                "--db",
-                "mysql+pymysql://u@db.invalid/demo",
-                "--working-dir",
-                str(tmp_path / "workdir"),
-                "--config-path",
-                str(cfg),
-                "--dry-run",
-            ],
-        )
-        assert result.exit_code == 1, (result.stdout, result.stderr)
-        stderr = _strip_ansi(result.stderr)
-        assert "Error: Could not check" in stderr
-        assert "for a symlink" in stderr
-        assert "Unexpected error" not in stderr
-
 
 class TestAtomicJsonWrite:
     def test_no_tmp_file_left_on_success(

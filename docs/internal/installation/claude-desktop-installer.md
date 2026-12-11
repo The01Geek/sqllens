@@ -24,14 +24,13 @@ If TOML validation fails the TOML write is reverted and the JSON is left untouch
 
 ## Reading the existing files
 
-Two readers decode files that are already on disk. Each refusal listed below is an `InstallError`, which the CLI prints as `Error: <message>` with exit code 1 rather than through the exit-2 `Unexpected error:` backstop. Each message is fixed text that names the file's path and contains none of Python's own exception text, except the `is not valid JSON`, `Could not read` and `Could not check … for a symlink` messages, which append the cause. In every message below, `_shown_path` escapes every character `str.isprintable` rejects (a newline prints as `\n`, a no-break space as `\xa0`; a backslash is left as is), so the message stays one line; and the CLI escapes Rich markup in every `InstallError` it prints, so a path segment such as `[dev]` appears as written.
+Two readers decode files that are already on disk. Each refusal listed below is an `InstallError`, which the CLI prints as `Error: <message>` with exit code 1 rather than through the exit-2 `Unexpected error:` backstop. Each message is fixed text that names the file's path and contains none of Python's own exception text, except the `is not valid JSON` and `Could not read` messages, which append the cause. In every message below, `_shown_path` escapes every character `str.isprintable` rejects (a newline prints as `\n`, a no-break space as `\xa0`; a backslash is left as is), so the message stays one line; and the CLI escapes Rich markup in every `InstallError` it prints, so a path segment such as `[dev]` appears as written.
 
 `_read_existing_config` reads `claude_desktop_config.json` on a real run and on `--dry-run` (a dry run skips it only when the file does not exist), before anything is written. It refuses, in this order:
 
 | Input | Message |
 |---|---|
 | A symlinked path | the symlink refusal from `_reject_symlink` |
-| An `OSError` from checking whether the path is a symlink (`Path.is_symlink` re-raises one such as `EACCES` on Python 3.11 and 3.12) | `Could not check <path> for a symlink: <cause>`, from `_reject_symlink`, which every symlink check in `run_install` uses |
 | A missing file | `Claude Desktop config not found at <path>; install Claude Desktop or pass --config-path.` |
 | Another `OSError` on read | `Could not read <path>: <cause>` |
 | Bytes that are not UTF-8 (`UnicodeDecodeError`) | `<path> is not valid UTF-8 text; refusing to overwrite.` |
