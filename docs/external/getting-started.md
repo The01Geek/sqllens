@@ -59,7 +59,7 @@ When prompted, approve the tool call. The expected answer is 2 albums.
 
 The first query that searches memory downloads roughly 80 MB of embedding model weights from `chroma-onnx-models.s3.amazonaws.com` into your home cache directory (`~/.cache/chroma/onnx_models`), unless that directory already holds them, so that first answer can take 30 to 60 seconds. This happens in both stdio mode (the recommended setup for Claude Desktop on macOS) and HTTP mode. Over HTTP, `sqllens serve` builds the agent and opens the memory store while starting up, but it does not download the model then. Subsequent queries are fast.
 
-Note: A slow startup or first query never blocks the server from accepting requests. If the warm-up cannot finish (for example, the memory store cannot be opened), SQL Lens still starts and retries the next time you ask a question.
+Note: A slow first query does not stop the server from accepting other requests. Over HTTP, the server starts accepting requests once the warm-up finishes. If the warm-up fails (for example, the memory store cannot be opened), SQL Lens still starts and retries the next time you ask a question.
 
 Note: A question that is waiting on the AI service or on your database does not stop the server from accepting other requests. A request can still wait in two cases. A second question in the same conversation waits until the first one has been answered. And while the optional `import_memory` tool or one of the memory-administration tools runs (see [Managing memory](managing-memory.md)), other requests can briefly wait.
 
@@ -93,7 +93,7 @@ Note: Conversations are kept in memory only and are cleared when the server rest
 
 ## 5. Switch to your own database
 
-SQL Lens needs a MySQL 8.0+ server. Edit `sqllens.toml` and replace the value of `database.url` with your own connection string. Quit and relaunch your assistant. SQL Lens connects to the new database during start-up (over HTTP) or on the first question (in stdio mode), so expect the same short one-time delay described in step 4 when you point it at a new database.
+SQL Lens needs a MySQL 8.0+ server. Edit `sqllens.toml` and replace the value of `database.url` with your own connection string. Quit and relaunch your assistant.
 
 Keep `read_only = true` unless you specifically need to allow writes.
 

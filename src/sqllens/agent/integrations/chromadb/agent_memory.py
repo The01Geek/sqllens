@@ -52,7 +52,7 @@ class ChromaAgentMemory(AgentMemory):
 
     Key Features:
     - Persistent storage: All memories are automatically saved to disk
-    - Efficient retrieval: Existing collections are loaded without passing an
+    - Stored configuration: Existing collections are loaded without passing an
       embedding function
     - Flexible embedding: Supports custom embedding functions or uses ChromaDB's
       default embedding function
