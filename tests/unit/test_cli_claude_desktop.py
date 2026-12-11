@@ -1666,6 +1666,29 @@ class TestMalformedExistingFiles:
         assert "\t" not in message
         assert message.startswith(str(cfg).replace("\t", "\\t") + " " + expected)
 
+    def test_toml_refusal_through_dotdot_working_dir_leaves_no_directory(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # "missing/../x" reaches x/sqllens.toml only after mkdir creates
+        # "missing"; the refusal must remove it again.
+        cfg = tmp_path / "desktop" / "claude_desktop_config.json"
+        cfg.parent.mkdir()
+        original_cfg = b'{"preferences": {}}'
+        cfg.write_bytes(original_cfg)
+        base = tmp_path / "base"
+        (base / "x").mkdir(parents=True)
+        toml = base / "x" / "sqllens.toml"
+        original_toml = b'name = "caf\xe9"\n'
+        toml.write_bytes(original_toml)
+        monkeypatch.chdir(base)
+        result = self._install(cfg, Path("missing/../x"))
+        assert result.exit_code == 1, (result.stdout, result.stderr)
+        assert "is not valid UTF-8 text; refusing to overwrite." in _strip_ansi(result.stderr)
+        assert sorted(p.name for p in base.iterdir()) == ["x"]
+        assert sorted(p.name for p in (base / "x").iterdir()) == ["sqllens.toml"]
+        assert toml.read_bytes() == original_toml
+        assert cfg.read_bytes() == original_cfg
+
     def test_symlink_refusal_escapes_control_characters_in_path(self, tmp_path: Path) -> None:
         from sqllens.installers.claude_desktop import InstallError, _read_existing_config
 

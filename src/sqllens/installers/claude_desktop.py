@@ -532,6 +532,9 @@ def run_install(
             args_prefix=tuple(invocation.args_prefix),
         )
 
+    absent_dirs = [
+        p for p in (options.working_dir, *options.working_dir.parents) if not p.exists()
+    ]
     try:
         options.working_dir.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
@@ -539,7 +542,13 @@ def run_install(
             f"Could not create working directory {options.working_dir}: {exc}"
         ) from exc
 
-    existing_toml = _read_text_or_none(toml_path)
+    try:
+        existing_toml = _read_text_or_none(toml_path)
+    except InstallError:
+        # A working dir such as "missing/../x" reaches an existing sqllens.toml
+        # only once mkdir has created "missing"; a refusal must leave nothing.
+        _remove_empty_dirs(absent_dirs)
+        raise
     toml_changed = existing_toml != toml_content
     if toml_changed and existing_toml is not None and not force:
         raise InstallError(
@@ -741,6 +750,20 @@ def _too_deep_message(path: Path) -> str:
         f"{_shown_path(path)} is nested more than {MAX_CONFIG_DEPTH} levels deep; "
         "refusing to overwrite."
     )
+
+
+def _remove_empty_dirs(dirs: list[Path]) -> None:
+    """Best-effort removal of directories this run created, deepest first.
+
+    ``rmdir`` removes only an empty directory, so a directory holding the
+    refused file (or anything else) is left alone; the caller is already
+    raising the refusal, which a failed removal must not replace.
+    """
+    for directory in dirs:
+        try:
+            directory.rmdir()
+        except OSError:
+            continue
 
 
 def _read_bytes_or_none(path: Path) -> bytes | None:
