@@ -151,7 +151,7 @@ What was dropped, and why we might regret it:
 - **One database per process.** Multi-tenancy is explicitly out of scope (see [AGENTS.md](../../../AGENTS.md) "What not to add"). If you need many, run many servers.
 - **Two transports:** stdio (default; one client per process) and HTTP (Streamable HTTP, multiplexed via MCPServer session manager).
 - **State that survives restarts:** the ChromaDB collection on disk (default `./chroma/`). Everything else is recomputed.
-- **State that does *not* survive restarts:** the agent singleton in `tools/_agent.py` — first call rebuilds it, which pays for the embedding model download on first run if no `chroma/` exists yet.
+- **State that does *not* survive restarts:** the agent singleton in `tools/_agent.py` — first call rebuilds it. The embedding model is cached outside `persist_dir`, in `~/.cache/chroma/onnx_models`, so a restart does not download it again; it downloads only the first time the store embeds text on a host whose cache does not hold it.
 
 ## Where to go next
 

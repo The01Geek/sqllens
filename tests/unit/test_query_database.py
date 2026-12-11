@@ -7,7 +7,7 @@ These tests pin the tool wrapper's behavior around the lazy-built ``_AGENT_STATE
 singleton: when it builds, when it reuses, when it surfaces errors, and how
 it cleans up the underlying ``send_message`` async generator. The agent
 itself is stubbed via ``agent_stub_factory`` (see ``tests/unit/conftest.py``)
-so no LLM key or ChromaDB download is required.
+so no LLM key or real memory store is required.
 """
 
 from __future__ import annotations
@@ -91,7 +91,7 @@ async def test_changed_cfg_warns_and_does_not_rebuild(
 ) -> None:
     """C-3: a second call with a different ``Config`` warns explicitly.
 
-    The agent is still built exactly once (no wasted ~80 MB download), but
+    The agent is still built exactly once (no second object graph), but
     the mismatch is no longer *silent* — the wrong-config caller gets an
     explicit ``logger.warning`` instead of being served by the original
     agent with no signal. This replaces the old behavior-pinning test that
@@ -802,11 +802,10 @@ async def test_prime_agent_primes_request_path_singleton(
     *second* agent that the request path discarded — ``prime_agent`` must
     populate the process-wide ``_AGENT_STATE`` so a subsequent
     ``query_database_impl`` reuses it (``build_agent`` runs exactly once
-    across both). (b) The substantive #116 goal: the ~80 MB embedding-model
-    download / ChromaDB open must be forced *at warmup*, not lazily on the
-    first query — ``build_agent`` alone only wires objects. This asserts the
-    boot-time memory touch landed on the *same* memory object the request
-    path serves, pinning the regression where the warm step is dropped.
+    across both). (b) The warm-up opens the memory store — ``build_agent``
+    alone only wires objects. This asserts the boot-time store open landed on
+    the *same* memory object the request path serves, pinning the regression
+    where the warm step is dropped.
     """
     cfg = build_test_config(persist_dir=tmp_path / "chroma")
     builds: list[Config] = []
@@ -822,19 +821,15 @@ async def test_prime_agent_primes_request_path_singleton(
     assert len(builds) == 1
     primed_agent, primed_cfg = agent_module._AGENT_STATE
     assert primed_cfg is cfg
-    # (b): the warm step forced the lazy memory materialization at boot. A
-    # regression that drops ``_warm_memory`` from ``prime_agent`` leaves this
-    # empty (the embedding-model download would then relapse onto the first
-    # query — exactly the #116 defect).
-    assert len(primed_agent.agent_memory.get_recent_memories_calls) == 1
+    # (b): a regression that drops ``_warm_memory`` from ``prime_agent``
+    # leaves this at zero.
+    assert primed_agent.agent_memory.open_store_calls == 1
 
     result = await query_database_impl(cfg, "q")
 
     assert len(builds) == 1  # request path reused the warmup's agent
     assert agent_module._AGENT_STATE[0] is primed_agent
-    # The memory the warm touch hit IS the one the request path serves — the
-    # warmed embedding model is resident for the first real query, not
-    # downloaded by it.
+    # The memory the warm-up opened IS the one the request path serves.
     assert agent_module._AGENT_STATE[0].agent_memory is (
         primed_agent.agent_memory
     )
@@ -942,30 +937,30 @@ async def test_prime_agent_propagates_warm_memory_failure(
 ) -> None:
     """A failed boot-time memory warm propagates but leaves the agent cached.
 
-    ``prime_agent`` builds the agent (succeeds) then forces the lazy ChromaDB
-    open / embedding-model download via ``_warm_memory``. If that touch fails
-    (e.g. offline, can't download the model), the failure must propagate so
-    the HTTP lifespan can log-and-continue — but ``_AGENT_STATE`` stays
-    populated (the agent itself built fine), so the request path still serves
-    and simply re-attempts the lazy materialization itself.
+    ``prime_agent`` builds the agent (succeeds) then opens the memory store
+    via ``_warm_memory``. If that open fails (e.g. an unwritable
+    ``persist_dir``), the failure must propagate so the HTTP lifespan can
+    log-and-continue — but ``_AGENT_STATE`` stays populated (the agent itself
+    built fine), so the request path still serves and re-attempts the lazy
+    store open itself.
     """
     cfg = build_test_config(persist_dir=tmp_path / "chroma")
 
     def fake_build_agent(_c: Config):
         return agent_stub_factory(
             [make_text_component("ok")],
-            memory_raise_exc=RuntimeError("embedding model download failed"),
+            memory_raise_exc=RuntimeError("memory store open failed"),
         )
 
     monkeypatch.setattr(agent_module, "build_agent", fake_build_agent)
 
-    with pytest.raises(RuntimeError, match="embedding model download failed"):
+    with pytest.raises(RuntimeError, match="memory store open failed"):
         await prime_agent(cfg)
 
-    # Agent built successfully; only the warm touch failed — singleton stays.
+    # Agent built successfully; only the store open failed — singleton stays.
     assert agent_module._AGENT_STATE is not None
     agent, _ = agent_module._AGENT_STATE
-    assert len(agent.agent_memory.get_recent_memories_calls) == 1
+    assert agent.agent_memory.open_store_calls == 1
 
 
 @pytest.mark.asyncio

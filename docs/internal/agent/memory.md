@@ -1,6 +1,7 @@
 # Agent memory (ChromaDB-backed vector store)
 
 <!-- verified-against: 1e58a05 2026-10-29 -->
+<!-- verified-against: a5a001b 2026-12-10 (sections "What lives on disk" and "Async-over-thread pattern") -->
 
 How the agent recalls prior successful tool uses, and what tunables affect retrieval quality. Source-of-truth reference for [src/sqllens/agent/integrations/chromadb/agent_memory.py](../../../src/sqllens/agent/integrations/chromadb/agent_memory.py), [src/sqllens/agent/capabilities/agent_memory/](../../../src/sqllens/agent/capabilities/agent_memory/), and [src/sqllens/agent/tools/agent_memory.py](../../../src/sqllens/agent/tools/agent_memory.py).
 
@@ -127,7 +128,7 @@ The Claude Desktop installer ([src/sqllens/installers/claude_desktop.py](../../.
 
 ## What lives on disk
 
-`persist_dir` ends up containing a Chroma duckdb-or-sqlite store plus the embedding model files. **First use downloads ~80 MB of embedding model weights** (Chroma's default sentence-transformer) — this is the most common "why is the first query slow / blocked" cause. The download happens inside the Chroma client's constructor on first read/write.
+`persist_dir` ends up containing the Chroma store (`chroma.sqlite3` among its files). The embedding model is not stored there. **The first time the store embeds text, Chroma's default embedding function (an ONNX MiniLM model) downloads ~80 MB of model weights** from `chroma-onnx-models.s3.amazonaws.com` into the user's home cache directory (`~/.cache/chroma/onnx_models` in chromadb 1.5.9), unless that directory already holds them — this is the most common "why is the first query slow / blocked" cause. Saving a memory or a query's memory search embeds text; creating the client, constructing the store, opening or creating a collection, and reading records do not.
 
 The directory is anchored under `/chroma/` in `.gitignore` (note the leading slash — see AGENTS.md "Gotchas" for the lesson behind that anchoring). If you need a clean memory, delete the directory; it'll be rebuilt on next run.
 
@@ -145,7 +146,7 @@ The configured value is the *server-side default*. The LLM may pass a per-call `
 
 ## Async-over-thread pattern
 
-`ChromaAgentMemory` exposes async methods (`save_tool_usage`, `search_similar_usage`, `get_recent_memories`, `delete_by_id`, `save_text_memory`, `search_text_memories`), all of which are reachable from the agent: the first two via `SaveQuestionToolArgsTool` / `SearchSavedCorrectToolUsesTool`, `save_text_memory` via `SaveTextMemoryTool` when `cfg.memory.save_text_memories` is on, and the rest via internal code paths on `agent_memory` itself. ChromaDB's Python client is synchronous, so each method defines a sync inner function and runs it on a `ThreadPoolExecutor` so the agent's async loop doesn't block.
+`ChromaAgentMemory` exposes async methods (`save_tool_usage`, `search_similar_usage`, `get_recent_memories`, `delete_by_id`, `save_text_memory`, `search_text_memories`, `open_store`), each reached at runtime: the first two via `SaveQuestionToolArgsTool` / `SearchSavedCorrectToolUsesTool`, `save_text_memory` via `SaveTextMemoryTool` when `cfg.memory.save_text_memories` is on, `open_store` via the HTTP warm-up (see [mcp-server/tools.md](../mcp-server/tools.md#eager-warmup-shares-the-request-path-singleton-issue-116)), and the rest via internal code paths on `agent_memory` itself. ChromaDB's Python client is synchronous, so each method defines a sync inner function and runs it on a `ThreadPoolExecutor` so the agent's async loop doesn't block.
 
 If you're profiling and see Chroma operations blocking, check that the executor is actually being used — bypassing it is an easy regression.
 
@@ -241,7 +242,7 @@ sqllens verify-memory PATH [--format json|csv] [--fail-under PCT] [-c CONFIG]
                        [--rule-set NAME --user ID [--account ID]]
 ```
 
-`import-memory` exit codes: `2` for a config-load error (consistent with `serve`/`validate`), `1` for a bad `--format`, an unreadable file, an invalid bundle, a store/import failure, or any per-item import error in the report. `--clear` prompts for confirmation (`typer.confirm(..., abort=True)`) unless combined with `--dry-run`. If a `--clear` import fails *after* the store was constructed, the error message states the collection may now be empty/partial (the wipe already ran). Store/import errors carry the standard "embedding model downloads on first use (~80 MB); check persist_dir" hint. **The CLI commands work regardless of `allow_import`** — that flag only gates the MCP tool.
+`import-memory` exit codes: `2` for a config-load error (consistent with `serve`/`validate`), `1` for a bad `--format`, an unreadable file, an invalid bundle, a store/import failure, or any per-item import error in the report. `--clear` prompts for confirmation (`typer.confirm(..., abort=True)`) unless combined with `--dry-run`. If a `--clear` import fails *after* the store was constructed, the error message states the collection may now be empty/partial (the wipe already ran). A store-construction error carries a "check the configured persist_dir is writable" hint; an import error's hint also names the embedding-model download (~80 MB, from `chroma-onnx-models.s3.amazonaws.com` into `~/.cache/chroma/onnx_models` the first time the store embeds text). **The CLI commands work regardless of `allow_import`** — that flag only gates the MCP tool.
 
 ### Verifying an import (`verify-memory`)
 
@@ -273,7 +274,7 @@ Implementation lives outside the vendored agent tree in [src/sqllens/eval/](../.
 
 The verifier uses the persisted `default` profile's similarity threshold and limits, capped by the configured row and iteration limits. It overrides `show_details` to retain the SQL the agent wrote (never the note line a rewriting guard adds to the outgoing answer) without changing the caller's config or the stored profile. It does not select named profiles.
 
-**Cost.** Each golden case is a full live agent run with no shared conversation. That means typically several billed LLM requests (roughly one per agent-loop iteration; `agent.max_tool_iterations` caps the loop), plus the SQL the agent executes against the configured database through the same guarded runner stack `build_agent` gives `serve`. The first case also pays the lazy ChromaDB open and embedding-model load, because the verify agent is not warmed the way `serve` warms the singleton.
+**Cost.** Each golden case is a full live agent run with no shared conversation. That means typically several billed LLM requests (roughly one per agent-loop iteration; `agent.max_tool_iterations` caps the loop), plus the SQL the agent executes against the configured database through the same guarded runner stack `build_agent` gives `serve`. The first case also pays the lazy ChromaDB open, because the verify agent's store is not opened at startup the way the HTTP `serve` warm-up opens it. Its memory search embeds text, so on a host whose `~/.cache/chroma/onnx_models` lacks the embedding model it also pays the ~80 MB download, as a first query under `serve` would.
 
 **Status semantics** (and what each one means for the operator):
 

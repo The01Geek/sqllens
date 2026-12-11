@@ -34,8 +34,8 @@ def patch_fake_embeddings(monkeypatch) -> None:
     Patching only ``DefaultEmbeddingFunction`` is not enough: ChromaDB
     re-derives the real default embedder when ``get_collection`` rehydrates an
     existing on-disk collection (e.g. each CLI invocation builds a fresh store
-    against the same persist dir), which would download the ~80 MB model and
-    cause a dimension mismatch against the fake-embedded vectors. Replacing
+    against the same persist dir); its next embed would download the ~80 MB
+    model and cause a dimension mismatch against the fake-embedded vectors. Replacing
     ``_get_collection`` with a ``get_or_create_collection`` call that always
     passes the fake EF keeps the embedding dimension consistent across
     instances. Test-only — the vendored source is untouched.
