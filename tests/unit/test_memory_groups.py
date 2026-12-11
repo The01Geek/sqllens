@@ -101,8 +101,20 @@ def test_memory_groups_load_and_a_file_without_them_is_unchanged(tmp_path: Path)
     assert plain.memory_groups == frozenset()
 
 
-@pytest.mark.parametrize("value", [[], ["a", "a"], ["a", 1], [""]])
-def test_invalid_memory_groups_are_refused(tmp_path: Path, value: list[Any]) -> None:
+@pytest.mark.parametrize("value", [[], ""])
+def test_empty_memory_groups_load_as_absent(tmp_path: Path, value: Any) -> None:
+    document = example_document()
+    document["rule_sets"][0]["memory_groups"] = value
+    loaded = load_rule_sets(write_rule_set_file(tmp_path, document), database_url=MYSQL_URL)
+    assert loaded.file.rule_sets[0].memory_groups is None
+    assert loaded.memory_groups_for("2") == ()
+
+
+@pytest.mark.parametrize(
+    "value",
+    [["a", "a"], ["a", 1], [""], "WAREHOUSE", " ", 5, 0, False, {}],
+)
+def test_invalid_memory_groups_are_refused(tmp_path: Path, value: Any) -> None:
     document = example_document()
     document["rule_sets"][0]["memory_groups"] = value
     with pytest.raises(RuleSetFileError, match="memory_groups"):
@@ -177,6 +189,25 @@ async def test_no_groups_or_no_selection_sees_untagged_only(grouped, name) -> No
     memory = build_agent(grouped).agent_memory
     await _seed(memory)
     with _Selected(name):
+        pairs, docs, prompt = await _both_paths(memory)
+    assert pairs == {"untagged q", "legacy q"}
+    assert docs == {"untagged doc"}
+    assert "finance" not in prompt and "ops" not in prompt
+
+
+@pytest.mark.parametrize("empty", [[], ""])
+async def test_empty_memory_groups_see_untagged_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, empty: Any
+) -> None:
+    patch_fake_embeddings(monkeypatch)
+    document = _grouped_document()
+    document["rule_sets"][-1]["memory_groups"] = empty
+    cfg = rule_set_config(
+        tmp_path, document, memory=MemoryConfig(persist_dir=tmp_path / "chroma")
+    )
+    memory = build_agent(cfg).agent_memory
+    await _seed(memory)
+    with _Selected("4"):
         pairs, docs, prompt = await _both_paths(memory)
     assert pairs == {"untagged q", "legacy q"}
     assert docs == {"untagged doc"}

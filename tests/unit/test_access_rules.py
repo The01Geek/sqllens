@@ -175,6 +175,12 @@ async def test_rule_set_file_listing(tmp_path: Path) -> None:
     assert draft["refused_unconfirmed"] is True
     assert confirmed["memory_groups"] == ["finance-core", "ops"]
     assert draft["memory_groups"] == []
+    for value, listed in (([], []), ("", []), (["WAREHOUSE"], ["WAREHOUSE"])):
+        document["rule_sets"][1]["memory_groups"] = value
+        relisted = await _listing(
+            _config(tmp_path, rule_file=write_rule_set_file(tmp_path, document))
+        )
+        assert relisted["rule_set_file"]["rule_sets"][1]["memory_groups"] == listed, value
     assert draft["source"] == {"confirmed_against_production": {"type": "bool", "text": "false"}}
     assert confirmed["source"] == {
         "confirmed_against_production": {"type": "bool", "text": "true"},
