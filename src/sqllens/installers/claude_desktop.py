@@ -430,8 +430,9 @@ def run_install(
     real run, TOML and ``.cmd`` failures revert their respective writes and
     leave Claude Desktop's JSON untouched; the JSON itself is updated
     atomically (tempfile + rename) so a kill mid-write cannot truncate the
-    user's config. The working-directory ``mkdir`` is intentionally *not*
-    reverted — it is idempotent and harmless on its own.
+    user's config. Directories the working-directory ``mkdir`` created are
+    removed again only when the existing ``sqllens.toml`` is then refused;
+    later failures leave them, as they are harmless on their own.
 
     A ``db_url`` whose scheme config loading refuses raises ``InstallError``
     first, dry run included, before the working directory is created or any
@@ -532,9 +533,7 @@ def run_install(
             args_prefix=tuple(invocation.args_prefix),
         )
 
-    absent_dirs = [
-        p for p in (options.working_dir, *options.working_dir.parents) if not p.exists()
-    ]
+    absent_dirs = _absent_dirs(options.working_dir)
     try:
         options.working_dir.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
@@ -542,15 +541,17 @@ def run_install(
             f"Could not create working directory {options.working_dir}: {exc}"
         ) from exc
 
+    # A working dir such as "missing/../x" reaches an existing sqllens.toml
+    # only once mkdir has created "missing", so a refusal of that file removes
+    # the directories mkdir created.
     try:
         existing_toml = _read_text_or_none(toml_path)
     except InstallError:
-        # A working dir such as "missing/../x" reaches an existing sqllens.toml
-        # only once mkdir has created "missing"; a refusal must leave nothing.
         _remove_empty_dirs(absent_dirs)
         raise
     toml_changed = existing_toml != toml_content
     if toml_changed and existing_toml is not None and not force:
+        _remove_empty_dirs(absent_dirs)
         raise InstallError(
             f"{toml_path} already exists with different content. Pass --force to overwrite."
         )
@@ -752,12 +753,28 @@ def _too_deep_message(path: Path) -> str:
     )
 
 
-def _remove_empty_dirs(dirs: list[Path]) -> None:
-    """Best-effort removal of directories this run created, deepest first.
+def _absent_dirs(working_dir: Path) -> list[Path]:
+    """Return, deepest first, the directories ``mkdir(parents=True)`` may create.
 
-    ``rmdir`` removes only an empty directory, so a directory holding the
-    refused file (or anything else) is left alone; the caller is already
-    raising the refusal, which a failed removal must not replace.
+    Each candidate is resolved before its existence is checked, so a ``..``
+    step through an existing directory ("m/../e") names that directory and
+    is never listed. A path that cannot be resolved lists nothing, so no
+    directory is removed for it.
+    """
+    try:
+        resolved = [p.resolve() for p in (working_dir, *working_dir.parents)]
+    except (OSError, RuntimeError):
+        return []
+    absent = {p for p in resolved if not p.exists()}
+    return sorted(absent, key=lambda p: len(p.parts), reverse=True)
+
+
+def _remove_empty_dirs(dirs: list[Path]) -> None:
+    """Best-effort removal of directories ``_absent_dirs`` listed, deepest first.
+
+    ``rmdir`` removes only an empty directory, so one that gained content is
+    left alone; the caller is already raising a refusal, which a failed
+    removal must not replace.
     """
     for directory in dirs:
         try:

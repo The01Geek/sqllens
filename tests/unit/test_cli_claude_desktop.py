@@ -1689,6 +1689,41 @@ class TestMalformedExistingFiles:
         assert toml.read_bytes() == original_toml
         assert cfg.read_bytes() == original_cfg
 
+    @pytest.mark.parametrize("force", [False, True])
+    def test_toml_refusal_keeps_existing_empty_dir_on_dotdot_path(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, force: bool
+    ) -> None:
+        # "m/../e/../x" passes through the existing empty directory "e"; only
+        # "m", which mkdir creates, may be removed.
+        cfg = tmp_path / "desktop" / "claude_desktop_config.json"
+        cfg.parent.mkdir()
+        cfg.write_bytes(b'{"preferences": {}}')
+        base = tmp_path / "base"
+        (base / "e").mkdir(parents=True)
+        (base / "x").mkdir()
+        toml = base / "x" / "sqllens.toml"
+        toml.write_bytes(b'name = "caf\xe9"\n')
+        monkeypatch.chdir(base)
+        result = self._install(cfg, Path("m/../e/../x"), *(["--force"] if force else []))
+        assert result.exit_code == 1, (result.stdout, result.stderr)
+        assert "is not valid UTF-8 text; refusing to overwrite." in _strip_ansi(result.stderr)
+        assert sorted(p.name for p in base.iterdir()) == ["e", "x"]
+
+    def test_existing_toml_differs_through_dotdot_leaves_no_directory(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        cfg = tmp_path / "desktop" / "claude_desktop_config.json"
+        cfg.parent.mkdir()
+        cfg.write_bytes(b'{"preferences": {}}')
+        base = tmp_path / "base"
+        (base / "x").mkdir(parents=True)
+        (base / "x" / "sqllens.toml").write_text("# someone else's\n", encoding="utf-8")
+        monkeypatch.chdir(base)
+        result = self._install(cfg, Path("missing/../x"))
+        assert result.exit_code == 1, (result.stdout, result.stderr)
+        assert "already exists with different content" in _strip_ansi(result.stderr)
+        assert sorted(p.name for p in base.iterdir()) == ["x"]
+
     def test_symlink_refusal_escapes_control_characters_in_path(self, tmp_path: Path) -> None:
         from sqllens.installers.claude_desktop import InstallError, _read_existing_config
 
