@@ -117,7 +117,7 @@ A mismatch, including one of letter case only, raises `RuleSetCatalogError` nami
 
 ## Memory groups
 
-`RuleSet.memory_groups` (optional, `min_length=1`, distinct non-empty strings, checked by `_no_duplicates`) names the groups requests under the set may read. A file without the field loads unchanged. `LoadedRuleSets.memory_groups_for(name)` returns a set's groups (`()` when it lists none) and `LoadedRuleSets.memory_groups` the union over every set; `access_rules._rule_set` lists each set's `memory_groups`.
+`RuleSet.memory_groups` (optional, `min_length=1`, distinct non-empty strings, checked by `_no_duplicates`; a `mode="before"` validator turns exactly `[]` and `""` into `None` first, so both load as an absent field) names the groups requests under the set may read. A file without the field loads unchanged. `LoadedRuleSets.memory_groups_for(name)` returns a set's groups (`()` when it lists none) and `LoadedRuleSets.memory_groups` the union over every set; `access_rules._rule_set` lists each set's `memory_groups`.
 
 Retrieval is filtered in the ChromaDB query, not after it, so out-of-scope records never use up `n_results`. `ChromaAgentMemory._scope_filter` calls `group_scope()` at the top of `search_similar_usage` and `search_text_memories`, on the caller's event loop, and `$and`s `_memory_groups.scope_filter(groups)` with the existing conditions. It must run before `run_in_executor`, which does not copy context variables: on the worker thread `current_rule_set_selection()` is `None`. One seam covers the `search_saved_correct_tool_uses` tool, `DefaultLlmContextEnhancer`, and the `sqllens verify-memory` agent, which `build_agent` builds the same way.
 

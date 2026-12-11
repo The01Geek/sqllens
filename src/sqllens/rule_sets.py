@@ -395,6 +395,15 @@ class RuleSet(_Record):
     # The memory groups requests under this set may read, besides untagged memory.
     memory_groups: list[GroupName] | None = Field(default=None, min_length=1)
 
+    @field_validator("memory_groups", mode="before")
+    @classmethod
+    def _empty_memory_groups_are_absent(cls, value: Any) -> Any:
+        # Only exactly [] and "" mean "no groups"; widening this (e.g. to falsy
+        # values or blank strings) would load 0, false, {} or " " instead of refusing them.
+        if value == [] or value == "":
+            return None
+        return value
+
     @field_validator("memory_groups")
     @classmethod
     def _unique_memory_groups(cls, value: list[str] | None) -> list[str] | None:
