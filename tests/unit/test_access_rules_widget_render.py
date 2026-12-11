@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -43,7 +44,9 @@ def _chromium() -> str | None:
         found = shutil.which(name)
         if found:
             return found
-    cache = Path.home() / ".cache/ms-playwright"
+    # Playwright's own browser cache: its override variable, else the per-platform default.
+    default = Path.home() / ("Library/Caches" if sys.platform == "darwin" else ".cache")
+    cache = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or default / "ms-playwright")
     pattern = "chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell"
     shells = sorted(cache.glob(pattern))
     return str(shells[-1]) if shells else None
