@@ -1,0 +1,78 @@
+{
+  "root_completeness": "established",
+  "phase3_findings": [
+    {
+      "finding_id": "F-1",
+      "agent": "prflow:silent-failure-hunter",
+      "severity": "suggestion",
+      "description": "The except ValueError arm in _read_existing_config (and in parse_json at src/sqllens/memory/io.py lines 131-134) maps any non-JSONDecodeError ValueError from json.loads to the 'too many digits' message without checking that the cause is the integer digit limit; correct today for str input, but a future ValueError of another kind would get a confident wrong reason.",
+      "defect_signature": {"file": "src/sqllens/installers/claude_desktop.py", "line_range": [699, 704], "kind": "logic_error"},
+      "corroboration": 1
+    },
+    {
+      "finding_id": "F-2",
+      "agent": "prflow:type-design-analyzer",
+      "severity": "suggestion",
+      "description": "The rule that any other ValueError means an over-long integer is held up only by handler order and a comment; nothing narrows the arm to the digit-limit error (same arm in src/sqllens/memory/io.py lines 131-134). Tests pin the handler order.",
+      "defect_signature": {"file": "src/sqllens/installers/claude_desktop.py", "line_range": [699, 704], "kind": "type_design"},
+      "corroboration": 1
+    },
+    {
+      "finding_id": "F-3",
+      "agent": "prflow:type-design-analyzer",
+      "severity": "suggestion",
+      "description": "nesting_exceeds accepts any int limit without a precondition, and the depth limit is two independent constants with the same value and rationale (MAX_CONFIG_DEPTH in claude_desktop.py line 40, MAX_BUNDLE_DEPTH in memory/io.py line 35).",
+      "defect_signature": {"file": "src/sqllens/_json_depth.py", "line_range": [9, 28], "kind": "type_design"},
+      "corroboration": 1
+    },
+    {
+      "finding_id": "F-4",
+      "agent": "prflow:pr-test-analyzer",
+      "severity": "suggestion",
+      "description": "test_config_loads_recursion_error patches the shared stdlib json.loads for the whole CLI invocation, so any earlier json.loads call added later would make the test fail with a misleading cause (loud failure, maintenance cost only).",
+      "defect_signature": {"file": "tests/unit/test_cli_claude_desktop.py", "line_range": [1565, 1573], "kind": "test_gap"},
+      "corroboration": 1
+    }
+  ],
+  "phase3_dispatched": [
+    "prflow:code-reviewer",
+    "prflow:silent-failure-hunter",
+    "prflow:comment-analyzer",
+    "prflow:requesting-code-review",
+    "prflow:type-design-analyzer",
+    "prflow:pr-test-analyzer"
+  ],
+  "expected_reviewers": [
+    "prflow:code-reviewer",
+    "prflow:silent-failure-hunter",
+    "prflow:comment-analyzer",
+    "prflow:requesting-code-review",
+    "prflow:type-design-analyzer",
+    "prflow:pr-test-analyzer"
+  ],
+  "plan_eligible": [
+    "prflow:code-reviewer",
+    "prflow:silent-failure-hunter",
+    "prflow:comment-analyzer",
+    "prflow:requesting-code-review",
+    "prflow:type-design-analyzer",
+    "prflow:pr-test-analyzer"
+  ],
+  "plan_exclusions": [],
+  "phase3_failed_agents": [],
+  "diff_profile": {
+    "small_diff": false,
+    "config_only": false,
+    "has_new_types": true,
+    "test_relevant": true,
+    "detect_all_audit": true,
+    "checklist_skipped": null,
+    "file_count": 14,
+    "changed_lines": 398
+  },
+  "cap_drops": {"count": 0, "by_category": {}},
+  "phase4_demoted": [],
+  "reject_drivers": ["VC-18"],
+  "criterion_exempt": [],
+  "verdict": "REJECT"
+}

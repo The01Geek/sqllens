@@ -1,0 +1,146 @@
+[
+ {
+  "agent": "prflow:type-design-analyzer",
+  "severity": "suggestion",
+  "description": "The 64-level depth cap is defined twice (MAX_BUNDLE_DEPTH in memory/io.py:35 and MAX_CONFIG_DEPTH in installers/claude_desktop.py:40) with duplicated reasoning; the two can drift, and the RecursionError message stays accurate only while the constant is below json.loads's recursion depth.",
+  "defect_signature": {
+   "file": "src/sqllens/installers/claude_desktop.py",
+   "line_range": [
+    36,
+    40
+   ],
+   "kind": "type_design"
+  },
+  "iter": 1
+ },
+ {
+  "agent": "prflow:type-design-analyzer",
+  "severity": "suggestion",
+  "description": "Both new except ValueError arms (claude_desktop.py:699-704, memory/io.py:131-134) report every non-JSONDecodeError ValueError from json.loads as 'a number with too many digits' without checking the cause.",
+  "defect_signature": {
+   "file": "src/sqllens/installers/claude_desktop.py",
+   "line_range": [
+    699,
+    704
+   ],
+   "kind": "type_design"
+  },
+  "iter": 1
+ },
+ {
+  "agent": "prflow:pr-test-analyzer",
+  "severity": "suggestion",
+  "description": "test_installer_does_not_load_memory_package only imports modules and never runs _read_existing_config or run_install, so a function-level import of sqllens.memory on the config-reading path (forbidden by criterion 11) would pass it.",
+  "defect_signature": {
+   "file": "tests/unit/test_cli_claude_desktop.py",
+   "line_range": [
+    1621,
+    1631
+   ],
+   "kind": "test_gap"
+  },
+  "iter": 1
+ },
+ {
+  "agent": "prflow:comment-analyzer",
+  "severity": "suggestion",
+  "description": "AGENTS.md line 66 lists the underscore-prefixed top-level helper modules. The diff adds _json_depth.py to the list, but the list still leaves out _error_text.py, _memory_groups.py and _table_payload.py, which exist at base and head. The parenthetical reads as the full list. The omission predates this change.",
+  "defect_signature": {
+   "file": "AGENTS.md",
+   "line_range": [
+    66,
+    66
+   ],
+   "kind": "comment_drift"
+  },
+  "fix_decision": "deferred",
+  "iter": 2
+ },
+ {
+  "agent": "loop:parked-class-sweep",
+  "severity": "suggestion",
+  "description": "Sibling of iter-2 F-1 (comment_drift, helper-module list): docs/internal/architecture/overview.md line 52 lists the private shared helpers and omits the new _json_depth.py this PR adds (it also omits other pre-existing helpers). Outside the PR diff; found by the parked-class sweep.",
+  "defect_signature": {
+   "file": "docs/internal/architecture/overview.md",
+   "line_range": [
+    52,
+    52
+   ],
+   "kind": "comment_drift"
+  },
+  "fix_decision": "advisory",
+  "iter": 2
+ },
+ {
+  "agent": "loop:parked-class-sweep",
+  "severity": "suggestion",
+  "description": "Sibling of iter-1 F-5 (type_design): the parse_json except ValueError arm at src/sqllens/memory/io.py lines 131-134 maps every non-JSONDecodeError ValueError from json.loads to the too-many-digits message without checking the cause, as the installer arm does.",
+  "defect_signature": {
+   "file": "src/sqllens/memory/io.py",
+   "line_range": [
+    131,
+    134
+   ],
+   "kind": "type_design"
+  },
+  "fix_decision": "advisory",
+  "iter": 2
+ },
+ {
+  "agent": "prflow:pr-test-analyzer",
+  "severity": "suggestion",
+  "description": "test_config_loads_recursion_error patches the shared stdlib json.loads for the whole CLI invocation, so any earlier json.loads call added later would make the test fail with a misleading cause (loud failure, maintenance cost only).",
+  "defect_signature": {
+   "file": "tests/unit/test_cli_claude_desktop.py",
+   "line_range": [
+    1565,
+    1573
+   ],
+   "kind": "test_gap"
+  },
+  "fix_decision": "deferred",
+  "iter": 3
+ },
+ {
+  "agent": "prflow:comment-analyzer",
+  "severity": "suggestion",
+  "description": "src/sqllens/installers/claude_desktop.py lines 36-40: the comment on MAX_CONFIG_DEPTH says a cap set too high makes the message differ by Python version. For the installer that names the wrong consequence: above the depth where copy.deepcopy in merge_into_mcp_servers (line 329) fails, the result would be an unhandled RecursionError and an exit-2 Unexpected error, and the installer already maps a json.loads RecursionError to the same fixed message. The comment was copied from MAX_BUNDLE_DEPTH in memory/io.py, where it fits.",
+  "defect_signature": {
+   "file": "src/sqllens/installers/claude_desktop.py",
+   "line_range": [
+    36,
+    40
+   ],
+   "kind": "comment_drift"
+  },
+  "fix_decision": "applied"
+ },
+ {
+  "agent": "prflow:silent-failure-hunter",
+  "severity": "suggestion",
+  "description": "src/sqllens/cli.py lines 427-429: the claude-desktop install handler prints every InstallError with err_console.print(f\"[red]Error:[/red] {exc}\") without escaping Rich markup, unlike the import-memory and verify-memory handlers (lines 493, 656). The diff adds five path-bearing refusals that reach it (claude_desktop.py 690, 702-704, 706, 710, 725). A bracketed path segment such as [test] is dropped from the printed path, and [/x] makes Rich raise MarkupError inside the except arm, surfacing a traceback instead of the exit-1 Error line. The handler predates the change.",
+  "defect_signature": {
+   "file": "src/sqllens/cli.py",
+   "line_range": [
+    427,
+    429
+   ],
+   "kind": "api_misuse"
+  },
+  "fix_decision": "applied"
+ },
+ {
+  "agent": "prflow:requesting-code-review",
+  "severity": "suggestion",
+  "description": "changelog.d/451.fixed.md line 3 says a too-deeply-nested config now exits 1 instead of exit 2. At base, a top-level JSON array nested more than 64 levels that json.loads could parse already exited 1 with the 'does not contain a JSON object at the top level' message, so the before description is wrong for that input.",
+  "defect_signature": {
+   "file": "changelog.d/451.fixed.md",
+   "line_range": [
+    3,
+    3
+   ],
+   "kind": "documented_falsehood"
+  },
+  "fix_decision": "applied"
+ }
+]

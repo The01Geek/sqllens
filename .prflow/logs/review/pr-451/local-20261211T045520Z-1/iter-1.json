@@ -1,0 +1,502 @@
+{
+  "iter": 1,
+  "fix_commit_sha": "c3224f36038eee4ee0e6ef63a520536c18c68164",
+  "loop_role": "fix",
+  "dispatch_mode": "fanned-out",
+  "dispatch_disposition": null,
+  "fix_decisions": [
+    {
+      "finding_id": "F-1",
+      "decision": "applied",
+      "commit": "c3224f36038eee4ee0e6ef63a520536c18c68164",
+      "evidence": "Added test_parse_json_syntax_error_keeps_invalid_json_message (tests/unit/test_memory_schema_io.py) asserting BundleFormatError matches ^invalid JSON: for '{ not json'; swapping the parse_json handlers would relabel it as the digits message and fail the match. Criterion 3 (syntax error keeps invalid JSON:) now pinned; criterion 13 unaffected (adds a test)."
+    },
+    {
+      "finding_id": "VC-18",
+      "decision": "applied",
+      "commit": "c3224f36038eee4ee0e6ef63a520536c18c68164",
+      "evidence": "Prose fix by the discipline's prose order: the code path (pre-existing _reject_symlink lstat probe, unchanged by this PR) was not changed; the universal clause 'every refusal they make is an InstallError' in docs/internal/installation/claude-desktop-installer.md was weakened to 'Each refusal listed below is an InstallError', which holds for every table row (each row traced to a raise InstallError in _read_existing_config/_read_text_or_none). A developer reader needs the exit-1 mapping in place, so the clause was scoped rather than deleted. Criterion 10 (Could not read on an OS read error) unchanged: no code edit."
+    },
+    {
+      "finding_id": "F-2",
+      "decision": "applied",
+      "commit": "c3224f36038eee4ee0e6ef63a520536c18c68164",
+      "evidence": "changelog.d/451.fixed.md reworded: the two commands printed a traceback and the tool returned Python's own error text (issue Current Behavior bullets). No criterion decides release-note wording."
+    },
+    {
+      "finding_id": "F-3",
+      "decision": "applied",
+      "commit": "c3224f36038eee4ee0e6ef63a520536c18c68164",
+      "evidence": "'Two readers load files' -> 'Two readers decode files'; _read_bytes_or_none reads bytes without decoding, so the count of decoding readers (two) holds."
+    },
+    {
+      "finding_id": "F-7",
+      "decision": "applied",
+      "commit": "c3224f36038eee4ee0e6ef63a520536c18c68164",
+      "evidence": "_assert_refused now collects stderr lines containing 'Error:' and asserts they equal exactly [f'Error: {expected}'] under COLUMNS=400, so an embedded newline in the installer's message fails; the vacuous expected.count check was removed. Criterion 14 (single-line message) now enforced on the printed output; 148 tests in the two modules pass."
+    }
+  ],
+  "telemetry": "unavailable",
+  "phase3_failed_agents": [],
+  "diff_produced_at_head": "574a78e4d4050caef8b28db349839441ec541fa0",
+  "reference_reads": {
+    "fix_delta": {
+      "status": "verified",
+      "outcome": "clean",
+      "reason": null
+    }
+  },
+  "iteration_head": "c3224f36038eee4ee0e6ef63a520536c18c68164",
+  "phase3_findings": [
+    {
+      "finding_id": "F-1",
+      "severity": "important",
+      "description": "No test checks that a memory bundle with a JSON syntax error still gets the 'invalid JSON:' message. parse_json gained an except ValueError arm that must stay after the json.JSONDecodeError arm; the only bundle syntax-error tests (test_memory_schema_io.py:61 and test_memory_mcp_tool.py test_tool_errors_on_bad_input) check only the exception type or the 'Invalid memory bundle' prefix, so swapping the arms would pass every test (criterion 3).",
+      "defect_signature": {
+        "file": "tests/unit/test_memory_schema_io.py",
+        "line_range": [
+          60,
+          61
+        ],
+        "kind": "test_gap"
+      },
+      "agent": "prflow:pr-test-analyzer",
+      "corroboration_count": 1,
+      "fix_decision": "applied"
+    },
+    {
+      "finding_id": "F-2",
+      "severity": "suggestion",
+      "description": "changelog.d/451.fixed.md line 1 says the import_memory tool now refuses the over-long integer 'instead of a traceback'; before the change the tool failed with Python's own 'Exceeds the limit' text, not a traceback. Capped by the behavior-inert prose rule at Important (release note), weighed at its original Suggestion.",
+      "defect_signature": {
+        "file": "changelog.d/451.fixed.md",
+        "line_range": [
+          1,
+          1
+        ],
+        "kind": "documented_falsehood"
+      },
+      "agent": "prflow:comment-analyzer",
+      "corroboration_count": 2,
+      "fix_decision": "applied"
+    },
+    {
+      "finding_id": "F-3",
+      "severity": "suggestion",
+      "description": "docs/internal/installation/claude-desktop-installer.md line 27 says 'Two readers load files that are already on disk', leaving out _read_bytes_or_none (claude_desktop.py:736), which reads the existing launcher and the config bytes for the backup. Capped at Suggestion by the behavior-inert prose rule.",
+      "defect_signature": {
+        "file": "docs/internal/installation/claude-desktop-installer.md",
+        "line_range": [
+          27,
+          27
+        ],
+        "kind": "documented_falsehood"
+      },
+      "agent": "prflow:comment-analyzer",
+      "corroboration_count": 1,
+      "fix_decision": "applied"
+    },
+    {
+      "finding_id": "F-4",
+      "severity": "suggestion",
+      "description": "The 64-level depth cap is defined twice (MAX_BUNDLE_DEPTH in memory/io.py:35 and MAX_CONFIG_DEPTH in installers/claude_desktop.py:40) with duplicated reasoning; the two can drift, and the RecursionError message stays accurate only while the constant is below json.loads's recursion depth.",
+      "defect_signature": {
+        "file": "src/sqllens/installers/claude_desktop.py",
+        "line_range": [
+          36,
+          40
+        ],
+        "kind": "type_design"
+      },
+      "agent": "prflow:type-design-analyzer",
+      "corroboration_count": 1
+    },
+    {
+      "finding_id": "F-5",
+      "severity": "suggestion",
+      "description": "Both new except ValueError arms (claude_desktop.py:699-704, memory/io.py:131-134) report every non-JSONDecodeError ValueError from json.loads as 'a number with too many digits' without checking the cause.",
+      "defect_signature": {
+        "file": "src/sqllens/installers/claude_desktop.py",
+        "line_range": [
+          699,
+          704
+        ],
+        "kind": "type_design"
+      },
+      "agent": "prflow:type-design-analyzer",
+      "corroboration_count": 1
+    },
+    {
+      "finding_id": "F-6",
+      "severity": "suggestion",
+      "description": "test_installer_does_not_load_memory_package only imports modules and never runs _read_existing_config or run_install, so a function-level import of sqllens.memory on the config-reading path (forbidden by criterion 11) would pass it.",
+      "defect_signature": {
+        "file": "tests/unit/test_cli_claude_desktop.py",
+        "line_range": [
+          1621,
+          1631
+        ],
+        "kind": "test_gap"
+      },
+      "agent": "prflow:pr-test-analyzer",
+      "corroboration_count": 1
+    },
+    {
+      "finding_id": "F-7",
+      "severity": "suggestion",
+      "description": "_assert_refused's 'assert expected.count(\"\\n\") == 0' checks the test's own expected string, not the installer's message, so it can never fail; criterion 14's single-line rule is enforced only indirectly.",
+      "defect_signature": {
+        "file": "tests/unit/test_cli_claude_desktop.py",
+        "line_range": [
+          1490,
+          1496
+        ],
+        "kind": "test_gap"
+      },
+      "agent": "prflow:silent-failure-hunter",
+      "corroboration_count": 1,
+      "fix_decision": "applied"
+    }
+  ],
+  "diff_profile": {
+    "small_diff": false,
+    "config_only": false,
+    "has_new_types": true,
+    "test_relevant": true,
+    "detect_all_audit": true,
+    "checklist_skipped": null
+  },
+  "phase3_dispatched": [
+    "prflow:code-reviewer",
+    "prflow:silent-failure-hunter",
+    "prflow:comment-analyzer",
+    "prflow:requesting-code-review",
+    "prflow:type-design-analyzer",
+    "prflow:pr-test-analyzer"
+  ],
+  "expected_reviewers": [
+    "prflow:code-reviewer",
+    "prflow:silent-failure-hunter",
+    "prflow:comment-analyzer",
+    "prflow:requesting-code-review",
+    "prflow:type-design-analyzer",
+    "prflow:pr-test-analyzer"
+  ],
+  "cap_drops": {
+    "count": 0,
+    "by_category": {}
+  },
+  "checklist": [
+    {
+      "id": "VC-1",
+      "claim_signature": "dependency_interaction:io.py:loads-digit-limit-valueerror:131",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-2",
+      "claim_signature": "dependency_interaction:io.py:other-valueerror-mislabel:131",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-3",
+      "claim_signature": "dependency_interaction:claude_desktop.py:loads-digit-limit-valueerror:699",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-4",
+      "claim_signature": "dependency_interaction:claude_desktop.py:read-text-unicode-decode:689",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-5",
+      "claim_signature": "dependency_interaction:claude_desktop.py:toml-unicode-decode:724",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-6",
+      "claim_signature": "dependency_interaction:claude_desktop.py:deep-config-recursion-paths:705",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "important"
+    },
+    {
+      "id": "VC-7",
+      "claim_signature": "dependency_interaction:claude_desktop.py:max-config-depth-safe-margin:40",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "important"
+    },
+    {
+      "id": "VC-8",
+      "claim_signature": "api_contract:_json_depth.py:nesting-level-counting",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-9",
+      "claim_signature": "dependency_interaction:_json_depth.py:py314-loads-deep-values:13",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-10",
+      "claim_signature": "api_contract:claude_desktop.py:installerror-exit-1:667",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-11",
+      "claim_signature": "data_format_assumption:claude_desktop.py:path-rich-markup-wrap:728",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "important"
+    },
+    {
+      "id": "VC-12",
+      "claim_signature": "api_contract:tools.md:import-memory-digit-error",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-13",
+      "claim_signature": "test_mock_alignment:test_memory_mcp_tool.py:call-tool-error-text:194",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-14",
+      "claim_signature": "test_mock_alignment:test_cli_claude_desktop.py:patched-loads-scope:1571",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-15",
+      "claim_signature": "data_format_assumption:test_cli_claude_desktop.py:nested-fixture-depth:1449",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-16",
+      "claim_signature": "dependency_interaction:test_memory_schema_io.py:int-converted-before-syntax-error:214",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-17",
+      "claim_signature": "api_contract:test_cli_verify_memory.py:golden-file-parse-json:437",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-18",
+      "claim_signature": "absolute_claim:claude-desktop-installer.md:every-refusal-installerror:27",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "FAIL",
+      "severity": "important"
+    },
+    {
+      "id": "VC-19",
+      "claim_signature": "data_format_assumption:claude-desktop-installer.md:refusal-order-table:29",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-20",
+      "claim_signature": "absolute_claim:claude-desktop-installer.md:deepcopy-recursion-rationale:43",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-21",
+      "claim_signature": "absolute_claim:claude-desktop-installer.md:installer-never-imports-memory:45",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-22",
+      "claim_signature": "absolute_claim:451.fixed.md:nothing-written-was-exit-2:3",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-23",
+      "claim_signature": "absolute_claim:install-claude-desktop-windows.md:writes-nothing:96",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-24",
+      "claim_signature": "data_format_assumption:managing-memory.md:digit-message-text",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-1",
+      "id": "VC-25",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-2",
+      "id": "VC-26",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-3",
+      "id": "VC-27",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-4",
+      "id": "VC-28",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-5",
+      "id": "VC-29",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-6",
+      "id": "VC-30",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-7",
+      "id": "VC-31",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-8",
+      "id": "VC-32",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-9",
+      "id": "VC-33",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-10",
+      "id": "VC-34",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-11",
+      "id": "VC-35",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-12",
+      "id": "VC-36",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-13",
+      "id": "VC-37",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-14",
+      "id": "VC-38",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    }
+  ],
+  "fix_files": [
+    "changelog.d/451.fixed.md",
+    "docs/internal/installation/claude-desktop-installer.md",
+    "tests/unit/test_cli_claude_desktop.py",
+    "tests/unit/test_memory_schema_io.py"
+  ],
+  "synthesized": false
+}
