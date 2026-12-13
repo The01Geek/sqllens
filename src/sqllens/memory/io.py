@@ -16,6 +16,7 @@ import json
 from pydantic import ValidationError
 
 from sqllens._errors import validation_error_lines
+from sqllens._json_depth import nesting_exceeds
 from sqllens.memory.schema import (
     MAX_BUNDLE_BYTES,
     MAX_BUNDLE_ITEMS,
@@ -33,6 +34,7 @@ VALID_FORMATS = ("json", "csv")
 # rejects a deep bundle there and the message differs by Python version.
 MAX_BUNDLE_DEPTH = 64
 _TOO_DEEP_MESSAGE = "bundle JSON is too deeply nested to parse safely"
+_TOO_MANY_DIGITS_MESSAGE = "bundle JSON holds a number with too many digits to parse"
 
 # CSV-injection (CWE-1236) defang set. Any cell starting with one of these
 # characters becomes a formula trigger when opened in Excel/LibreOffice; we
@@ -97,21 +99,9 @@ def _enforce_item_caps(bundle: MemoryBundle) -> None:
 
 
 def _enforce_depth_cap(raw: object) -> None:
-    """Reject parsed JSON whose container nesting exceeds ``MAX_BUNDLE_DEPTH``.
-
-    Iterative, never recursive, and only containers go on the stack.
-    """
-    stack: list[tuple[dict | list, int]] = []
-    if isinstance(raw, (dict, list)):
-        stack.append((raw, 1))
-    while stack:
-        container, depth = stack.pop()
-        if depth > MAX_BUNDLE_DEPTH:
-            raise BundleFormatError(_TOO_DEEP_MESSAGE)
-        children = container.values() if isinstance(container, dict) else container
-        for child in children:
-            if isinstance(child, (dict, list)):
-                stack.append((child, depth + 1))
+    """Reject parsed JSON whose container nesting exceeds ``MAX_BUNDLE_DEPTH``."""
+    if nesting_exceeds(raw, MAX_BUNDLE_DEPTH):
+        raise BundleFormatError(_TOO_DEEP_MESSAGE)
 
 
 def _defang_csv_cell(value: str) -> str:
@@ -138,6 +128,10 @@ def parse_json(text: str) -> MemoryBundle:
         raw = json.loads(text)
     except json.JSONDecodeError as exc:
         raise BundleFormatError(f"invalid JSON: {exc}") from exc
+    except ValueError as exc:
+        # Must follow the JSONDecodeError handler, a ValueError subclass, or
+        # every syntax error loses its "invalid JSON" message.
+        raise BundleFormatError(_TOO_MANY_DIGITS_MESSAGE) from exc
     except RecursionError as exc:
         # Input too deep for ``json.loads`` itself never reaches
         # ``_enforce_depth_cap``. ``RecursionError`` is not a

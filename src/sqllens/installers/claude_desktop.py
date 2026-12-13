@@ -31,6 +31,13 @@ from typing import Any
 
 from sqllens._atomic import atomic_write_bytes as _atomic_write_bytes
 from sqllens._atomic import atomic_write_text as _atomic_write_text
+from sqllens._json_depth import nesting_exceeds
+
+# Deepest container nesting accepted in an existing Claude Desktop config, the
+# top-level container counting as level 1. Keep it far below where the
+# merge's ``copy.deepcopy`` raises ``RecursionError``, or an accepted config
+# can still fail there as an unexpected error.
+MAX_CONFIG_DEPTH = 64
 
 PLATFORM_WIN = "win32"
 PLATFORM_MAC = "darwin"
@@ -346,7 +353,7 @@ def validate_toml(toml_path: Path, *, api_key: str) -> None:
 
 def _reject_symlink(path: Path) -> None:
     if path.is_symlink():
-        raise InstallError(f"Refusing symlink destination: {path}")
+        raise InstallError(f"Refusing symlink destination: {_shown_path(path)}")
 
 
 def resolve_options(
@@ -423,8 +430,9 @@ def run_install(
     real run, TOML and ``.cmd`` failures revert their respective writes and
     leave Claude Desktop's JSON untouched; the JSON itself is updated
     atomically (tempfile + rename) so a kill mid-write cannot truncate the
-    user's config. The working-directory ``mkdir`` is intentionally *not*
-    reverted — it is idempotent and harmless on its own.
+    user's config. Directories the working-directory ``mkdir`` created are
+    removed again only when the existing ``sqllens.toml`` is then refused;
+    later failures leave them, as they are harmless on their own.
 
     A ``db_url`` whose scheme config loading refuses raises ``InstallError``
     first, dry run included, before the working directory is created or any
@@ -525,18 +533,28 @@ def run_install(
             args_prefix=tuple(invocation.args_prefix),
         )
 
+    created_dirs: list[Path] = []
     try:
-        options.working_dir.mkdir(parents=True, exist_ok=True)
+        _make_dirs(options.working_dir, created_dirs)
     except OSError as exc:
         raise InstallError(
             f"Could not create working directory {options.working_dir}: {exc}"
         ) from exc
 
-    existing_toml = _read_text_or_none(toml_path)
+    # A working dir such as "missing/../x" reaches an existing sqllens.toml
+    # only once mkdir has created "missing", so a refusal of that file removes
+    # the directories mkdir created.
+    try:
+        existing_toml = _read_text_or_none(toml_path)
+    except InstallError:
+        _remove_empty_dirs(created_dirs)
+        raise
     toml_changed = existing_toml != toml_content
     if toml_changed and existing_toml is not None and not force:
+        _remove_empty_dirs(created_dirs)
         raise InstallError(
-            f"{toml_path} already exists with different content. Pass --force to overwrite."
+            f"{_shown_path(toml_path)} already exists with different content. "
+            "Pass --force to overwrite."
         )
     if toml_changed:
         try:
@@ -658,34 +676,53 @@ def run_install(
 
 
 def _read_existing_config(path: Path) -> dict[str, Any]:
-    """Load Claude Desktop's config JSON, mapping a missing file to a clear error.
+    """Load Claude Desktop's config JSON, refusing a file it cannot use with a clear error.
 
-    A `FileNotFoundError` is translated into an actionable `InstallError` so
-    the user gets "install Claude Desktop or pass --config-path" instead of
-    a raw traceback. Other `OSError` (permission denied, I/O errors) is also
-    surfaced through `InstallError` so the CLI's user-friendly channel handles
-    it rather than the generic "file an issue" backstop.
+    Each refusal listed here is an `InstallError`, so the CLI prints it on its
+    user-friendly exit-1 channel rather than the generic "file an issue"
+    backstop: a symlinked path; a missing file ("install Claude Desktop or
+    pass --config-path"); another `OSError` from reading the file ("Could not
+    read"); text that is not UTF-8;
+    a JSON syntax error; a number with more digits than the interpreter
+    converts; JSON nested deeper than `MAX_CONFIG_DEPTH` levels or too deep for
+    `json.loads`; and a top-level value that is not an object. Each message
+    names the path.
     """
     _reject_symlink(path)
+    shown = _shown_path(path)
     try:
         raw = path.read_text(encoding="utf-8")
     except FileNotFoundError as exc:
         raise InstallError(
-            f"Claude Desktop config not found at {path}; "
+            f"Claude Desktop config not found at {shown}; "
             "install Claude Desktop or pass --config-path."
         ) from exc
     except OSError as exc:
-        raise InstallError(f"Could not read {path}: {exc}") from exc
+        raise InstallError(f"Could not read {shown}: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise InstallError(_not_utf8_message(path)) from exc
     if not raw.strip():
         return {}
     try:
         loaded = json.loads(raw)
     except json.JSONDecodeError as exc:
         raise InstallError(
-            f"{path} is not valid JSON; refusing to overwrite. Cause: {exc}"
+            f"{shown} is not valid JSON; refusing to overwrite. Cause: {exc}"
         ) from exc
+    except ValueError as exc:
+        # Must follow the JSONDecodeError handler, a ValueError subclass, or
+        # every syntax error loses its "is not valid JSON" message.
+        raise InstallError(
+            f"{shown} holds a number with too many digits to parse; refusing to overwrite."
+        ) from exc
+    except RecursionError as exc:
+        raise InstallError(_too_deep_message(path)) from exc
+    # Must run before the top-level-object check, or a deep array gets the
+    # "does not contain a JSON object" message instead of the depth one.
+    if nesting_exceeds(loaded, MAX_CONFIG_DEPTH):
+        raise InstallError(_too_deep_message(path))
     if not isinstance(loaded, dict):
-        raise InstallError(f"{path} does not contain a JSON object at the top level.")
+        raise InstallError(f"{shown} does not contain a JSON object at the top level.")
     return loaded
 
 
@@ -696,7 +733,74 @@ def _read_text_or_none(path: Path) -> str | None:
     except FileNotFoundError:
         return None
     except OSError as exc:
-        raise InstallError(f"Could not read {path}: {exc}") from exc
+        raise InstallError(f"Could not read {_shown_path(path)}: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise InstallError(_not_utf8_message(path)) from exc
+
+
+def _shown_path(path: Path) -> str:
+    # A newline or other control character is legal in a file name; escape it
+    # so a refusal naming the path stays one line.
+    return "".join(ch if ch.isprintable() else ascii(ch)[1:-1] for ch in str(path))
+
+
+def _not_utf8_message(path: Path) -> str:
+    return f"{_shown_path(path)} is not valid UTF-8 text; refusing to overwrite."
+
+
+def _too_deep_message(path: Path) -> str:
+    return (
+        f"{_shown_path(path)} is nested more than {MAX_CONFIG_DEPTH} levels deep; "
+        "refusing to overwrite."
+    )
+
+
+def _make_dirs(path: Path, created: list[Path]) -> None:
+    """``path.mkdir(parents=True, exist_ok=True)``, appending each directory it creates.
+
+    Follows ``pathlib``'s own algorithm, so ``created`` names exactly the
+    directories this call made, in creation order, with no existence check
+    made in advance.
+    """
+    try:
+        path.mkdir()
+    except FileNotFoundError:
+        if path.parent == path:
+            raise
+        _make_dirs(path.parent, created)
+        try:
+            path.mkdir()
+        except OSError:
+            if not path.is_dir():
+                raise
+            return
+    except OSError:
+        # Not only EEXIST: the OS may report EACCES or EROFS for an existing
+        # directory, so an existing one is recognized by is_dir, as pathlib does.
+        if not path.is_dir():
+            raise
+        return
+    created.append(path)
+
+
+def _remove_empty_dirs(created: list[Path]) -> None:
+    """Best-effort removal of the directories ``_make_dirs`` created, newest first.
+
+    ``rmdir`` removes only an empty directory, so one that gained content is
+    left alone. The caller is already raising a refusal, which a failed
+    removal must not replace, so a failure prints a warning to stderr, as
+    ``_revert_toml`` does.
+    """
+    for directory in reversed(created):
+        try:
+            directory.rmdir()
+        except OSError as exc:
+            print(
+                f"WARNING: could not remove {_shown_path(directory)}, "
+                f"created by this install: {exc}",
+                file=sys.stderr,
+                flush=True,
+            )
 
 
 def _read_bytes_or_none(path: Path) -> bytes | None:
@@ -706,7 +810,7 @@ def _read_bytes_or_none(path: Path) -> bytes | None:
     except FileNotFoundError:
         return None
     except OSError as exc:
-        raise InstallError(f"Could not read {path}: {exc}") from exc
+        raise InstallError(f"Could not read {_shown_path(path)}: {exc}") from exc
 
 
 def _revert_toml(toml_path: Path, original: str | None) -> None:
