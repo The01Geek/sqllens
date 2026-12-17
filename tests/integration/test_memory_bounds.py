@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Daniel Radman
 # SPDX-License-Identifier: Apache-2.0
 
-"""Memory limits surface as MCP errors before store work."""
+"""Memory limits and listing pages, checked through the MCP client."""
 
 import json
 from unittest.mock import AsyncMock, Mock
