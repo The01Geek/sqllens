@@ -996,13 +996,14 @@ def test_failed_load_older_keeps_the_error_of_a_delete_that_overlapped_it(
       window.__hold = false;
       window.__held[0](); await sleep(60);
       out.both = banner();
+      out.dismissButtons = document.querySelectorAll("#errbar button").length;
       await clickOlder();
       out.retried = banner();
     """)
     assert "delete refused" in out["deleteFailed"]
     assert "Failed to load older memories" in out["both"]
     assert "delete refused: id-0005" in out["both"]
-    assert out["both"].count("×") == 1
+    assert out["dismissButtons"] == 1
     assert "delete refused" not in out["retried"]
 
 
