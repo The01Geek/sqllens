@@ -720,6 +720,7 @@ var App = class { connect() { return Promise.resolve(); }
       body = JSON.parse(JSON.stringify({memories: page, total: rows.length}));
       if (from + a.limit < rows.length) body.next_cursor = "at-" + (from + a.limit);
       if (window.__listErr) { isError = true; body = {error: "listing down"}; }
+      if (window.__listBad) body = null;
     } else if (req.name === "get_memory_stats") {
       body = {top_hit_memories: [], configured_groups: ["g-new"], rule_sets_configured: true};
     } else if (req.name === "get_memory") {
@@ -847,6 +848,10 @@ def test_load_older_stays_available_when_nothing_matches_and_after_a_failure(
       await clickOlder();
       out.failed = snap(); out.banner = banner();
       window.__listErr = false;
+      window.__listBad = true;
+      await clickOlder();
+      out.unusable = snap(); out.unusableBanner = banner();
+      window.__listBad = false;
       await clickOlder();
       out.retried = previews(); out.cursors = lists().map((a) => a.cursor || null);
     """)
@@ -855,7 +860,9 @@ def test_load_older_stays_available_when_nothing_matches_and_after_a_failure(
     assert out["failed"]["older"] == {"shown": True, "disabled": False}
     assert out["failed"]["ticked"] == "Change groups (1)"
     assert "of 1000 loaded (store has 2140)" in out["failed"]["meta"]
-    assert out["cursors"] == [None, "at-1000", "at-1000"]
+    assert out["unusable"]["older"] == out["failed"]["older"]
+    assert "no memories list" in out["unusableBanner"]
+    assert out["cursors"] == [None, "at-1000", "at-1000", "at-1000"]
     assert out["retried"] == ["memory 1500"]
 
 

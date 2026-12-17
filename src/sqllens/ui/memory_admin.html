@@ -1011,17 +1011,17 @@ async function loadOlder() {
   const res = await callTool("list_memories", { ...listArgs(), cursor: state.cursor });
   if (seq !== state.loadSeq) return;
   state.olderPending = false;
-  if (res.isError) {
+  const payload = res.data || {};
+  if (res.isError || !Array.isArray(payload.memories)) {
     // The cursor is kept, so another click retries the same page.
-    showError("Failed to load older memories", res.message, res.data);
+    showError("Failed to load older memories",
+      res.message || "The response had no memories list.", res.data);
     renderLoadOlder();
     return;
   }
-  const payload = res.data || {};
-  const rows = Array.isArray(payload.memories) ? payload.memories : [];
   const known = new Set(state.memories.map((m) => m.memory_id));
   let deleted = 0;
-  for (const m of rows) {
+  for (const m of payload.memories) {
     if (state.deletedIds.has(m.memory_id)) {
       deleted++;
     } else if (!known.has(m.memory_id)) {
@@ -1045,7 +1045,7 @@ function removeDeletedRow(id) {
   }
   const kept = state.memories.filter((m) => m.memory_id !== id);
   if (kept.length === state.memories.length) return;
-  state.total = Math.max(0, state.total - (state.memories.length - kept.length));
+  state.total -= 1;
   state.memories = kept;
   state.selected.delete(id);
   renderRows();

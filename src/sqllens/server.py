@@ -704,8 +704,8 @@ def build_server(cfg: Config) -> MCPServer:
             ``{"memories": [...], "total": N}``. ``limit`` ranges from 0 to 1000;
             zero returns no rows while still counting all matching memories.
 
-            When older matching memories remain, the object also has
-            ``next_cursor``. Send that value back as ``cursor``, with the same
+            When ``limit`` is above 0 and older matching memories remain, the
+            object also has ``next_cursor``. Send that value back as ``cursor``, with the same
             ``memory_type`` for the whole walk, to get the next page. Stop only
             when ``next_cursor`` is absent, not when a page looks short. A cursor
             that is invalid, or that was issued for another ``memory_type``, is a

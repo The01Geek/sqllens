@@ -12,7 +12,7 @@ import pytest
 from sqllens.agent.integrations.chromadb.agent_memory import ChromaAgentMemory
 from sqllens.memory import admin
 from sqllens.memory.store import MemoryStore
-from tests.unit._memory_helpers import patch_fake_embeddings
+from tests.unit._memory_helpers import patch_fake_embeddings, walk_listing
 
 
 @pytest.fixture
@@ -283,22 +283,6 @@ async def test_one_completed_writer_does_not_hide_another_active_writer(populate
     assert admin.list_memories(store, limit=0) == {"memories": [], "total": 513}
 
 
-def _walk(store, *, limit, memory_type=None, between=None):
-    """Follow next_cursor to the end; ``between(page_number)`` runs after each page."""
-    ids, totals, cursor, number = [], [], None, 0
-    while True:
-        page = admin.list_memories(store, memory_type=memory_type, limit=limit, cursor=cursor)
-        ids += [row["memory_id"] for row in page["memories"]]
-        totals.append(page["total"])
-        cursor = page.get("next_cursor")
-        if cursor is None:
-            return ids, totals
-        assert page["memories"]
-        number += 1
-        if between:
-            between(number, page)
-
-
 @pytest.mark.parametrize("memory_type,expected", [(None, 513), ("text", 256), ("tool_usage", 257)])
 def test_cursor_walk_returns_every_row_once_with_shared_timestamps(
     populated_store, memory_type, expected
@@ -315,7 +299,7 @@ def test_cursor_walk_returns_every_row_once_with_shared_timestamps(
             reverse=True,
         )
     ]
-    walked, totals = _walk(store, limit=50, memory_type=memory_type)
+    walked, totals = walk_listing(store, limit=50, memory_type=memory_type)
     assert walked == wanted and len(wanted) == expected
     assert set(totals) == {expected}
 
@@ -339,7 +323,7 @@ def test_cursor_walk_survives_saves_deletes_and_updates_between_pages(populated_
         else:
             saved.append(asyncio.run(store._mem.save_text_memory(f"new {number}", None)).memory_id)
 
-    walked, _ = _walk(store, limit=40, between=mutate)
+    walked, _ = walk_listing(store, limit=40, between=mutate)
     assert len(walked) == len(set(walked))
     assert deleted and saved
     assert set(ids) - deleted <= set(walked)
@@ -357,7 +341,7 @@ def test_rows_saved_newer_than_the_cursor_do_not_shift_later_pages(populated_sto
         # A real timestamp ("20...") sorts above the fixture's "000..." ones.
         asyncio.run(store._mem.save_text_memory(f"new {number}", None))
 
-    walked, totals = _walk(store, limit=200, between=save)
+    walked, totals = walk_listing(store, limit=200, between=save)
     assert walked == ids[::-1]
     assert totals == [513, 514, 515]
 

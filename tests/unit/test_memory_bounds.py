@@ -24,6 +24,7 @@ from sqllens.memory.schema import MAX_BUNDLE_ITEMS
 from sqllens.memory.store import MemoryStore
 
 from ._agent_stubs import StubAgentMemory
+from ._memory_helpers import walk_listing
 
 
 @pytest.mark.parametrize("kind", ["sql_pairs", "schema_docs"])
@@ -162,13 +163,7 @@ def test_mixed_and_missing_timestamps_are_ordered_by_text_and_returned_as_stored
     listed = admin.list_memories(store)["memories"]
     assert [row["memory_id"] for row in listed] == ["c", "d", "e", "f", "b", "a"]
     assert {row["memory_id"]: row["timestamp"] for row in listed} == {**stamps, "f": None}
-    walked, cursor = [], None
-    while True:
-        page = admin.list_memories(store, limit=1, cursor=cursor)
-        walked += [row["memory_id"] for row in page["memories"]]
-        cursor = page.get("next_cursor")
-        if cursor is None:
-            break
+    walked, _ = walk_listing(store, limit=1)
     assert walked == [row["memory_id"] for row in listed]
 
 

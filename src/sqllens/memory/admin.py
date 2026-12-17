@@ -189,8 +189,9 @@ def _encode_cursor(memory_type: MemoryType | None, position: tuple[str, str]) ->
 def _decode_cursor(cursor: str, memory_type: MemoryType | None) -> tuple[str, str]:
     """Return the position in ``cursor``, or raise :class:`MemoryInputError`.
 
-    Refuses text that :func:`_encode_cursor` could not have produced, and a cursor
-    recorded for another ``memory_type`` selection.
+    Refuses text over :data:`MAX_CURSOR_LENGTH`, text that :func:`_encode_cursor`
+    could not have produced, and a cursor recorded for another ``memory_type``
+    selection.
     """
     invalid = MemoryInputError(
         "cursor is invalid: send a next_cursor value exactly as list_memories returned it, "
@@ -199,7 +200,7 @@ def _decode_cursor(cursor: str, memory_type: MemoryType | None) -> tuple[str, st
     if not isinstance(cursor, str) or len(cursor) > MAX_CURSOR_LENGTH:
         raise invalid
     try:
-        decoded = json.loads(base64.b64decode(cursor, altchars=b"-_", validate=True))
+        decoded = json.loads(base64.urlsafe_b64decode(cursor))
     # RecursionError: deeply nested JSON within the length limit can still raise it.
     except (ValueError, RecursionError):
         raise invalid from None
