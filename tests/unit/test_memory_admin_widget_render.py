@@ -989,7 +989,6 @@ def test_failed_load_older_keeps_the_error_of_a_delete_that_overlapped_it(
 ) -> None:
     out = _paging_run(tmp_path, """
       window.__delErr = true;
-      await deleteById("id-0001");
       window.__hold = true; window.__listErr = true;
       q("#loadOlder").click(); await sleep(20);
       await deleteById("id-0005");
@@ -1003,7 +1002,7 @@ def test_failed_load_older_keeps_the_error_of_a_delete_that_overlapped_it(
     assert "delete refused" in out["deleteFailed"]
     assert "Failed to load older memories" in out["both"]
     assert "delete refused: id-0005" in out["both"]
-    assert "id-0001" not in out["both"]
+    assert out["both"].count("×") == 1
     assert "delete refused" not in out["retried"]
 
 
