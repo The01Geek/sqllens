@@ -1,0 +1,851 @@
+[
+  {
+    "id": "VC-1",
+    "category": "dependency_interaction",
+    "claim": "store.iter_records(include_embeddings=...) yields MemoryRecord objects with .memory_id (str) and .metadata (dict) so _sort_key can build a (str, str) tuple; metadata 'timestamp' may be absent/None/empty/non-string and each case yields a comparable key",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/memory/admin.py",
+    "source_line": 178,
+    "source_line_end": 181,
+    "verify_against": "MemoryStore / MemoryRecord definitions in src/sqllens/memory/",
+    "verify_hint": "Check MemoryRecord fields and iter_records in the memory store module that admin.py imports; confirm memory_id is always str",
+    "claim_signature": "dependency_interaction:admin.py:sort-key-record-fields:178",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-2",
+    "category": "data_format_assumption",
+    "claim": "_encode_cursor encodes payload with .encode('ascii'); json.dumps default ensure_ascii escapes non-ASCII timestamps/ids so the encode never raises, and _decode_cursor's re-encode comparison round-trips for any id/timestamp",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/memory/admin.py",
+    "source_line": 184,
+    "source_line_end": 186,
+    "verify_against": "Python json.dumps / base64.urlsafe_b64encode semantics",
+    "verify_hint": "Trace _encode_cursor then _decode_cursor for a memory_id containing non-ASCII characters or a timestamp with unicode",
+    "claim_signature": "data_format_assumption:admin.py:cursor-ascii-roundtrip:184",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-3",
+    "category": "dependency_interaction",
+    "claim": "_decode_cursor catches every error base64.urlsafe_b64decode and json.loads can raise on malformed input (binascii.Error, UnicodeDecodeError, JSONDecodeError are ValueError subclasses; RecursionError) and maps each to MemoryInputError, including the empty string",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/memory/admin.py",
+    "source_line": 200,
+    "source_line_end": 208,
+    "verify_against": "Python stdlib base64 and json exception hierarchy; criterion 7",
+    "verify_hint": "Trace _decode_cursor for inputs '', '!!!', a base64 of non-UTF8 bytes, a base64 of '{}' and of '[1,2]'",
+    "claim_signature": "dependency_interaction:admin.py:cursor-decode-errors:200",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-4",
+    "category": "data_format_assumption",
+    "claim": "get_args(MemoryType) returns the tuple of allowed memory_type string literals, so issued_for is checked against the same set _parse_memory_type in server.py produces",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/memory/admin.py",
+    "source_line": 211,
+    "verify_against": "MemoryType Literal definition and _parse_memory_type in server.py",
+    "verify_hint": "Check where MemoryType is defined (imported in admin.py) is a plain Literal, not an Optional/alias that get_args unwraps differently",
+    "claim_signature": "data_format_assumption:admin.py:memorytype-get-args:211",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-5",
+    "category": "api_contract",
+    "claim": "next_cursor is set exactly when limit>0 and at least one matching record sorts after the last returned one (remaining > len(sliced)), and records with sort keys equal to the cursor position are excluded so equal-timestamp rows are neither skipped nor repeated",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/memory/admin.py",
+    "source_line": 259,
+    "source_line_end": 282,
+    "verify_against": "criteria 1 and 2",
+    "verify_hint": "Trace list_memories with heapq.nlargest(limit, key=_sort_key) and the strict '<' filter against a cursor position",
+    "claim_signature": "api_contract:admin.py:next-cursor-presence:281",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-6",
+    "category": "api_contract",
+    "claim": "An invalid or mismatched cursor raises MemoryInputError before store.iter_records is called, and server.py maps MemoryInputError to RuntimeError so the tool returns isError: true, also with limit=0",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/memory/admin.py",
+    "source_line": 249,
+    "verify_against": "list_memories tool in src/sqllens/server.py and the @_tool error wrapper",
+    "verify_hint": "Check the list_memories registration in build_server and how _tool converts RuntimeError to isError",
+    "claim_signature": "api_contract:admin.py:cursor-error-before-read:249",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-7",
+    "category": "api_contract",
+    "claim": "The MCP SDK passes cursor: str | None through argument validation so JSON null becomes None (first page) and non-string values are refused by the SDK's validation",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The MCP SDK decodes JSON text before the tool runs: `null` becomes `None`, which means the first page, and text the SDK decodes to a JSON list or object is refused by its own argument validation.",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "verify_against": "mcp SDK argument pre-parsing in the installed mcp package (func_metadata / pre_parse_json)",
+    "verify_hint": "Check the MCP SDK's FuncMetadata pre_parse_json and pydantic arg model for a str | None parameter",
+    "claim_signature": "api_contract:tools.md:sdk-null-cursor",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-8",
+    "category": "api_contract",
+    "claim": "The widget reads next_cursor, memories and total from list_memories' JSON result via callTool's res.data, matching the server's wire keys",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "verify_against": "list_memories in src/sqllens/memory/admin.py and callTool in memory_admin.html",
+    "verify_hint": "Check callTool's parsing of the tool text result into res.data and functions nextCursor/loadOlder",
+    "claim_signature": "api_contract:memory_admin.html:list-response-keys",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-9",
+    "category": "api_contract",
+    "claim": "applyChangedGroups assumes update_memory_groups' success result has a memories list of objects with memory_id and groups (the new groups) for every changed row",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "verify_against": "update_memory_groups implementation in src/sqllens/memory/admin.py and its server.py tool",
+    "verify_hint": "Check the return shape of update_memory_groups in admin.py",
+    "claim_signature": "api_contract:memory_admin.html:update-groups-response",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-10",
+    "category": "api_contract",
+    "claim": "loadOlder sends cursor together with the same listArgs (memory_type from state.typeFilter, limit LIST_LIMIT) used by the reload that issued the cursor, and loadBrowse discards the cursor on every reload including type changes",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "verify_against": "criteria 6, 10, 18; typeFilter change handler in memory_admin.html",
+    "verify_hint": "Check the type select change handler calls loadBrowse before any loadOlder could use the new typeFilter with an old cursor",
+    "claim_signature": "api_contract:memory_admin.html:cursor-type-consistency",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-10"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-11",
+    "category": "data_format_assumption",
+    "claim": "removeDeletedRow decrements state.total only when the deleted id was loaded, and the delete handlers call it only on success",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "verify_against": "criterion 15",
+    "verify_hint": "Check removeDeletedRow and both delete_memory click handlers in memory_admin.html",
+    "claim_signature": "data_format_assumption:memory_admin.html:delete-total-decrement",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-11"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-12",
+    "category": "api_contract",
+    "claim": "The showError keepAfter parameter keeps an earlier live error banner only when its seq is above keepAfter; other callers using the default keep nothing, and the preserveBanner logic in loadBrowse still compares errbar.dataset.seq correctly",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "verify_against": "showError and loadBrowse in memory_admin.html",
+    "verify_hint": "Trace showError with default keepAfter=Infinity and loadOlder's errorsBefore",
+    "claim_signature": "api_contract:memory_admin.html:showerror-keepafter",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-12"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-13",
+    "category": "absolute_claim",
+    "claim": "Rows saved or deleted between pages do not shift the cursor, including the row it points at",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Rows saved or deleted between pages do not shift it, the row it points at included.",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "verify_against": "list_memories and _sort_key in admin.py",
+    "verify_hint": "Trace a walk where the cursor's row is deleted, and where a row is saved with a timestamp older than the cursor (clock step back)",
+    "claim_signature": "absolute_claim:tools.md:cursor-not-shifted",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-13"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-14",
+    "category": "absolute_claim",
+    "claim": "Older servers ignore cursor and return no next_cursor",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "**Older servers** ignore `cursor` and return no `next_cursor`, so a client sees missing rows only by comparing its row count with `total`.",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "verify_against": "base view list_memories tool signature in server.py and the MCP SDK's handling of unknown arguments",
+    "verify_hint": "Check base-view server.py list_memories params and whether the SDK arg model forbids extra fields",
+    "claim_signature": "absolute_claim:tools.md:older-servers-ignore-cursor",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-14"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-15",
+    "category": "api_contract",
+    "claim": "docs state a page ending on a row whose cursor exceeds 4,096 characters returns a cursor the next call refuses; list_memories emits next_cursor without a length check",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "A page that ends on a row whose id is so long that its cursor exceeds 4,096 characters returns a cursor the next call refuses.",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "verify_against": "list_memories and MAX_CURSOR_LENGTH in admin.py",
+    "verify_hint": "Check list_memories line building next_cursor and _decode_cursor length check",
+    "claim_signature": "api_contract:tools.md:long-id-cursor",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-15"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-16",
+    "category": "absolute_claim",
+    "claim": "The external doc says an entry saved while paging normally appears only when the listing starts again and that every page reads the whole store",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Each page reads the whole memory store, so a full walk\nof a large store takes longer than a single listing.",
+    "source_file": "docs/external/managing-memory.md",
+    "verify_against": "list_memories in admin.py",
+    "verify_hint": "Confirm list_memories iterates store.iter_records fully on every call with or without cursor",
+    "claim_signature": "absolute_claim:managing-memory.md:page-reads-whole-store",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-16"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-17",
+    "category": "api_contract",
+    "claim": "Changelog fragments 458.added/changed/fixed follow the changelog.d naming convention with PR number 458 and allowed categories",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "changelog.d/458.added.md",
+    "verify_against": "AGENTS.md Release notes section and scripts/changelog.py",
+    "verify_hint": "Check fragment filename parsing in scripts/changelog.py",
+    "claim_signature": "api_contract:repo:changelog-fragment-naming",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-17"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-18",
+    "category": "test_mock_alignment",
+    "claim": "The integration test's patched MemoryStore.iter_records(self, *, include_embeddings=False) matches the real iter_records signature and yields MemoryRecord(memory_id=..., metadata=...) objects that list_memories consumes",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/integration/test_memory_bounds.py",
+    "verify_against": "src/sqllens/memory/store.py",
+    "verify_hint": "Check MemoryStore.iter_records and the MemoryRecord dataclass in src/sqllens/memory/store.py, and how list_memories in src/sqllens/memory/admin.py iterates records",
+    "claim_signature": "test_mock_alignment:test_memory_bounds.py:iter-records-stub",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-19",
+    "category": "api_contract",
+    "claim": "The list_memories tool description contains the phrases ``cursor``, ``next_cursor``, 'Stop only' and 'whole walk'",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/integration/test_memory_bounds.py",
+    "verify_against": "list_memories tool registration",
+    "verify_hint": "Check the list_memories tool docstring/description in src/sqllens/tools/ (memory admin tool module)",
+    "criterion": 9,
+    "claim_signature": "issue_acceptance:test_memory_bounds.py:tool-description-cursor",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-20",
+    "category": "dependency_interaction",
+    "claim": "The MCP SDK decodes a string argument 'null' for cursor to None so the call returns the first page",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# The SDK decodes the text \"null\" to None: the first page.",
+    "source_file": "tests/integration/test_memory_bounds.py",
+    "verify_against": "mcp SDK argument pre-parsing of JSON strings",
+    "verify_hint": "Check the mcp package's func_metadata pre_parse_json in the installed mcp server tool utilities, and the cursor parameter type in the list_memories tool",
+    "claim_signature": "dependency_interaction:test_memory_bounds.py:null-cursor-decoding",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-21",
+    "category": "api_contract",
+    "claim": "A cursor/memory_type mismatch error message contains 'does not match memory_type' and names both selections, with 'all types' for None",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_memory_bounds.py",
+    "verify_against": "src/sqllens/memory/admin.py",
+    "verify_hint": "Check cursor decoding/validation in list_memories in src/sqllens/memory/admin.py",
+    "criterion": 6,
+    "claim_signature": "issue_acceptance:test_memory_bounds.py:cursor-type-mismatch",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-22",
+    "category": "data_format_assumption",
+    "claim": "An issued cursor is urlsafe base64 of compact JSON [memory_type_or_null, timestamp_text, memory_id], and MAX_CURSOR_LENGTH is 4096 inclusive",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_memory_bounds.py",
+    "verify_against": "src/sqllens/memory/admin.py",
+    "verify_hint": "Check the cursor encode/decode helpers and MAX_CURSOR_LENGTH in src/sqllens/memory/admin.py",
+    "claim_signature": "data_format_assumption:test_memory_bounds.py:cursor-encoding-shape",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-23",
+    "category": "test_mock_alignment",
+    "claim": "list_memories selects the page via admin.heapq.nlargest(limit, records_iterator, key=...) called exactly once, positionally with limit and records",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_memory_bounds.py",
+    "verify_against": "src/sqllens/memory/admin.py",
+    "verify_hint": "Check how list_memories calls heapq.nlargest in src/sqllens/memory/admin.py",
+    "criterion": 5,
+    "claim_signature": "test_mock_alignment:test_memory_bounds.py:nlargest-spy",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-24",
+    "category": "test_mock_alignment",
+    "claim": "The test's Mock collection.get returning {'ids','metadatas'} and PagedCollection.calls match how MemoryStore reads Chroma pages, so an empty calls list proves the store was not read",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_memory_bounds.py",
+    "verify_against": "src/sqllens/memory/store.py and PagedCollection in tests/unit/test_memory_bounds.py",
+    "verify_hint": "Check MemoryStore.iter_records collection.get usage (include, offset, limit) and the store_with_pages/PagedCollection helpers",
+    "claim_signature": "test_mock_alignment:test_memory_bounds.py:paged-collection-shape",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-25",
+    "category": "test_mock_alignment",
+    "claim": "The paging widget stub's list_memories response shape ({memories,total,next_cursor}) and error body ({error}) match the real tool's results",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_memory_admin_widget_render.py",
+    "verify_against": "src/sqllens/memory/admin.py and the memory admin tool wrappers",
+    "verify_hint": "Check list_memories return value in src/sqllens/memory/admin.py and how tool errors are rendered in src/sqllens/tools/",
+    "claim_signature": "test_mock_alignment:test_memory_admin_widget_render.py:paging-stub-shape",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-26",
+    "category": "test_mock_alignment",
+    "claim": "The stub's update_memory_groups success body {memories:[{memory_id,groups}]} matches what the real tool returns and what the widget reads to edit rows in place",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_memory_admin_widget_render.py",
+    "verify_against": "src/sqllens/memory/admin.py update_memory_groups and src/sqllens/ui memory admin widget",
+    "verify_hint": "Check the update_memory_groups tool result and the widget's handler for it in the memory admin HTML under src/sqllens/ui/",
+    "claim_signature": "test_mock_alignment:test_memory_admin_widget_render.py:update-groups-stub",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-27",
+    "category": "api_contract",
+    "claim": "Widget's Load older request sends exactly {data_source_id:'memory-admin', limit:1000, cursor} with memory_type only when a type is selected",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_memory_admin_widget_render.py",
+    "verify_against": "memory admin widget HTML in src/sqllens/ui/",
+    "verify_hint": "Check the loadOlder handler and list_memories call in the memory admin widget HTML",
+    "claim_signature": "api_contract:test_memory_admin_widget_render.py:load-older-args",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-10"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-28",
+    "category": "api_contract",
+    "claim": "Widget DOM ids used by tests (#loadOlder, #browseMeta, #groupMenu, #changeGroups, #errbar, #filter, #refresh, #delId, #doDelete, #confirmOk, #typeFilter, #importJson, #doImport, #clearConfirm, #doClear, #editGroups) exist in the widget",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_memory_admin_widget_render.py",
+    "verify_against": "memory admin widget HTML in src/sqllens/ui/",
+    "verify_hint": "Check element ids in the memory admin widget HTML",
+    "claim_signature": "api_contract:test_memory_admin_widget_render.py:widget-dom-ids",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-11"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-29",
+    "category": "test_mock_alignment",
+    "claim": "The listing-consistency tests drive real ChromaAgentMemory APIs: store.delete_ids returns count deleted, store.update_groups(ids, clear=, remove=, add=), _mem.save_text_memory(text, context) returning an object with memory_id, and ChromaAgentMemory(persist_directory, collection_name)",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_memory_listing_consistency.py",
+    "verify_against": "src/sqllens/memory/store.py and src/sqllens/agent/integrations/chromadb/agent_memory.py",
+    "verify_hint": "Check MemoryStore.delete_ids, MemoryStore.update_groups and ChromaAgentMemory.__init__/save_text_memory",
+    "claim_signature": "test_mock_alignment:test_memory_listing_consistency.py:store-api-usage",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-12"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-30",
+    "category": "absolute_claim",
+    "claim": "A row saved with the current time sorts below 't0' timestamps",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# Saved with the current time, which sorts below \"t0\": whether the walk reaches",
+    "source_file": "tests/unit/test_memory_listing_consistency.py",
+    "verify_against": "timestamp format written by save_text_memory",
+    "verify_hint": "Trace the timestamp string save_text_memory writes in agent_memory.py and compare string order against 't0'",
+    "claim_signature": "absolute_claim:test_memory_listing_consistency.py:saved-sorts-below-t0",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-13"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-31",
+    "category": "api_contract",
+    "claim": "tests/unit/test_mcp_sdk_contract.py expects list_memories arguments to include cursor alongside data_source_id, memory_type, limit, include_embedding_preview",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/test_mcp_sdk_contract.py",
+    "verify_against": "list_memories tool signature",
+    "verify_hint": "Check the list_memories tool function parameters in src/sqllens/tools/",
+    "criterion": 1,
+    "claim_signature": "issue_acceptance:test_mcp_sdk_contract.py:cursor-argument",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-15"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`list_memories` accepts an optional `cursor`, and its response contains `next_cursor` exactly when `limit` is above 0 and at least one matching memory sorts after the last one returned. Otherwise the key is absent, so a `limit=0` call still returns exactly `{\"memories\": [], \"total\": N}`.",
+    "claim_signature": "issue-acceptance-1",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "source_file": "src/sqllens/memory/admin.py",
+    "source_line": 280,
+    "verify_hint": "list_memories in admin.py and list_memories tool in server.py",
+    "id": "VC-32",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "Following `next_cursor` from the first page until it is absent returns every listable memory of the selected type that exists during the whole walk exactly once. This holds when memories share a timestamp, and when SQL Lens saves, deletes or updates memories between pages, the memory the cursor points at included. A walk is not a snapshot: a memory saved during it normally does not appear until the listing starts again, and `total` can change between pages.",
+    "claim_signature": "issue-acceptance-2",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: Following `next_cursor` from the first page until it is absent returns every listable memory of the selected type that exists during the whole walk exactly once. This holds when memories share a timestamp, and when SQL Lens saves, deletes or updates memories between pages, the memory the cursor points at included. A walk is not a snapshot: a memory saved during it normally does not appear until the listing starts again, and `total` can change between pages.",
+    "id": "VC-33",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "Memories are listed newest first by stored timestamp; memories with equal timestamps are listed by `memory_id` in descending string order; memories with a missing or empty timestamp come last. A stored timestamp that is not a string no longer makes the listing fail: it is ordered by its text form (Python `str()`), and the returned `timestamp` value is the stored one. Browse shows such a value as text, and the rest of the table still renders.",
+    "claim_signature": "issue-acceptance-3",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "source_file": "src/sqllens/memory/admin.py",
+    "source_line": 178,
+    "verify_hint": "_sort_key in admin.py and BROWSE_COLUMNS created render in memory_admin.html",
+    "id": "VC-34",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`total` on every page counts all listable memories of the selected type, not only those after the cursor.",
+    "claim_signature": "issue-acceptance-4",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: `total` on every page counts all listable memories of the selected type, not only those after the cursor.",
+    "id": "VC-35",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`limit` keeps its range of 0 to 1000, and the listing retains at most `limit` candidate memories while it scans, with or without a cursor. The 256-row batch that the scan reads at a time comes on top of that, as today.",
+    "claim_signature": "issue-acceptance-5",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: `limit` keeps its range of 0 to 1000, and the listing retains at most `limit` candidate memories while it scans, with or without a cursor. The 256-row batch that the scan reads at a time comes on top of that, as today.",
+    "id": "VC-36",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "A cursor issued for one `memory_type` selection and sent with a different one returns `isError: true` with a message that names the mismatch, and no memories. \"All types\" counts as its own selection.",
+    "claim_signature": "issue-acceptance-6",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: A cursor issued for one `memory_type` selection and sent with a different one returns `isError: true` with a message that names the mismatch, and no memories. \"All types\" counts as its own selection.",
+    "id": "VC-37",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "A `cursor` that is not well formed returns `isError: true` and no memories, also with `limit=0`, and the memory store is not read. This covers, at minimum: the empty string, text that cannot be decoded, decoded content of the wrong shape, and a value longer than 4,096 characters (Python `len()` of the string). A string cursor refused by the listing code raises `MemoryInputError`, whose message says that the cursor is invalid. Text that the MCP SDK decodes to null, such as `null`, means the first page instead. The change does not detect a well-formed cursor that the server never issued; it is answered like any other cursor.",
+    "claim_signature": "issue-acceptance-7",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "source_file": "src/sqllens/memory/admin.py",
+    "source_line": 189,
+    "verify_hint": "_decode_cursor and its call in list_memories",
+    "id": "VC-38",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "A cursor works after a server restart and can be sent more than once. When a page fails with the existing \"Memory store changed during listing\" error, sending the same cursor again is a valid retry. The change adds no automatic retry, so a store that is written to all the time can fail repeatedly.",
+    "claim_signature": "issue-acceptance-8",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: A cursor works after a server restart and can be sent more than once. When a page fails with the existing \"Memory store changed during listing\" error, sending the same cursor again is a valid retry. The change adds no automatic retry, so a store that is written to all the time can fail repeatedly.",
+    "id": "VC-39",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The tool description that clients see explains `cursor` and `next_cursor`, says to stop only when `next_cursor` is absent, and says to keep the same `memory_type` for the whole walk.",
+    "claim_signature": "issue-acceptance-9",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "source_file": "src/sqllens/server.py",
+    "verify_hint": "list_memories docstring in build_server in server.py",
+    "id": "VC-40",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "Each successful listing response that Browse does not ignore sets the cursor that Browse holds to its `next_cursor`, or to none when the key is absent. Starting a reload of the table discards the held cursor. Browse shows the \"Load older\" button exactly while it holds a cursor, also when the search box or group filter matches no loaded row.",
+    "claim_signature": "issue-acceptance-10",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "verify_hint": "loadBrowse, loadOlder, removeDeletedRow, applyChangedGroups in memory_admin.html",
+    "id": "VC-41",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "Clicking \"Load older\" adds the next page below the loaded rows. The current table page, search text, group filter and ticked rows stay as they were, and group names found only on the new rows become available in the group filter.",
+    "claim_signature": "issue-acceptance-11",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: Clicking \"Load older\" adds the next page below the loaded rows. The current table page, search text, group filter and ticked rows stay as they were, and group names found only on the new rows become available in the group filter.",
+    "id": "VC-42",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "A row whose `memory_id` is already loaded is not added a second time.",
+    "claim_signature": "issue-acceptance-12",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: A row whose `memory_id` is already loaded is not added a second time.",
+    "id": "VC-43",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "When \"Load older\" fails, the error message is shown, the loaded rows and ticks stay, and the button can be clicked again to retry the same page.",
+    "claim_signature": "issue-acceptance-13",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: When \"Load older\" fails, the error message is shown, the loaded rows and ticks stay, and the button can be clicked again to retry the same page.",
+    "id": "VC-44",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "A listing response, from \"Load older\" or from a reload, that was requested before the latest reload started is ignored: it changes neither the rows nor the held cursor.",
+    "claim_signature": "issue-acceptance-14",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: A listing response, from \"Load older\" or from a reload, that was requested before the latest reload started is ignored: it changes neither the rows nor the held cursor.",
+    "id": "VC-45",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "After a successful delete, from the row view or by id in the Danger zone, the deleted row disappears without a reload, the shown total drops by one, and the other loaded rows and ticks stay. When the deleted id is not among the loaded rows, the table stays as it is and the shown total is corrected by the next listing response.",
+    "claim_signature": "issue-acceptance-15",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: After a successful delete, from the row view or by id in the Danger zone, the deleted row disappears without a reload, the shown total drops by one, and the other loaded rows and ticks stay. When the deleted id is not among the loaded rows, the table stays as it is and the shown total is corrected by the next listing response.",
+    "id": "VC-46",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "After a successful group change, from \"Change groups\" or from \"Edit groups\" in the row view, the changed rows show their new groups without a reload and all loaded rows stay loaded. The group filter's choices are rebuilt from the loaded rows, and a group name that is selected in the filter stays listed. The ticks are cleared, as today.",
+    "claim_signature": "issue-acceptance-16",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: After a successful group change, from \"Change groups\" or from \"Edit groups\" in the row view, the changed rows show their new groups without a reload and all loaded rows stay loaded. The group filter's choices are rebuilt from the loaded rows, and a group name that is selected in the filter stays listed. The ticks are cleared, as today.",
+    "id": "VC-47",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "After a failed group change, from either place, Browse reloads the newest 1,000 rows and keeps the error message. Ticks on rows outside those 1,000 are lost.",
+    "claim_signature": "issue-acceptance-17",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: After a failed group change, from either place, Browse reloads the newest 1,000 rows and keeps the error message. Ticks on rows outside those 1,000 are lost.",
+    "id": "VC-48",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "Type change, Refresh, import and Clear return Browse to the newest page.",
+    "claim_signature": "issue-acceptance-18",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: Type change, Refresh, import and Clear return Browse to the newest page.",
+    "id": "VC-49",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The count text no longer speaks of a \"window of 1000\", and still says \"store has N\" while fewer rows are loaded than `total`.",
+    "claim_signature": "issue-acceptance-19",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "source_file": "src/sqllens/ui/memory_admin.html",
+    "verify_hint": "renderBrowse metaText in memory_admin.html",
+    "id": "VC-50",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "Tests walk the pages of a real Chroma store of more than one internal 256-row read, not only a stub, and cover equal timestamps and saves and deletes between pages.",
+    "claim_signature": "issue-acceptance-20",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "source_file": "tests/unit/test_memory_listing_consistency.py",
+    "verify_hint": "Check the populated_store fixture (513 rows) and the new cursor-walk tests",
+    "id": "VC-51",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`docs/internal/mcp-server/tools.md` describes `cursor` and `next_cursor`, and describes Browse as loading the newest 1,000 memories first and older ones on request. `docs/external/managing-memory.md` states how to reach older memories with the tool and in Browse. Neither page still says that Browse or its group filter covers only the newest 1,000 memories of the selected type.",
+    "claim_signature": "issue-acceptance-21",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "verify_hint": "docs/internal/mcp-server/tools.md and docs/external/managing-memory.md",
+    "id": "VC-52",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The change adds no search over the whole store: the search box and group filter still look only at loaded rows, so an old memory is found by them only after its page is loaded.",
+    "claim_signature": "issue-acceptance-22",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: The change adds no search over the whole store: the search box and group filter still look only at loaded rows, so an old memory is found by them only after its page is loaded.",
+    "id": "VC-53",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The change does not make a page cheaper: each page returned still reads the whole store.",
+    "claim_signature": "issue-acceptance-23",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: The change does not make a page cheaper: each page returned still reads the whole store.",
+    "id": "VC-54",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The change does not repair or list memories that have no metadata at all; they are in neither the pages nor `total`.",
+    "claim_signature": "issue-acceptance-24",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: The change does not repair or list memories that have no metadata at all; they are in neither the pages nor `total`.",
+    "id": "VC-55",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The change adds no handling of a tool memory whose stored `hit_count` cannot be read as a whole number, such as `\"abc\"`; it still fails the page it is on, and the walk cannot pass it. SQL Lens itself writes only whole numbers there.",
+    "claim_signature": "issue-acceptance-25",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: The change adds no handling of a tool memory whose stored `hit_count` cannot be read as a whole number, such as `\"abc\"`; it still fails the page it is on, and the walk cannot pass it. SQL Lens itself writes only whole numbers there.",
+    "id": "VC-56",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The change does not change how timestamps are written: \"newest first\" follows the server's local clock, so memories saved around a clock or daylight-saving step back can be listed out of their real order.",
+    "claim_signature": "issue-acceptance-26",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: The change does not change how timestamps are written: \"newest first\" follows the server's local clock, so memories saved around a clock or daylight-saving step back can be listed out of their real order.",
+    "id": "VC-57",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The change adds no detection of writes to the store from outside the running server process.",
+    "claim_signature": "issue-acceptance-27",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: The change adds no detection of writes to the store from outside the running server process.",
+    "id": "VC-58",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The change adds no support for paging past a memory whose id is so long that its own cursor exceeds 4,096 characters.",
+    "claim_signature": "issue-acceptance-28",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: The change adds no support for paging past a memory whose id is so long that its own cursor exceeds 4,096 characters.",
+    "id": "VC-59",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The change adds no write-authorization check to `list_memories`: any client that may call the tool can read every listable memory and its id. Deleting still requires write authorization.",
+    "claim_signature": "issue-acceptance-29",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: The change adds no write-authorization check to `list_memories`: any client that may call the tool can read every listable memory and its id. Deleting still requires write authorization.",
+    "id": "VC-60",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "\"Change groups\" still accepts at most 1,000 memories per call, and the widget adds no limit of its own on ticked rows.",
+    "claim_signature": "issue-acceptance-30",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: \"Change groups\" still accepts at most 1,000 memories per call, and the widget adds no limit of its own on ticked rows.",
+    "id": "VC-61",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The change leaves `changelog.d/415.added.md` as it is.",
+    "claim_signature": "issue-acceptance-31",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: The change leaves `changelog.d/415.added.md` as it is.",
+    "id": "VC-62",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The change does not update or repair the widget's development preview page, `scripts/memory_admin_preview.html`.",
+    "claim_signature": "issue-acceptance-32",
+    "criteria_file": ".prflow/tmp/review/pr-458/local-20261217T220456Z-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-458/local-20261217T220456Z-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: The change does not update or repair the widget's development preview page, `scripts/memory_admin_preview.html`.",
+    "id": "VC-63",
+    "reused_from_iter_prev": false
+  }
+]
