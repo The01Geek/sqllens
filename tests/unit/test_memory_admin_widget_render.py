@@ -727,8 +727,8 @@ var App = class { connect() { return Promise.resolve(); }
     } else if (req.name === "get_memory") {
       body = window.__store.find((m) => m.memory_id === a.memory_id);
     } else if (req.name === "delete_memory") {
-      gone(a.memory_id);
-      body = {deleted: true};
+      if (window.__delErr) { isError = true; body = {error: "delete refused: " + a.memory_id}; }
+      else { gone(a.memory_id); body = {deleted: true}; }
     } else if (req.name === "clear_memories") {
       body = {deleted_count: 0};
     } else if (req.name === "add_memories") {
@@ -834,7 +834,6 @@ def test_load_older_appends_and_keeps_the_operators_place(tmp_path: Path) -> Non
     assert out["before"]["pos"].startswith("page 2 /")
     assert out["after"]["pos"].startswith("page 2 /")
     assert out["search"] == "memory 1"
-    # The overlapping response repeated one loaded id, which is not added again.
     assert "of 2000 loaded (store has 2140)" in out["after"]["meta"]
     assert out["end"]["meta"] == "showing 2140 of 2140"
     assert out["end"]["older"]["shown"] is False
@@ -959,7 +958,7 @@ def test_delete_overlapping_load_older_keeps_the_total_right(
     if (first, row) == ("older", "0005"):
         # The delete does not wait for the page.
         assert out["waiting"]["meta"] == "showing 999 of 999 loaded (store has 2139)"
-    loaded = 2000 if row == "1200" else 1999  # the next older row fills the gap
+    loaded = 2000 if row == "1200" else 1999
     assert f"of {loaded} loaded (store has 2139)" in out["after"]["meta"]
 
 
@@ -983,6 +982,38 @@ def test_edit_during_a_failing_load_older_does_not_hide_the_error(
     """)
     assert "Failed to load older memories" in (out["banner"] or "")
     assert out["older"] == {"shown": True, "disabled": False}
+
+
+def test_failed_load_older_keeps_the_error_of_a_delete_that_overlapped_it(
+    tmp_path: Path,
+) -> None:
+    out = _paging_run(tmp_path, """
+      window.__delErr = true;
+      await deleteById("id-0001");
+      window.__hold = true; window.__listErr = true;
+      q("#loadOlder").click(); await sleep(20);
+      await deleteById("id-0005");
+      out.deleteFailed = banner();
+      window.__hold = false;
+      window.__held[0](); await sleep(60);
+      out.both = banner();
+      await clickOlder();
+      out.retried = banner();
+    """)
+    assert "delete refused" in out["deleteFailed"]
+    assert "Failed to load older memories" in out["both"]
+    assert "delete refused: id-0005" in out["both"]
+    assert "id-0001" not in out["both"]
+    assert "delete refused" not in out["retried"]
+
+
+def test_empty_type_does_not_claim_the_store_is_empty(tmp_path: Path) -> None:
+    out = _paging_run(tmp_path, """
+      const t = q("#typeFilter"); t.value = "text";
+      t.dispatchEvent(new Event("change")); await sleep(60);
+      out.text = q("#browseBody").textContent;
+    """, count=3)
+    assert out["text"] == "No memories of this type in the store."
 
 
 def test_reload_without_a_memories_list_is_an_error(tmp_path: Path) -> None:

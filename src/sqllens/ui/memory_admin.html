@@ -524,7 +524,10 @@ const okbar = document.getElementById("okbar");
 // gate and silently drop the refresh's own list_memories failure.
 let _bannerSeq = 0;
 
-function showError(title, message, details) {
+// A live error whose number is above `keepAfter` stays, below the new one.
+function showError(title, message, details, keepAfter = Infinity) {
+  const kept = errbar.classList.contains("on") && Number(errbar.dataset.seq) > keepAfter
+    ? [...errbar.childNodes] : [];
   errbar.textContent = "";
   errbar.dataset.seq = String(++_bannerSeq);
   const head = document.createElement("div");
@@ -557,6 +560,7 @@ function showError(title, message, details) {
       typeof details === "string" ? details : JSON.stringify(details, null, 2);
     errbar.appendChild(pre);
   }
+  errbar.append(...kept);
   errbar.classList.add("on");
   okbar.classList.remove("on");
 }
@@ -827,9 +831,10 @@ function renderBrowse() {
 
   browseBody.textContent = "";
   if (state.memories.length === 0) {
-    browseBody.appendChild(emptyDiv(state.cursor
-      ? "No loaded memories are left. Use Load older to see the rest."
-      : "No memories in the store. Use Import to seed it."));
+    let text = "No memories in the store. Use Import to seed it.";
+    if (state.cursor) text = "No loaded memories are left. Use Load older to see the rest.";
+    else if (state.typeFilter) text = "No memories of this type in the store.";
+    browseBody.appendChild(emptyDiv(text));
     return;
   }
   if (filtered.length === 0) {
@@ -1020,6 +1025,7 @@ async function loadOlder() {
   const seq = state.loadSeq;
   state.olderPending = true;
   renderLoadOlder();
+  const errorsBefore = _bannerSeq;
   let res, before;
   // A page whose request overlapped an edit is asked for again: its `total` may
   // or may not count a deleted row, and the edit's success message would hide
@@ -1034,9 +1040,10 @@ async function loadOlder() {
   state.olderPending = false;
   const payload = res.data || {};
   if (res.isError || !Array.isArray(payload.memories)) {
-    // The cursor is kept, so another click retries the same page.
+    // The cursor is kept, so another click retries the same page. An error shown
+    // since the click, such as a failed delete, stays visible.
     showError("Failed to load older memories",
-      res.message || NO_MEMORIES_LIST, res.data);
+      res.message || NO_MEMORIES_LIST, res.data, errorsBefore);
     renderLoadOlder();
     return;
   }
