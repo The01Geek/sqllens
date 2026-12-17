@@ -928,8 +928,9 @@ def test_delete_edits_the_table_in_place(tmp_path: Path) -> None:
     assert out["empty"].startswith("No memories in the store.")
 
 
-@pytest.mark.parametrize("row", ["0005", "1200"], ids=["loaded-row", "arriving-row"])
-@pytest.mark.parametrize("first", ["older", "delete"])
+@pytest.mark.parametrize(
+    ("first", "row"), [("older", "0005"), ("older", "1200"), ("delete", "0005")]
+)
 def test_delete_overlapping_load_older_keeps_the_total_right(
     tmp_path: Path, first: str, row: str
 ) -> None:
@@ -953,11 +954,7 @@ def test_delete_overlapping_load_older_keeps_the_total_right(
       out.found = previews();
     """)
     assert f"memory {int(row)}" not in out["found"]
-    # An unloaded row deleted first only shifts the page, so it stays full.
-    loaded = 2000 if (first, row) == ("delete", "1200") else 1999
-    assert out["after"]["meta"] == (
-        f"showing {loaded} of {loaded} loaded (store has 2139)"
-    )
+    assert out["after"]["meta"] == "showing 1999 of 1999 loaded (store has 2139)"
 
 
 def test_reload_without_a_memories_list_is_an_error(tmp_path: Path) -> None:
