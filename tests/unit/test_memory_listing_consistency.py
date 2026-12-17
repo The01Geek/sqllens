@@ -281,3 +281,107 @@ async def test_one_completed_writer_does_not_hide_another_active_writer(populate
         await asyncio.gather(*tasks.values())
         writer._executor.shutdown(wait=True)
     assert admin.list_memories(store, limit=0) == {"memories": [], "total": 513}
+
+
+def _walk(store, *, limit, memory_type=None, between=None):
+    """Follow next_cursor to the end; ``between(page_number)`` runs after each page."""
+    ids, totals, cursor, number = [], [], None, 0
+    while True:
+        page = admin.list_memories(store, memory_type=memory_type, limit=limit, cursor=cursor)
+        ids += [row["memory_id"] for row in page["memories"]]
+        totals.append(page["total"])
+        cursor = page.get("next_cursor")
+        if cursor is None:
+            return ids, totals
+        assert page["memories"]
+        number += 1
+        if between:
+            between(number, page)
+
+
+@pytest.mark.parametrize("memory_type,expected", [(None, 513), ("text", 256), ("tool_usage", 257)])
+def test_cursor_walk_returns_every_row_once_with_shared_timestamps(
+    populated_store, memory_type, expected
+):
+    store, collection, ids, metadata = populated_store
+    # Seven timestamps for 513 rows, so page boundaries fall inside equal runs.
+    stamped = [{**m, "timestamp": f"t{i % 7}"} for i, m in enumerate(metadata)]
+    collection.update(ids=ids, metadatas=stamped)
+    wanted = [
+        memory_id
+        for _, memory_id in sorted(
+            ((m["timestamp"], i) for i, m in zip(ids, stamped, strict=True)
+             if memory_type is None or m["is_text_memory"] == (memory_type == "text")),
+            reverse=True,
+        )
+    ]
+    walked, totals = _walk(store, limit=50, memory_type=memory_type)
+    assert walked == wanted and len(wanted) == expected
+    assert set(totals) == {expected}
+
+
+def test_cursor_walk_survives_saves_deletes_and_updates_between_pages(populated_store):
+    store, collection, ids, metadata = populated_store
+    collection.update(
+        ids=ids, metadatas=[{**m, "timestamp": f"t{i % 3}"} for i, m in enumerate(metadata)]
+    )
+    deleted, saved = set(), []
+
+    def mutate(number, page):
+        last = page["memories"][-1]["memory_id"]
+        if number % 3 == 1:
+            # The row the cursor points at, plus the oldest row still to come.
+            victims = [last] if number > 1 else [last, "id-0000"]
+            assert store.delete_ids(victims) == len(victims)
+            deleted.update(victims)
+        elif number % 3 == 2:
+            store.update_groups([last], clear=False, remove=[], add=["finance"])
+        else:
+            saved.append(asyncio.run(store._mem.save_text_memory(f"new {number}", None)).memory_id)
+
+    walked, _ = _walk(store, limit=40, between=mutate)
+    assert len(walked) == len(set(walked))
+    assert deleted and saved
+    assert set(ids) - deleted <= set(walked)
+    # Deleted before its page was reached.
+    assert "id-0000" not in walked
+    # Saved with the current time, which sorts below "t0": whether the walk reaches
+    # such a row is not promised, only that nothing else appears.
+    assert set(walked) <= set(ids) | set(saved)
+
+
+def test_rows_saved_newer_than_the_cursor_do_not_shift_later_pages(populated_store):
+    store, _, ids, _ = populated_store
+
+    def save(number, _page):
+        # A real timestamp ("20...") sorts above the fixture's "000..." ones.
+        asyncio.run(store._mem.save_text_memory(f"new {number}", None))
+
+    walked, totals = _walk(store, limit=200, between=save)
+    assert walked == ids[::-1]
+    assert totals == [513, 514, 515]
+
+
+def test_cursor_survives_a_new_store_and_a_changed_during_listing_error(populated_store):
+    store, collection, ids, _ = populated_store
+    cursor = admin.list_memories(store, limit=300)["next_cursor"]
+    reopened = object.__new__(MemoryStore)
+    reopened._mem = ChromaAgentMemory(store._mem.persist_directory, store._mem.collection_name)
+
+    def get(**kwargs):
+        page = collection.get(**kwargs)
+        if kwargs.get("offset") == 0:
+            store.delete_ids(["id-0512"])
+        return page
+
+    reopened._mem._collection = SimpleNamespace(get=get)
+    try:
+        with pytest.raises(RuntimeError, match=r"changed.*retry"):
+            admin.list_memories(reopened, cursor=cursor)
+        reopened._mem._collection = None
+        for _ in range(2):
+            page = admin.list_memories(reopened, cursor=cursor)
+            assert [row["memory_id"] for row in page["memories"]] == ids[212::-1]
+            assert page["total"] == 512
+    finally:
+        reopened._mem._executor.shutdown(wait=True)

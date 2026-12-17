@@ -694,6 +694,7 @@ def build_server(cfg: Config) -> MCPServer:
             memory_type: str | None = None,
             limit: Annotated[int, Field(ge=0, le=1000)] = 1000,
             include_embedding_preview: bool = False,
+            cursor: str | None = None,
         ) -> str:
             """List stored memories (newest first), optionally filtered by type.
 
@@ -702,6 +703,14 @@ def build_server(cfg: Config) -> MCPServer:
             ``tool_usage``, ``text``, or omitted for all. Returns a JSON object
             ``{"memories": [...], "total": N}``. ``limit`` ranges from 0 to 1000;
             zero returns no rows while still counting all matching memories.
+
+            When older matching memories remain, the object also has
+            ``next_cursor``. Send that value back as ``cursor``, with the same
+            ``memory_type`` for the whole walk, to get the next page. Stop only
+            when ``next_cursor`` is absent, not when a page looks short. A cursor
+            that is invalid, or that was issued for another ``memory_type``, is a
+            tool error.
+
             A concurrent managed write aborts listing with a retryable tool error.
             """
             mtype = _parse_memory_type(memory_type)
@@ -712,6 +721,7 @@ def build_server(cfg: Config) -> MCPServer:
                     memory_type=mtype,
                     limit=limit,
                     include_embedding_preview=include_embedding_preview,
+                    cursor=cursor,
                 )
             except (memory_admin.MemoryInputError, MemoryChangedError) as exc:
                 raise RuntimeError(str(exc)) from None
