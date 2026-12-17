@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Daniel Radman
 # SPDX-License-Identifier: Apache-2.0
 
-"""Shared helpers for memory import/export tests.
+"""Shared helpers for memory tests.
 
 ``FakeEmbeddingFunction`` is a deterministic, dependency-free stand-in for
 ChromaDB's default embedding function so tests never trigger the ~80 MB model
@@ -57,7 +57,7 @@ def patch_fake_embeddings(monkeypatch) -> None:
 
 
 def walk_listing(store, *, limit, memory_type=None, between=None):
-    """Follow next_cursor to the end; ``between(page_number)`` runs after each page."""
+    """Follow next_cursor to the end; ``between(number, page)`` runs between pages."""
     ids, totals, cursor, number = [], [], None, 0
     while True:
         page = admin.list_memories(store, memory_type=memory_type, limit=limit, cursor=cursor)

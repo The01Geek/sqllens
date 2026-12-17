@@ -421,12 +421,9 @@ const state = {
   // value is ignored.
   loadSeq: 0,
   // False from the start of a reload until it succeeds: `memories` is then not
-  // what the table shows, so it must not be updated in place.
+  // what the table shows, so it must not be drawn or updated in place.
   loaded: false,
   olderPending: false,
-  // Ids deleted from this widget: a "Load older" response read before the delete
-  // can still carry them.
-  deletedIds: new Set(),
   filter: "",
   typeFilter: "",
   // Group filter: the two state choices are flags, separate from `names`, so a
@@ -814,6 +811,7 @@ changeGroupsBtn.addEventListener("click", () => {
 });
 
 function renderBrowse() {
+  if (!state.loaded) return;
   const filtered = filteredMemories();
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   if (state.page >= pages) state.page = pages - 1;
@@ -947,16 +945,18 @@ async function loadBrowse(opts) {
   browseBody.appendChild(emptyDiv("Loading memories…"));
   const res = await callTool("list_memories", listArgs());
   if (seq !== state.loadSeq) return;
-  if (res.isError) {
+  const payload = res.data || {};
+  if (res.isError || !Array.isArray(payload.memories)) {
+    const message = res.message || NO_MEMORIES_LIST;
     const sameBannerStillLive =
       callerWantsPreserve &&
       errbar.classList.contains("on") &&
       errbar.dataset.seq === expectedBannerSeq;
     const preserve = sameBannerStillLive;
     if (!preserve) {
-      showError("Failed to list memories", res.message, res.data);
+      showError("Failed to list memories", message, res.data);
     } else {
-      console.warn("list_memories failed during silent refresh:", res.message);
+      console.warn("list_memories failed during silent refresh:", message);
     }
     browseBody.textContent = "";
     browseBody.appendChild(emptyDiv(
@@ -966,8 +966,7 @@ async function loadBrowse(opts) {
     ));
     return;
   }
-  const payload = res.data || {};
-  state.memories = Array.isArray(payload.memories) ? payload.memories : [];
+  state.memories = payload.memories;
   state.total = typeof payload.total === "number" ? payload.total : state.memories.length;
   state.cursor = nextCursor(payload);
   state.loaded = true;
@@ -976,6 +975,8 @@ async function loadBrowse(opts) {
   for (const id of [...state.selected]) if (!loaded.has(id)) state.selected.delete(id);
   renderRows();
 }
+
+const NO_MEMORIES_LIST = "The response had no memories list.";
 
 function listArgs() {
   const args = { data_source_id: DSID, limit: LIST_LIMIT };
@@ -1003,11 +1004,24 @@ function renderRows() {
   renderLoadOlder();
 }
 
-async function loadOlder() {
+// Runs "Load older" requests and deletes one at a time. If they overlapped, the
+// response's `total` might or might not count the deleted row.
+let lastTurn = Promise.resolve();
+function inTurn(work) {
+  lastTurn = lastTurn.then(work, work);
+  return lastTurn;
+}
+
+function loadOlder() {
   if (state.cursor === null || state.olderPending) return;
   const seq = state.loadSeq;
   state.olderPending = true;
   renderLoadOlder();
+  inTurn(() => appendOlderPage(seq));
+}
+
+async function appendOlderPage(seq) {
+  if (seq !== state.loadSeq) return;
   const res = await callTool("list_memories", { ...listArgs(), cursor: state.cursor });
   if (seq !== state.loadSeq) return;
   state.olderPending = false;
@@ -1015,30 +1029,33 @@ async function loadOlder() {
   if (res.isError || !Array.isArray(payload.memories)) {
     // The cursor is kept, so another click retries the same page.
     showError("Failed to load older memories",
-      res.message || "The response had no memories list.", res.data);
+      res.message || NO_MEMORIES_LIST, res.data);
     renderLoadOlder();
     return;
   }
   const known = new Set(state.memories.map((m) => m.memory_id));
-  let deleted = 0;
   for (const m of payload.memories) {
-    if (state.deletedIds.has(m.memory_id)) {
-      deleted++;
-    } else if (!known.has(m.memory_id)) {
+    if (!known.has(m.memory_id)) {
       known.add(m.memory_id);
       state.memories.push(m);
     }
   }
-  // A response that still carries a deleted row counted it in `total` too.
-  if (typeof payload.total === "number") state.total = payload.total - deleted;
+  if (typeof payload.total === "number") state.total = payload.total;
   state.cursor = nextCursor(payload);
   renderRows();
+}
+
+function deleteMemory(id) {
+  return inTurn(async () => {
+    const res = await callTool("delete_memory", { data_source_id: DSID, memory_id: id });
+    if (!res.isError) removeDeletedRow(id);
+    return res;
+  });
 }
 
 // After a successful delete: drop the row without a reload, so older rows stay
 // loaded. With no loaded table on screen there is nothing to edit, so reload.
 function removeDeletedRow(id) {
-  state.deletedIds.add(id);
   if (!state.loaded) {
     loadBrowse();
     return;
@@ -1173,7 +1190,7 @@ function showDetail(m, id) {
     const mid = m.memory_id || id;
     if (!(await confirmDialog("Permanently delete memory " + mid + "?",
       { confirmLabel: "Delete" }))) return;
-    const r = await callTool("delete_memory", { data_source_id: DSID, memory_id: mid });
+    const r = await deleteMemory(mid);
     if (r.isError) {
       showError("Delete failed", r.message, r.data);
     } else {
@@ -1182,7 +1199,6 @@ function showDetail(m, id) {
       // Invalidate stats so the next visit to Stats refetches the new counts
       // and top-hit list — single-row delete changes both.
       state.stats = null;
-      removeDeletedRow(mid);
     }
   });
   actions.appendChild(del);
@@ -1716,7 +1732,7 @@ document.getElementById("doDelete").addEventListener("click", async () => {
   }
   if (!(await confirmDialog("Permanently delete memory " + id + "?",
     { confirmLabel: "Delete" }))) return;
-  const res = await callTool("delete_memory", { data_source_id: DSID, memory_id: id });
+  const res = await deleteMemory(id);
   if (res.isError) {
     showError("Delete failed", res.message, res.data);
     return;
@@ -1725,7 +1741,6 @@ document.getElementById("doDelete").addEventListener("click", async () => {
   document.getElementById("delId").value = "";
   // Counts and top-hit list change with any single-row delete; force a refetch.
   state.stats = null;
-  removeDeletedRow(id);
 });
 
 document.getElementById("doClear").addEventListener("click", async () => {

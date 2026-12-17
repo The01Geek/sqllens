@@ -701,7 +701,8 @@ def test_memory_holding_every_configured_group_is_not_told_none_are_configured(
 # --- paging past the newest rows (#339) -----------------------------------------
 
 # A host over window.__store (newest first) that pages by cursor. `__hold` queues
-# list_memories responses until `__release(i)`; `__listErr` fails them.
+# list_memories responses until `__held[i]()`, and `__holdDelete` does the same for
+# delete_memory; `__listErr` fails listings and `__listBad` sends no memories list.
 _PAGING_STUB = """
 var App = class { connect() { return Promise.resolve(); }
   getHostContext() { return null; }
@@ -734,10 +735,12 @@ var App = class { connect() { return Promise.resolve(); }
       body = {saved_count: 1, errors: []};
     } else if (req.name === "update_memory_groups") {
       if (window.__updErr) { isError = true; body = {error: "update refused"}; }
+      else if (window.__updBad) body = {};
       else body = {memories: a.memory_ids.map((id) => ({memory_id: id, groups: ["g-new"]}))};
     }
     const res = {isError, content: [{type: "text", text: JSON.stringify(body)}]};
-    if (window.__hold && req.name === "list_memories") {
+    if ((window.__hold && req.name === "list_memories")
+        || (window.__holdDelete && req.name === "delete_memory")) {
       return new Promise((ok) => { window.__held.push(() => ok(res)); });
     }
     return Promise.resolve(res);
@@ -870,7 +873,7 @@ def test_responses_requested_before_the_latest_reload_are_ignored(tmp_path: Path
     out = _paging_run(tmp_path, """
       window.__hold = true;
       q("#loadOlder").click();
-      out.pending = older();
+      out.pending = older(); await sleep(20);
       q("#refresh").click();
       out.reloading = older();
       window.__store = window.__store.slice(1);
@@ -925,18 +928,103 @@ def test_delete_edits_the_table_in_place(tmp_path: Path) -> None:
     assert out["empty"].startswith("No memories in the store.")
 
 
-def test_row_deleted_while_an_older_page_is_on_its_way_does_not_return(tmp_path: Path) -> None:
-    out = _paging_run(tmp_path, """
-      window.__hold = true;
-      q("#loadOlder").click();
-      await deleteById("id-1200");
-      window.__held[0](); await sleep(40);
+@pytest.mark.parametrize("row", ["0005", "1200"], ids=["loaded-row", "arriving-row"])
+@pytest.mark.parametrize("first", ["older", "delete"])
+def test_delete_overlapping_load_older_keeps_the_total_right(
+    tmp_path: Path, first: str, row: str
+) -> None:
+    steps = {
+        "older": f"""
+          window.__hold = true;
+          q("#loadOlder").click();
+          await deleteById("id-{row}");
+        """,
+        "delete": f"""
+          window.__holdDelete = true;
+          await deleteById("id-{row}");
+          q("#loadOlder").click();
+        """,
+    }[first]
+    out = _paging_run(tmp_path, steps + f"""
+      await sleep(20);
+      window.__held[0](); await sleep(60);
       out.after = snap();
-      search("memory 1200");
+      search("memory {int(row)}");
       out.found = previews();
     """)
-    assert out["found"] == []
-    assert out["after"]["meta"] == "showing 1999 of 1999 loaded (store has 2139)"
+    assert f"memory {int(row)}" not in out["found"]
+    # An unloaded row deleted first only shifts the page, so it stays full.
+    loaded = 2000 if (first, row) == ("delete", "1200") else 1999
+    assert out["after"]["meta"] == (
+        f"showing {loaded} of {loaded} loaded (store has 2139)"
+    )
+
+
+def test_reload_without_a_memories_list_is_an_error(tmp_path: Path) -> None:
+    out = _paging_run(tmp_path, """
+      window.__listBad = true;
+      await reload();
+      out.body = q("#browseBody").textContent; out.banner = banner();
+    """)
+    assert "no memories list" in out["banner"]
+    assert "Could not load memories" in out["body"]
+
+
+def test_filters_do_not_redraw_old_rows_while_no_table_is_loaded(tmp_path: Path) -> None:
+    out = _paging_run(tmp_path, """
+      window.__hold = true;
+      q("#refresh").click();
+      search("memory 7"); pickGroup("new-page");
+      out.loading = {text: q("#browseBody").textContent, rows: rows().length};
+      window.__listErr = true;
+      q("#refresh").click();
+      window.__held[1](); await sleep(40);
+      search("memory 8");
+      out.failed = {text: q("#browseBody").textContent, rows: rows().length};
+      window.__listErr = false; window.__hold = false;
+      await reload();
+      out.loaded = previews()[0];
+    """)
+    assert out["loading"] == {"text": "Loading memories…", "rows": 0}
+    assert out["failed"]["rows"] == 0 and "Could not load" in out["failed"]["text"]
+    assert out["loaded"] == "memory 8"
+
+
+def test_failed_response_requested_before_the_latest_reload_is_ignored(tmp_path: Path) -> None:
+    out = _paging_run(tmp_path, """
+      window.__hold = true; window.__listErr = true;
+      q("#loadOlder").click(); await sleep(20);
+      q("#refresh").click();
+      window.__listErr = false;
+      q("#refresh").click();
+      window.__held[2](); await sleep(40);
+      out.latest = snap();
+      window.__held[0](); window.__held[1](); await sleep(40);
+      out.stale = snap(); out.banner = banner();
+    """)
+    assert out["banner"] is None
+    assert out["stale"] == out["latest"]
+
+
+@pytest.mark.parametrize("case", ["reload-running", "reload-failed", "no-usable-list"])
+def test_group_change_reloads_when_it_cannot_edit_in_place(tmp_path: Path, case: str) -> None:
+    before = {
+        "reload-running": 'window.__hold = true; q("#refresh").click(); window.__hold = false;',
+        "reload-failed": "window.__listErr = true; await reload(); window.__listErr = false;",
+        "no-usable-list": "window.__updBad = true;",
+    }[case]
+    out = _paging_run(tmp_path, """
+      await clickOlder();
+      rows()[0].querySelector("td.sel input").click();
+      q("#changeGroups").click(); await sleep(20);
+    """ + before + """
+      out.before = lists().length;
+      await saveGroup();
+      out.after = snap();
+    """)
+    assert out["after"]["lists"] == out["before"] + 1
+    assert "of 1000 loaded" in out["after"]["meta"]
+    assert out["after"]["ticked"] == "Change groups"
 
 
 def test_write_during_a_reload_starts_a_new_reload(tmp_path: Path) -> None:
