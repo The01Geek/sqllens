@@ -701,8 +701,8 @@ def test_memory_holding_every_configured_group_is_not_told_none_are_configured(
 # --- paging past the newest rows (#339) -----------------------------------------
 
 # A host over window.__store (newest first) that pages by cursor. `__hold` queues
-# list_memories responses until `__held[i]()`, and `__holdDelete` does the same for
-# delete_memory; `__listErr` fails listings and `__listBad` sends no memories list.
+# list_memories responses until `__held[i]()`, and `__holdEdit` does so for deletes and
+# group changes; `__listErr` fails listings and `__listBad` sends no memories list.
 _PAGING_STUB = """
 var App = class { connect() { return Promise.resolve(); }
   getHostContext() { return null; }
@@ -740,7 +740,7 @@ var App = class { connect() { return Promise.resolve(); }
     }
     const res = {isError, content: [{type: "text", text: JSON.stringify(body)}]};
     if ((window.__hold && req.name === "list_memories")
-        || (window.__holdDelete && req.name === "delete_memory")) {
+        || (window.__holdEdit && /^(delete_memory|update_memory_groups)$/.test(req.name))) {
       return new Promise((ok) => { window.__held.push(() => ok(res)); });
     }
     return Promise.resolve(res);
@@ -939,9 +939,11 @@ def test_delete_overlapping_load_older_keeps_the_total_right(
           window.__hold = true;
           q("#loadOlder").click();
           await deleteById("id-{row}");
+          out.waiting = snap();
+          window.__hold = false;
         """,
         "delete": f"""
-          window.__holdDelete = true;
+          window.__holdEdit = true;
           await deleteById("id-{row}");
           q("#loadOlder").click();
         """,
@@ -954,7 +956,33 @@ def test_delete_overlapping_load_older_keeps_the_total_right(
       out.found = previews();
     """)
     assert f"memory {int(row)}" not in out["found"]
-    assert out["after"]["meta"] == "showing 1999 of 1999 loaded (store has 2139)"
+    if (first, row) == ("older", "0005"):
+        # The delete does not wait for the page.
+        assert out["waiting"]["meta"] == "showing 999 of 999 loaded (store has 2139)"
+    loaded = 2000 if row == "1200" else 1999  # the next older row fills the gap
+    assert f"of {loaded} loaded (store has 2139)" in out["after"]["meta"]
+
+
+@pytest.mark.parametrize("edit", ["delete", "groups"])
+def test_edit_during_a_failing_load_older_does_not_hide_the_error(
+    tmp_path: Path, edit: str
+) -> None:
+    steps = {
+        "delete": 'await deleteById("id-0005");',
+        "groups": """rows()[0].querySelector("td.sel input").click();
+                     q("#changeGroups").click(); await sleep(20); await saveGroup();""",
+    }[edit]
+    out = _paging_run(tmp_path, """
+      window.__hold = true; window.__listErr = true; window.__holdEdit = true;
+      q("#loadOlder").click(); await sleep(20);
+    """ + steps + """
+      window.__hold = false;
+      window.__held[0](); await sleep(40);
+      window.__held[1](); await sleep(60);
+      out.banner = banner(); out.older = older();
+    """)
+    assert "Failed to load older memories" in (out["banner"] or "")
+    assert out["older"] == {"shown": True, "disabled": False}
 
 
 def test_reload_without_a_memories_list_is_an_error(tmp_path: Path) -> None:

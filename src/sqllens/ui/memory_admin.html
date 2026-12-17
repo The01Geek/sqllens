@@ -420,8 +420,8 @@ const state = {
   // Bumped when a reload starts; a listing response requested under an earlier
   // value is ignored.
   loadSeq: 0,
-  // False from the start of a reload until it succeeds: `memories` is then not
-  // what the table shows, so it must not be drawn or updated in place.
+  // False from the start of a reload until it succeeds. The table then shows a
+  // message instead of `memories`.
   loaded: false,
   olderPending: false,
   filter: "",
@@ -1004,26 +1004,33 @@ function renderRows() {
   renderLoadOlder();
 }
 
-// Runs "Load older" requests and deletes one at a time. If they overlapped, the
-// response's `total` might or might not count the deleted row.
-let lastTurn = Promise.resolve();
-function inTurn(work) {
-  lastTurn = lastTurn.then(work, work);
-  return lastTurn;
+// Deletes and group changes go through here, so that loadOlder can tell whether
+// one overlapped its request.
+let editsStarted = 0;
+let editsDone = Promise.resolve();
+function callEditTool(name, args) {
+  editsStarted++;
+  const call = callTool(name, args);
+  editsDone = Promise.all([editsDone, call]);
+  return call;
 }
 
-function loadOlder() {
+async function loadOlder() {
   if (state.cursor === null || state.olderPending) return;
   const seq = state.loadSeq;
   state.olderPending = true;
   renderLoadOlder();
-  inTurn(() => appendOlderPage(seq));
-}
-
-async function appendOlderPage(seq) {
-  if (seq !== state.loadSeq) return;
-  const res = await callTool("list_memories", { ...listArgs(), cursor: state.cursor });
-  if (seq !== state.loadSeq) return;
+  let res, before;
+  // A page whose request overlapped an edit is asked for again: its `total` may
+  // or may not count a deleted row, and the edit's success message would hide
+  // its error.
+  do {
+    before = editsStarted;
+    await editsDone;
+    if (seq !== state.loadSeq) return;
+    res = await callTool("list_memories", { ...listArgs(), cursor: state.cursor });
+    if (seq !== state.loadSeq) return;
+  } while (before !== editsStarted);
   state.olderPending = false;
   const payload = res.data || {};
   if (res.isError || !Array.isArray(payload.memories)) {
@@ -1043,14 +1050,6 @@ async function appendOlderPage(seq) {
   if (typeof payload.total === "number") state.total = payload.total;
   state.cursor = nextCursor(payload);
   renderRows();
-}
-
-function deleteMemory(id) {
-  return inTurn(async () => {
-    const res = await callTool("delete_memory", { data_source_id: DSID, memory_id: id });
-    if (!res.isError) removeDeletedRow(id);
-    return res;
-  });
 }
 
 // After a successful delete: drop the row without a reload, so older rows stay
@@ -1190,7 +1189,7 @@ function showDetail(m, id) {
     const mid = m.memory_id || id;
     if (!(await confirmDialog("Permanently delete memory " + mid + "?",
       { confirmLabel: "Delete" }))) return;
-    const r = await deleteMemory(mid);
+    const r = await callEditTool("delete_memory", { data_source_id: DSID, memory_id: mid });
     if (r.isError) {
       showError("Delete failed", r.message, r.data);
     } else {
@@ -1199,6 +1198,7 @@ function showDetail(m, id) {
       // Invalidate stats so the next visit to Stats refetches the new counts
       // and top-hit list — single-row delete changes both.
       state.stats = null;
+      removeDeletedRow(mid);
     }
   });
   actions.appendChild(del);
@@ -1290,7 +1290,7 @@ function groupsEditor({ ids, remove, addable, unreadable, onDone }) {
       sync();
       return;
     }
-    const res = await callTool("update_memory_groups", {
+    const res = await callEditTool("update_memory_groups", {
       data_source_id: DSID, memory_ids: ids, add: c.add, remove: c.remove, clear: c.clear,
     });
     // A write may have landed before an error, so both outcomes refetch stats,
@@ -1732,7 +1732,7 @@ document.getElementById("doDelete").addEventListener("click", async () => {
   }
   if (!(await confirmDialog("Permanently delete memory " + id + "?",
     { confirmLabel: "Delete" }))) return;
-  const res = await deleteMemory(id);
+  const res = await callEditTool("delete_memory", { data_source_id: DSID, memory_id: id });
   if (res.isError) {
     showError("Delete failed", res.message, res.data);
     return;
@@ -1741,6 +1741,7 @@ document.getElementById("doDelete").addEventListener("click", async () => {
   document.getElementById("delId").value = "";
   // Counts and top-hit list change with any single-row delete; force a refetch.
   state.stats = null;
+  removeDeletedRow(id);
 });
 
 document.getElementById("doClear").addEventListener("click", async () => {

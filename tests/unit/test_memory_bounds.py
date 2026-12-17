@@ -147,7 +147,6 @@ def test_next_cursor_is_absent_when_the_last_matching_row_was_returned():
     store = store_with_pages(PagedCollection(4))
     assert set(admin.list_memories(store, limit=4)) == {"memories", "total"}
     assert "next_cursor" in admin.list_memories(store, limit=3)
-    # Two of the four rows are text memories, so a page of two is the whole type.
     assert "next_cursor" not in admin.list_memories(store, memory_type="text", limit=2)
 
 
@@ -225,7 +224,6 @@ def test_malformed_cursor_is_refused_before_storage(cursor, limit):
 
 
 def test_cursor_length_limit_is_inclusive():
-    # 3,072 payload bytes encode to exactly 4,096 characters.
     overhead = len(json.dumps([None, "t", ""], separators=(",", ":")))
     at_limit = _b64([None, "t", "x" * (3072 - overhead)])
     assert len(at_limit) == admin.MAX_CURSOR_LENGTH == 4096

@@ -338,7 +338,6 @@ def test_rows_saved_newer_than_the_cursor_do_not_shift_later_pages(populated_sto
     store, _, ids, _ = populated_store
 
     def save(number, _page):
-        # A real timestamp ("20...") sorts above the fixture's "000..." ones.
         asyncio.run(store._mem.save_text_memory(f"new {number}", None))
 
     walked, totals = walk_listing(store, limit=200, between=save)
