@@ -1,0 +1,1201 @@
+{
+  "iter": 2,
+  "loop_role": "fix",
+  "dispatch_mode": "fanned-out",
+  "dispatch_disposition": null,
+  "fix_commit_sha": "06047d1c8583b514571dec2cd276a4117936929e",
+  "fix_decisions": [
+    {
+      "finding_id": "F-1",
+      "decision": "applied",
+      "commit": "06047d1c8583b514571dec2cd276a4117936929e",
+      "evidence": "criterion 13 (error shown, rows stay, retry possible): an older page whose request overlapped a delete or group change is requested again, so its error appears after the success message"
+    },
+    {
+      "finding_id": "F-2",
+      "decision": "applied",
+      "commit": "06047d1c8583b514571dec2cd276a4117936929e",
+      "evidence": "a delete is sent at once and no longer waits for Load older"
+    },
+    {
+      "finding_id": "F-3",
+      "decision": "applied",
+      "commit": "06047d1c8583b514571dec2cd276a4117936929e",
+      "evidence": "both comments deleted"
+    },
+    {
+      "finding_id": "F-4",
+      "decision": "applied",
+      "commit": "06047d1c8583b514571dec2cd276a4117936929e",
+      "evidence": "comment deleted"
+    },
+    {
+      "finding_id": "VC-18",
+      "decision": "applied",
+      "commit": "06047d1c8583b514571dec2cd276a4117936929e",
+      "evidence": "comment narrowed to what the table shows"
+    }
+  ],
+  "verification_evidence": {
+    "suite": "full suite: 3910 passed, 1 failed on a wrong expected row count in a new test; corrected, then 168 tests of the touched files passed; ruff clean",
+    "red": "3 of 5 overlap and failure cases fail on the widget before this fix"
+  },
+  "telemetry": "unavailable",
+  "phase3_failed_agents": [],
+  "diff_produced_at_head": "064ecab036aff7b9e537915c16f34bdf0d275f3b",
+  "iteration_head": "06047d1c8583b514571dec2cd276a4117936929e",
+  "reference_reads": {
+    "fix_delta": {
+      "status": "verified",
+      "outcome": "clean",
+      "reason": null
+    }
+  },
+  "phase3_findings": [
+    {
+      "finding_id": "F-1",
+      "severity": "Important",
+      "description": "Raised by prflow:silent-failure-hunter. The success banner of a delete hides a \"Load older\" failure. In `src/sqllens/ui/memory_admin.html`, `inTurn` holds a delete confirmed during a pending \"Load older\" request until that request ends. When the request fails, `appendOlderPage` shows the error, and then the queued delete runs. If the delete succeeds, its caller calls `showOk`, which removes the error banner. The operator sees a green \"Deleted memory\" message, no older rows, and no sign that the load failed. This works against criterion 13 and the repository rule that failures must stay visible. `test_delete_overlapping_load_older_keeps_the_total_right` covers only a listing that succeeds. Instances: the delete in the row view (line 1197) and the delete by id (line 1740). The success message of a group change (line 1316) has the same effect only when its response arrives after the failed listing.",
+      "defect_signature": {
+        "file": "src/sqllens/ui/memory_admin.html",
+        "line_range": [
+          1010,
+          1013
+        ],
+        "kind": "logic_error"
+      },
+      "fix_decision": "applied"
+    },
+    {
+      "finding_id": "F-2",
+      "severity": "Suggestion",
+      "description": "Raised by prflow:silent-failure-hunter. A confirmed delete waits behind \"Load older\" with no feedback. In `src/sqllens/ui/memory_admin.html`, `deleteMemory` sends no request until the pending listing ends, and that listing is a full store scan or lasts until the host times out. Nothing tells the operator that the delete is waiting, and both delete buttons stay enabled. A second attempt ends in \"Delete failed\" although the first delete worked. When the delete ends, the row view closes whichever row dialog is open (line 1198), and the delete by id clears whatever id was typed since (line 1741).",
+      "defect_signature": {
+        "file": "src/sqllens/ui/memory_admin.html",
+        "line_range": [
+          1048,
+          1054
+        ],
+        "kind": "other"
+      },
+      "fix_decision": "applied"
+    },
+    {
+      "finding_id": "F-3",
+      "severity": "Suggestion",
+      "description": "Raised by prflow:comment-analyzer. Two added comments in `tests/unit/test_memory_bounds.py` (lines 150 and 228) only derive test values. The assertion below line 228 already checks the 4,096 length. Both comments are true.",
+      "defect_signature": {
+        "file": "tests/unit/test_memory_bounds.py",
+        "line_range": [
+          228,
+          228
+        ],
+        "kind": "style"
+      },
+      "fix_decision": "applied"
+    },
+    {
+      "finding_id": "F-4",
+      "severity": "Suggestion",
+      "description": "Raised by prflow:comment-analyzer. An added comment in `tests/unit/test_memory_listing_consistency.py` (line 341) only derives the fixture's ordering. The comment is true.",
+      "defect_signature": {
+        "file": "tests/unit/test_memory_listing_consistency.py",
+        "line_range": [
+          341,
+          341
+        ],
+        "kind": "style"
+      },
+      "fix_decision": "applied"
+    }
+  ],
+  "diff_profile": {
+    "small_diff": false,
+    "config_only": false,
+    "has_new_types": false,
+    "test_relevant": true,
+    "detect_all_audit": false
+  },
+  "phase3_dispatched": [
+    "prflow:silent-failure-hunter",
+    "prflow:comment-analyzer",
+    "prflow:requesting-code-review"
+  ],
+  "expected_reviewers": [
+    "prflow:silent-failure-hunter",
+    "prflow:comment-analyzer",
+    "prflow:requesting-code-review"
+  ],
+  "cap_drops": {
+    "count": 0,
+    "by_category": {}
+  },
+  "checklist": [
+    {
+      "id": "VC-7",
+      "claim_signature": "api_contract:memory_admin.html:list-memories-wire",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-15",
+      "claim_signature": "api_contract:memory_admin.html:update-groups-response",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-16",
+      "claim_signature": "data_format_assumption:memory_admin.html:state-cursor-meaning",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-17",
+      "claim_signature": "absolute_claim:memory_admin.html:stale-response-ignored",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-18",
+      "claim_signature": "absolute_claim:memory_admin.html:loaded-flag-guard",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "FAIL",
+      "severity": "important"
+    },
+    {
+      "id": "VC-19",
+      "claim_signature": "data_format_assumption:memory_admin.html:selected-only-loaded",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-20",
+      "claim_signature": "data_format_assumption:memory_admin.html:created-cell-nonstring",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-21",
+      "claim_signature": "api_contract:memory_admin.html:count-text-total",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-22",
+      "claim_signature": "api_contract:memory_admin.html:empty-table-text",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-23",
+      "claim_signature": "api_contract:memory_admin.html:reload-missing-list",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-24",
+      "claim_signature": "api_contract:memory_admin.html:module-init-order",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-25",
+      "claim_signature": "api_contract:memory_admin.html:renderrows-coverage",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-26",
+      "claim_signature": "absolute_claim:memory_admin.html:inturn-serialization",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-27",
+      "claim_signature": "dependency_interaction:memory_admin.html:inturn-promise-chain",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-28",
+      "claim_signature": "api_contract:memory_admin.html:delete-reload-overlap",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "important"
+    },
+    {
+      "id": "VC-32",
+      "claim_signature": "api_contract:memory_admin.html:group-change-older-overlap",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-33",
+      "claim_signature": "api_contract:memory_admin.html:failed-page-retry",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-34",
+      "claim_signature": "api_contract:memory_admin.html:append-dedup-keeps-view",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-35",
+      "claim_signature": "api_contract:memory_admin.html:delete-in-place",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-36",
+      "claim_signature": "api_contract:memory_admin.html:delete-unloaded-id",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-37",
+      "claim_signature": "api_contract:memory_admin.html:group-change-in-place",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-38",
+      "claim_signature": "api_contract:memory_admin.html:group-change-refetch-comment",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-39",
+      "claim_signature": "api_contract:memory_admin.html:detail-view-after-change",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-40",
+      "claim_signature": "absolute_claim:tools.md:refused-before-read",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-41",
+      "claim_signature": "dependency_interaction:tools.md:sdk-json-predecode",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-42",
+      "claim_signature": "absolute_claim:tools.md:absent-key-signal",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-43",
+      "claim_signature": "data_format_assumption:tools.md:listing-order",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-44",
+      "claim_signature": "absolute_claim:tools.md:cursor-not-shifted",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-45",
+      "claim_signature": "absolute_claim:tools.md:oversized-cursor-issued",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-46",
+      "claim_signature": "api_contract:tools.md:older-servers-ignore-cursor",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "important"
+    },
+    {
+      "id": "VC-47",
+      "claim_signature": "api_contract:tools.md:list-memories-row",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-48",
+      "claim_signature": "api_contract:tools.md:loadbrowse-triggers",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-51",
+      "claim_signature": "api_contract:tools.md:in-place-edit-fallback",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-54",
+      "claim_signature": "api_contract:tools.md:inturn-description",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-55",
+      "claim_signature": "api_contract:tools.md:group-choices",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-56",
+      "claim_signature": "api_contract:managing-memory.md:browse-load-older",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-58",
+      "claim_signature": "api_contract:managing-memory.md:browse-reset-triggers",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-59",
+      "claim_signature": "api_contract:458.added.md:paging-note",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-60",
+      "claim_signature": "api_contract:458.added.md:in-place-note",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-61",
+      "claim_signature": "api_contract:458.added.md:ordering-note",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-62",
+      "claim_signature": "api_contract:458.added.md:doc-link-anchor",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-63",
+      "claim_signature": "dependency_interaction:test_memory_bounds.py:sdk-null-decoding",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-64",
+      "claim_signature": "dependency_interaction:test_memory_bounds.py:deep-nesting-on-wire",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-65",
+      "claim_signature": "data_format_assumption:_memory_helpers.py:between-callback",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-66",
+      "claim_signature": "test_mock_alignment:test_memory_admin_widget_render.py:paging-list-shape",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-67",
+      "claim_signature": "test_mock_alignment:test_memory_admin_widget_render.py:error-result-shape",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-68",
+      "claim_signature": "test_mock_alignment:test_memory_admin_widget_render.py:delete-result-shape",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-69",
+      "claim_signature": "test_mock_alignment:test_memory_admin_widget_render.py:clear-add-result-shape",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-83",
+      "claim_signature": "test_mock_alignment:test_memory_admin_widget_render.py:update-groups-result-shape",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-84",
+      "claim_signature": "test_mock_alignment:test_memory_admin_widget_render.py:stats-result-shape",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-85",
+      "claim_signature": "test_mock_alignment:test_memory_admin_widget_render.py:get-memory-shape",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-86",
+      "claim_signature": "data_format_assumption:test_memory_admin_widget_render.py:paging-stub-comment",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-87",
+      "claim_signature": "data_format_assumption:test_memory_admin_widget_render.py:overlap-comment",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-88",
+      "claim_signature": "data_format_assumption:test_memory_admin_widget_render.py:overlap-not-added",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-89",
+      "claim_signature": "data_format_assumption:test_memory_admin_widget_render.py:held-release-order",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-90",
+      "claim_signature": "data_format_assumption:test_memory_admin_widget_render.py:ticked-row-outside",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-91",
+      "claim_signature": "api_contract:test_memory_admin_widget_render.py:load-older-arguments",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-92",
+      "claim_signature": "test_mock_alignment:test_memory_admin_widget_render.py:held-delete-order",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-93",
+      "claim_signature": "data_format_assumption:test_memory_admin_widget_render.py:nonstring-timestamp-render",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-94",
+      "claim_signature": "data_format_assumption:test_memory_listing_consistency.py:deleted-before-reached",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-95",
+      "claim_signature": "dependency_interaction:test_memory_listing_consistency.py:chroma-update-metadata",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "INCONCLUSIVE",
+      "severity": "suggestion"
+    },
+    {
+      "id": "VC-96",
+      "claim_signature": "dependency_interaction:test_memory_listing_consistency.py:delete-ids-count",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "suggestion"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-1",
+      "id": "VC-97",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-2",
+      "id": "VC-98",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-3",
+      "id": "VC-99",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-4",
+      "id": "VC-100",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-5",
+      "id": "VC-101",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-6",
+      "id": "VC-102",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-7",
+      "id": "VC-103",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-8",
+      "id": "VC-104",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-9",
+      "id": "VC-105",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-10",
+      "id": "VC-106",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-11",
+      "id": "VC-107",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-12",
+      "id": "VC-108",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-13",
+      "id": "VC-109",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-14",
+      "id": "VC-110",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-15",
+      "id": "VC-111",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-16",
+      "id": "VC-112",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-17",
+      "id": "VC-113",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-18",
+      "id": "VC-114",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-19",
+      "id": "VC-115",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-20",
+      "id": "VC-116",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-21",
+      "id": "VC-117",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-22",
+      "id": "VC-118",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-23",
+      "id": "VC-119",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-24",
+      "id": "VC-120",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-25",
+      "id": "VC-121",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-26",
+      "id": "VC-122",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-27",
+      "id": "VC-123",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-28",
+      "id": "VC-124",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-29",
+      "id": "VC-125",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-30",
+      "id": "VC-126",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-31",
+      "id": "VC-127",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "verification_mode": "agent",
+      "claim_signature": "issue-acceptance-32",
+      "id": "VC-128",
+      "reused_from_iter_prev": false,
+      "verdict": "PASS",
+      "severity": "critical"
+    },
+    {
+      "id": "VC-1",
+      "claim_signature": "dependency_interaction:admin.py:cursor-decode-exceptions",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-2",
+      "claim_signature": "dependency_interaction:admin.py:cursor-type-membership",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-3",
+      "claim_signature": "absolute_claim:admin.py:decode-refuses-nonencoded",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-4",
+      "claim_signature": "data_format_assumption:admin.py:cursor-ascii-roundtrip",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-5",
+      "claim_signature": "absolute_claim:admin.py:recursionerror-within-limit",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-6",
+      "claim_signature": "data_format_assumption:admin.py:timestamp-text-order",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-8",
+      "claim_signature": "dependency_interaction:admin.py:nlargest-exhausts-iterator",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-9",
+      "claim_signature": "dependency_interaction:admin.py:iter-records-unique",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-10",
+      "claim_signature": "absolute_claim:admin.py:next-cursor-only-when",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-11",
+      "claim_signature": "api_contract:admin.py:total-ignores-cursor",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-12",
+      "claim_signature": "api_contract:admin.py:list-memories-callers",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-13",
+      "claim_signature": "dependency_interaction:server.py:run-memory-call-cursor",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "important",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-14",
+      "claim_signature": "api_contract:server.py:tool-description-cursor",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-29",
+      "claim_signature": "api_contract:managing-memory.md:list-memories-paging",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-30",
+      "claim_signature": "api_contract:managing-memory.md:cursor-error-recovery",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-31",
+      "claim_signature": "absolute_claim:managing-memory.md:page-reads-whole-store",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-49",
+      "claim_signature": "test_mock_alignment:test_memory_bounds.py:iter-records-stub-signature",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-50",
+      "claim_signature": "dependency_interaction:test_memory_bounds.py:memory-record-constructor",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-52",
+      "claim_signature": "api_contract:test_memory_bounds.py:non-string-cursor-refused",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-53",
+      "claim_signature": "api_contract:test_memory_bounds.py:tool-description-phrases",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-57",
+      "claim_signature": "api_contract:test_mcp_sdk_contract.py:list-memories-arguments",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-70",
+      "claim_signature": "absolute_claim:test_memory_bounds.py:two-of-four-text",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-71",
+      "claim_signature": "test_mock_alignment:test_memory_bounds.py:constant-get-terminates",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-72",
+      "claim_signature": "test_mock_alignment:test_memory_bounds.py:nlargest-spy",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-73",
+      "claim_signature": "data_format_assumption:test_memory_bounds.py:cursor-encoding",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-74",
+      "claim_signature": "dependency_interaction:test_memory_bounds.py:decoder-exception-breadth",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-75",
+      "claim_signature": "absolute_claim:test_memory_bounds.py:cursor-length-arithmetic",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-76",
+      "claim_signature": "api_contract:test_memory_bounds.py:mismatch-message",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-77",
+      "claim_signature": "absolute_claim:test_memory_listing_consistency.py:boundaries-inside-runs",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-78",
+      "claim_signature": "data_format_assumption:test_memory_listing_consistency.py:oldest-row-victim",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-79",
+      "claim_signature": "data_format_assumption:test_memory_listing_consistency.py:saved-sorts-below-t0",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-80",
+      "claim_signature": "data_format_assumption:test_memory_listing_consistency.py:real-timestamp-sorts-above",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-81",
+      "claim_signature": "dependency_interaction:test_memory_listing_consistency.py:store-write-signatures",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    },
+    {
+      "id": "VC-82",
+      "claim_signature": "dependency_interaction:test_memory_listing_consistency.py:reopened-store",
+      "verification_mode": "agent",
+      "reused_from_iter_prev": true,
+      "verdict": "PASS",
+      "severity": "suggestion",
+      "reused_from_iter": 1
+    }
+  ],
+  "fix_files": [
+    "docs/internal/mcp-server/tools.md",
+    "src/sqllens/ui/memory_admin.html",
+    "tests/unit/test_memory_admin_widget_render.py",
+    "tests/unit/test_memory_bounds.py",
+    "tests/unit/test_memory_listing_consistency.py"
+  ],
+  "synthesized": false
+}

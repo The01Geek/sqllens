@@ -1,0 +1,1198 @@
+{
+ "dispatch_mode": "fanned-out",
+ "root_completeness": "established",
+ "phase3_findings": [
+  {
+   "severity": "Important",
+   "description": "Raised by prflow:silent-failure-hunter. A failed delete's error banner can be replaced by the \"Load older\" error that follows it. In `src/sqllens/ui/memory_admin.html`, `loadOlder()` waits for running deletes (`await editsDone`) and asks for its page again when an edit started during the request, so its listing finishes after the delete. `showError` writes to one shared banner and replaces its content. When the delete fails and the listing then fails too, \"Failed to load older memories\" replaces \"Delete failed\" and nothing else records the failed delete. `loadOlder()` does not check for a live banner, although `loadBrowse` does so through `preserveBanner`. Instances: the delete in the row view (line 1194) and the delete by id (line 1737). A failed group change is not affected, because it starts a reload. Limits: both calls must fail, and the row stays in the table, so no false success is shown. `test_edit_during_a_failing_load_older_does_not_hide_the_error` covers only edits that succeed.",
+   "defect_signature": {
+    "file": "src/sqllens/ui/memory_admin.html",
+    "line_range": [
+     1036,
+     1042
+    ],
+    "kind": "logic_error"
+   }
+  },
+  {
+   "severity": "Suggestion",
+   "description": "Raised by prflow:comment-analyzer. The added comment \"The overlapping response repeated one loaded id, which is not added again.\" in `tests/unit/test_memory_admin_widget_render.py` (line 837) repeats the assertion below it, and the stub's comment at line 718 already explains the setup. The comment is true.",
+   "defect_signature": {
+    "file": "tests/unit/test_memory_admin_widget_render.py",
+    "line_range": [
+     837,
+     837
+    ],
+    "kind": "style"
+   }
+  }
+ ],
+ "phase3_dispatched": [
+  "prflow:silent-failure-hunter",
+  "prflow:comment-analyzer",
+  "prflow:requesting-code-review"
+ ],
+ "expected_reviewers": [
+  "prflow:silent-failure-hunter",
+  "prflow:comment-analyzer",
+  "prflow:requesting-code-review"
+ ],
+ "plan_eligible": [
+  "prflow:code-reviewer",
+  "prflow:silent-failure-hunter",
+  "prflow:comment-analyzer",
+  "prflow:requesting-code-review",
+  "prflow:pr-test-analyzer"
+ ],
+ "plan_exclusions": [
+  {
+   "agent": "prflow:code-reviewer",
+   "reason": "iterations=first-only: excluded on primary fix-loop iteration 3 (>= 2)"
+  },
+  {
+   "agent": "prflow:pr-test-analyzer",
+   "reason": "iterations=first-only: excluded on primary fix-loop iteration 3 (>= 2)"
+  }
+ ],
+ "phase3_failed_agents": [],
+ "diff_profile": {
+  "small_diff": false,
+  "config_only": false,
+  "has_new_types": false,
+  "test_relevant": true,
+  "detect_all_audit": false
+ },
+ "cap_drops": {
+  "count": 0,
+  "by_category": {}
+ },
+ "phase4_demoted": [],
+ "reject_drivers": [
+  "F-1",
+  "VC-33"
+ ],
+ "criterion_exempt": [],
+ "verdict": "REJECT",
+ "report": "## Verdict: REJECT (one failed checklist item and one Important finding)\n\nThe PR is not ready to merge yet: in the Browse table, an empty result under a type filter wrongly says the whole store is empty, and a failed \"Load older\" can replace the error of a failed delete.\n\nRule applied: rule 1 — a checklist FAIL at or above the threshold → REJECT\n\n## Code Review Findings\n\n### 🟠 Important / Major\n\n1. The error of a failed delete can be replaced by the \"Load older\" error that follows it. In `src/sqllens/ui/memory_admin.html` (lines 1027-1042), `loadOlder()` waits for running deletes and asks for its page again when a delete started during the request. Its listing therefore finishes after the delete. `showError` writes to one shared banner and replaces its content. When the delete fails and the listing then fails too, \"Failed to load older memories\" replaces \"Delete failed\", and nothing else in the widget records the failed delete. The delete in the row view (line 1194) and the delete by id (line 1737) are both affected. `loadBrowse` already guards against the same loss with its `preserveBanner` check. Both calls must fail, and the row stays in the table, so no false success is shown. No test covers a failed delete here: `test_edit_during_a_failing_load_older_does_not_hide_the_error` covers only edits that succeed. (raised by 1/3 agents)\n\n- VC-33: FAIL (important) — With no loaded rows left, the table says Load older shows the rest when Browse holds a cursor, and otherwise says there are no memories in the store; each text fits the state it is shown in. [src/sqllens/ui/memory_admin.html:829]\n\n  <details><summary>Evidence</summary>\n\n  renderBrowse (memory_admin.html:829-834) picks the empty text from state.cursor only: cursor set gives 'No loaded memories are left. Use Load older...', and cursor null gives 'No memories in the store. Use Import to seed it.' The cursor case is right, since renderLoadOlder (line 995) shows the Load older button exactly when cursor !== null. The no-cursor case is wrong when a type filter is selected. listArgs (981-984) sends state.typeFilter as memory_type to the server, so a type with no memories returns an empty list and a null next_cursor. state.memories is then empty and renderBrowse shows 'No memories in the store', although the store holds memories of other types. The text does not fit that state. The branch does not check state.typeFilter. Deleting every loaded row of a filtered type with no cursor left gives the same wrong text.\n\n  </details>\n\n### 🟡 Suggestion / Minor (2)\n\n<details><summary>2 items</summary>\n\n1. The added comment in `tests/unit/test_memory_admin_widget_render.py` (line 837), \"The overlapping response repeated one loaded id, which is not added again.\", repeats the assertion below it. The stub's comment at line 718 already explains the setup. The comment is true. (raised by 1/3 agents) <!-- inertness: first-conjunct=held limb-one=held limb-two=held; evidence: no mechanism is under discussion; a repository search for the comment text finds only the test file itself, which is not published prose -->\n\n- VC-79: FAIL (suggestion) — In the delete-overlap test, when the deleted row is not id-1200 the next older row fills the gap, giving 1999 loaded rows, while deleting id-1200 gives 2000. [tests/unit/test_memory_admin_widget_render.py:962]\n\n  <details><summary>Evidence</summary>\n\n  The numbers hold but the comment's explanation is attached to the wrong case. Test line 962: `loaded = 2000 if row == \"1200\" else 1999  # the next older row fills the gap`. Trace (stub tests/unit/test_memory_admin_widget_render.py:715-722 computes the page at request time; loadOlder in src/sqllens/ui/memory_admin.html:1027-1033 re-requests the page when an edit started meanwhile). (older,1200): id-1200 is not loaded, so removeDeletedRow (1057-1063) returns without change. The re-request slices store[1000:2000] of a 2139-row store, which drops id-1200 and pulls in id-2000. Loaded is 1000+1000 = 2000. Here the next older row does fill the gap. (older,0005): the delete removes a loaded row (999 loaded, test line 961 asserts this). The re-requested page is 1000 rows, so loaded is 1999. (delete,0005): the same, 999+1000 = 1999. In the non-1200 cases the loaded count is one short, because the deleted loaded row is not replaced. The claim says that in the non-1200 case the next older row fills the gap, giving 1999. That is wrong: 1999 is the unfilled-gap result, and the gap-filling explanation fits only the 1200 case. The assertion values are correct (2000 vs 1999). The inline comment misdescribes the branch it explains.\n\n  </details>\n\n</details>\n\n### ℹ️ Informational — Deferred (2)\n\n<details><summary>2 items</summary>\n\n- VC-46: INCONCLUSIVE (suggestion) — The MCP SDK decodes JSON text before the tool runs: null becomes None, which means the first page, and text holding a JSON list or object is refused by the SDK's own argument validation, so it never reaches _decode_cursor. [docs/internal/mcp-server/tools.md:513]\n\n  <details><summary>Evidence</summary>\n\n  The claim depends on the installed mcp SDK's pre_parse_json in func_metadata. The item has no dependency_sources, and the SDK source is not committed in the views. Copies of func_metadata.py exist only in the uv cache (/home/waran/.cache/uv/archive-v0/...), which the review did not designate as a dependency directory and which hold two different SDK layouts (fastmcp and mcpserver). I did not rely on them, because I could not tie either to the project's resolved mcp version. Not run: reading the SDK version pinned by the project's lockfile and tracing pre_parse_json for '[\"a\"]', '{\"a\": 1}' and deeply nested list text against cursor: str | None.\n\n  </details>\n\n- VC-48: INCONCLUSIVE (suggestion) — Older servers ignore cursor and return no next_cursor, so a client sees missing rows only by comparing its row count with total. [docs/internal/mcp-server/tools.md:515]\n\n  <details><summary>Evidence</summary>\n\n  Base src/sqllens/server.py:692-723: list_memories declares only data_source_id, memory_type, limit, include_embedding_preview (no cursor) and returns json.dumps(result) documented as {memories, total} with no next_cursor, so the row-count-vs-total comparison holds. Not settled: whether the MCP SDK argument model ignores or refuses an undeclared cursor argument. No dependency_sources were supplied, a Glob for mcp/server/fastmcp/utilities/func_metadata.py under .venv found nothing, and base server.py has no extra=/forbid config. Needed: the installed SDK's ArgModelBase model_config, or a call to a base server with an extra cursor argument (not run).\n\n  </details>\n\n</details>\n\n\n## Run details\n\n<details><summary>Run details</summary>\n\n- Diff profile: full review (not small, not config-only, tests relevant), 12 changed files.\n- Phase 0 working-tree result: clean.\n- Review prompt extension: `PROMPT-EXTENSION-STATUS: content-present`.\n- `requesting-code-review` extension: `PROMPT-EXTENSION-STATUS: content-present`.\n- CI evidence for 06047d1c8583b514571dec2cd276a4117936929e: all four `Lint + unit + transport` jobs, both MySQL connector jobs and the dependency audits passed.\n- `Normalized (wording-only): 0`\n- Phase 3 plan: `prflow:code-reviewer` and `prflow:pr-test-analyzer` were excluded by the `first-only` iteration setting.\n- The first verifier wave reached the limit of 64 concurrent agents; the 38 refused verifiers were launched in a second round and all returned.\n- The dirty-tree check printed no change.\n- prior-report: none\n\n- Checklist: 124 passed, 2 failed, 2 inconclusive\n- <details><summary>✅ Passed items (124 of 128)</summary>\n\n  - VC-7: The arguments Browse sends for an older page (data_source_id, limit 1000, memory_type when a type is selected, cursor) match the list_memories tool's parameter names and accepted values. [src/sqllens/ui/memory_admin.html:981]\n  - VC-15: nextCursor takes next_cursor from the parsed list_memories payload when it is a string and otherwise yields null, which matches the server emitting a string key or omitting it. [src/sqllens/ui/memory_admin.html:987]\n  - VC-16: A listing response without a memories array is treated as a failure by both loadBrowse and loadOlder, with an error message even when callTool returned message null. [src/sqllens/ui/memory_admin.html:948]\n  - VC-17: applyChangedGroups reads res.data.memories as a list of {memory_id, groups} entries, which is the success shape of update_memory_groups, and the groups values have the same form as the groups of list_memories rows. [src/sqllens/ui/memory_admin.html:1079]\n  - VC-18: The id passed to removeDeletedRow after a successful delete is compared with state.memories memory_id values, so the deleted id from the row view or the trimmed Danger zone input matches the loaded row's memory_id string. [src/sqllens/ui/memory_admin.html:1057]\n  - VC-19: The state comment says the cursor field holds the next_cursor of the latest listing response Browse used, or null. [src/sqllens/ui/memory_admin.html:418]\n  - VC-20: loadSeq is bumped when a reload starts, and a listing response requested under an earlier value is ignored. [src/sqllens/ui/memory_admin.html:420]\n  - VC-21: loaded is false from the start of a reload until it succeeds, and the table then shows a message instead of the memories. [src/sqllens/ui/memory_admin.html:423]\n  - VC-22: renderRows redraws everything that depends on the loaded rows and keeps the table page. [src/sqllens/ui/memory_admin.html:999]\n  - VC-23: Deletes and group changes go through callEditTool, so loadOlder can tell whether one overlapped its request. [src/sqllens/ui/memory_admin.html:1007]\n  - VC-24: callTool resolves with an error object instead of rejecting when the SDK call throws, so the Promise.all chain in editsDone does not reject and a failed edit does not break a later await editsDone in loadOlder. [src/sqllens/ui/memory_admin.html:1010]\n  - VC-25: A page whose request overlapped an edit is asked for again, because its total may or may not count a deleted row and the edit's success message would hide its error. [src/sqllens/ui/memory_admin.html:1024]\n  - VC-26: When Load older fails, the cursor is kept, so another click retries the same page. [src/sqllens/ui/memory_admin.html:1037]\n  - VC-27: After a successful delete the row is dropped without a reload so older rows stay loaded, and with no loaded table on screen Browse reloads. [src/sqllens/ui/memory_admin.html:1055]\n  - VC-28: After a successful group change the groups the server returned are shown without a reload, and Browse reloads when there is no loaded table or no usable list to apply. [src/sqllens/ui/memory_admin.html:1070]\n  - VC-32: Both outcomes of a group change refetch stats, and an error reloads Browse, because a write may have landed before an error. [src/sqllens/ui/memory_admin.html:1296]\n  - VC-34: The count text reads \"showing X of Y\" and adds \" loaded (store has N)\" when total is above the loaded row count, where total is the count for the selected memory type. [src/sqllens/ui/memory_admin.html:822]\n  - VC-35: The hidden attribute on the Load older button takes effect, because no stylesheet rule for buttons inside .bar sets a display value that overrides it. [src/sqllens/ui/memory_admin.html:995]\n  - VC-36: Browse renders a non-string timestamp, including 0 and false, as its text form and a null timestamp as an empty cell, and the search filter and detail view also handle a non-string timestamp. [src/sqllens/ui/memory_admin.html:769]\n  - VC-37: The release note says a successful delete or groups change now updates the table in place, so older rows stay loaded. [changelog.d/458.added.md:8]\n  - VC-38: The external docs say Browse loads the newest 1,000 memories of the selected type first, and Load older below the table adds up to 1,000 more for as long as the button is shown. [docs/external/managing-memory.md:262]\n  - VC-39: The external docs say refreshing, changing the type, importing, clearing, or a groups change that fails returns Browse to the newest 1,000. [docs/external/managing-memory.md:262]\n  - VC-40: The internal tool table gives list_memories the optional cursor argument, an optional next_cursor in the success shape, and a total that counts all rows matching memory_type on every page, including when limit=0. [docs/internal/mcp-server/tools.md:499]\n  - VC-41: The internal docs say rows are ordered by timestamp text then memory_id, both descending, a missing or empty timestamp sorts last, and a stored non-string timestamp is ordered by its str() form but returned as stored. [docs/internal/mcp-server/tools.md:510]\n  - VC-42: With limit above 0, an absent next_cursor key is the only signal that the walk is complete; a limit=0 call never has the key. [docs/internal/mcp-server/tools.md:510]\n  - VC-43: The cursor is [memory_type, timestamp text, memory_id] as JSON then URL-safe base64, is unsigned, and nothing is kept on the server, so it works after a restart and can be sent again. [docs/internal/mcp-server/tools.md:512]\n  - VC-44: Rows saved or deleted between pages do not shift the cursor, the row it points at included. [docs/internal/mcp-server/tools.md:512]\n  - VC-45: Text _encode_cursor could not have produced (the empty string included), text over 4,096 characters, and a cursor issued for another memory_type selection raise MemoryInputError before the store is read, also with limit=0. [docs/internal/mcp-server/tools.md:513]\n  - VC-47: Each page is a full O(N) scan, and a page that ends on a row whose id is so long that its cursor exceeds 4,096 characters returns a cursor the next call refuses. [docs/internal/mcp-server/tools.md:514]\n  - VC-51: The internal docs say Browse shows Load older while it holds a cursor, also when no loaded row matches the filter, and that loadOlder() skips ids already loaded and keeps the table page, search text, group filter and ticks. [docs/internal/mcp-server/tools.md:533]\n  - VC-54: The internal docs list when loadBrowse() runs: on mount, a type change, Refresh, an add_memories call whether or not it succeeded, a successful Clear, a failed group change, and as the fallback described next. [docs/internal/mcp-server/tools.md:533]\n  - VC-55: The internal docs say loadOlder() waits for running deletes and group changes and asks for its page again when one started during the request. [docs/internal/mcp-server/tools.md:533]\n  - VC-56: The internal docs say a successful delete or group change edits the loaded rows in place, both reload when a reload is still running or the last one failed, and a group change also reloads when the response has no usable memories list. [docs/internal/mcp-server/tools.md:533]\n  - VC-58: The internal docs say the groups checklist holds untagged, unreadable, then the group names in the loaded memories plus any name still selected, sorted A-Z, and that the filter runs over the loaded memories only and sends no group argument. [docs/internal/mcp-server/tools.md:534]\n  - VC-60: The paging stub's list_memories response (memories, total, and next_cursor present when rows remain after the page) has the shape of the real tool's successful response as the widget reads it. [tests/unit/test_memory_admin_widget_render.py:715]\n  - VC-66: The paging stub's delete_memory success body {deleted: true} matches what the real tool returns and what the widget's delete code reads. [tests/unit/test_memory_admin_widget_render.py:729]\n  - VC-67: The paging stub's update_memory_groups success body {memories: [{memory_id, groups}]} matches the real tool's success response. [tests/unit/test_memory_admin_widget_render.py:736]\n  - VC-68: The paging stub's failure results (isError true with a text block holding {\"error\": ...}) go through the same widget error path as the real server's error results, whose text is the \"Error executing tool <name>: <message>\" form. [tests/unit/test_memory_admin_widget_render.py:723]\n  - VC-69: The paging stub's clear_memories body {deleted_count: 0} and add_memories body {saved_count: 1, errors: []} use keys the real tools return and the widget's clear and import code reads as success. [tests/unit/test_memory_admin_widget_render.py:732]\n  - VC-70: The paging stub's get_memory_stats body (top_hit_memories, configured_groups, rule_sets_configured) supplies the stats fields the widget needs to offer configured groups in the groups editor, with names matching the real response. [tests/unit/test_memory_admin_widget_render.py:725]\n  - VC-71: `__hold` queues list_memories responses until `__held[i]()`, `__holdEdit` does so for deletes and group changes, `__listErr` fails listings and `__listBad` sends no memories list. [tests/unit/test_memory_admin_widget_render.py:703]\n  - VC-72: With `__overlap` set, the stub's cursor page starts with the last row of the page before, as a duplicate id. [tests/unit/test_memory_admin_widget_render.py:718]\n  - VC-73: The element ids and selectors the paging helpers use (#loadOlder, #browseMeta, #groupMenu, #changeGroups, #errbar, #filter, #refresh, #confirmOk, #delId, #doDelete, .geditor, .g-add, .g-save, #browseBody .pager .meta) exist in the widget with the roles the helpers assume. [tests/unit/test_memory_admin_widget_render.py:750]\n  - VC-74: The widget's Load older request sends data_source_id \"memory-admin\", limit 1000 and the held cursor, with no memory_type key when all types are selected. [tests/unit/test_memory_admin_widget_render.py:830]\n  - VC-75: The count text reads \"showing N of M loaded (store has T)\" while fewer rows are loaded than total and \"showing N of M\" when all are loaded. [tests/unit/test_memory_admin_widget_render.py:828]\n  - VC-76: The overlapping response repeated one loaded id, which is not added again. [tests/unit/test_memory_admin_widget_render.py:837]\n  - VC-77: The held callbacks are released with the latest reload first, then the two stale responses. [tests/unit/test_memory_admin_widget_render.py:881]\n  - VC-78: The delete does not wait for the pending Load older page. [tests/unit/test_memory_admin_widget_render.py:960]\n  - VC-80: When a page requested before a delete arrives after it and contains the deleted row or a total counted before the delete, the widget drops that row and shows the corrected total. [tests/unit/test_memory_admin_widget_render.py:934]\n  - VC-81: A delete or group change that succeeds after a Load older request failed leaves the \"Failed to load older memories\" banner visible. [tests/unit/test_memory_admin_widget_render.py:967]\n  - VC-82: A successful listing response without a memories list is treated as an error: the banner says \"no memories list\", and a reload's table body says \"Could not load memories\". [tests/unit/test_memory_admin_widget_render.py:988]\n  - VC-83: While a reload is running or has failed, changing the search or the group filter leaves the loading or error text in place and does not draw rows. [tests/unit/test_memory_admin_widget_render.py:998]\n  - VC-84: A successful group change starts one reload when a reload is running, when the last reload failed, or when the update response has no usable memories list. [tests/unit/test_memory_admin_widget_render.py:1035]\n  - VC-85: A delete that succeeds while a reload is running starts a new reload, and the earlier reload's response is ignored. [tests/unit/test_memory_admin_widget_render.py:1055]\n  - VC-86: The ticked row in the failed group change lies outside the newest 1,000 rows. [tests/unit/test_memory_admin_widget_render.py:1101]\n  - VC-87: A non-string timestamp is rendered as its text in the table's last column and the detail view, 0 renders as \"0\", and null renders as an empty cell. [tests/unit/test_memory_admin_widget_render.py:1135]\n  - VC-88: In the mixed-timestamp test, a Mock collection whose get returns the same six rows for every call ends the real iter_records scan after one page, so each row is listed once. [tests/unit/test_memory_bounds.py:159]\n  - VC-89: The nlargest spy accepts the call list_memories makes (limit and records positional, key by keyword) and its type check detects a scan materialized into a list or tuple before the call. [tests/unit/test_memory_bounds.py:177]\n  - VC-90: A cursor is URL-safe base64 of a compact JSON list [memory_type, timestamp text, memory_id], which the tests decode, alter and re-encode with their own _b64 helper. [tests/unit/test_memory_bounds.py:187]\n  - VC-91: The mismatch error names both selections, using \"all types\" when no memory_type was selected. [tests/unit/test_memory_bounds.py:246]\n  - VC-92: Seven timestamps are used for 513 rows, so page boundaries fall inside runs of equal timestamps. [tests/unit/test_memory_listing_consistency.py:291]\n  - VC-93: The deleted victims are the row the cursor points at, plus, on the first page, the oldest row still to come. [tests/unit/test_memory_listing_consistency.py:317]\n  - VC-94: Memories saved during the walk get the current time as timestamp, whose text sorts below \"t0\". [tests/unit/test_memory_listing_consistency.py:332]\n  - VC-95: store.delete_ids returns the number of deleted rows, and store.update_groups accepts an id list with clear, remove and add keywords and changes neither the timestamp nor the id. [tests/unit/test_memory_listing_consistency.py:319]\n  - VC-96: A second ChromaAgentMemory on the same directory and collection name shares the change-detection state with the first, so a delete through the first store makes a listing on the second raise the changed-during-listing error. [tests/unit/test_memory_listing_consistency.py:351]\n  - VC-97: `list_memories` accepts an optional `cursor`, and its response contains `next_cursor` exactly when `limit` is above 0 and at least one matching memory sorts after the last one returned. Otherwise the key is absent, so a `limit=0` call still returns exactly `{\"memories\": [], \"total\": N}`. [src/sqllens/memory/admin.py:280]\n  - VC-98: Following `next_cursor` from the first page until it is absent returns every listable memory of the selected type that exists during the whole walk exactly once. This holds when memories share a timestamp, and when SQL Lens saves, deletes or updates memories between pages, the memory the cursor points at included. A walk is not a snapshot: a memory saved during it normally does not appear until the listing starts again, and `total` can change between pages. [src/sqllens/memory/admin.py:253]\n  - VC-99: Memories are listed newest first by stored timestamp; memories with equal timestamps are listed by `memory_id` in descending string order; memories with a missing or empty timestamp come last. A stored timestamp that is not a string no longer makes the listing fail: it is ordered by its text form (Python `str()`), and the returned `timestamp` value is the stored one. Browse shows such a value as text, and the rest of the table still renders. [src/sqllens/memory/admin.py:178]\n  - VC-100: `total` on every page counts all listable memories of the selected type, not only those after the cursor. [src/sqllens/memory/admin.py:258]\n  - VC-101: `limit` keeps its range of 0 to 1000, and the listing retains at most `limit` candidate memories while it scans, with or without a cursor. The 256-row batch that the scan reads at a time comes on top of that, as today. [src/sqllens/memory/admin.py:263]\n  - VC-102: A cursor issued for one `memory_type` selection and sent with a different one returns `isError: true` with a message that names the mismatch, and no memories. \"All types\" counts as its own selection. [src/sqllens/memory/admin.py:217]\n  - VC-103: A `cursor` that is not well formed returns `isError: true` and no memories, also with `limit=0`, and the memory store is not read. This covers, at minimum: the empty string, text that cannot be decoded, decoded content of the wrong shape, and a value longer than 4,096 characters (Python `len()` of the string). A string cursor refused by the listing code raises `MemoryInputError`, whose message says that the cursor is invalid. Text that the MCP SDK decodes to null, such as `null`, means the first page instead. The change does not detect a well-formed cursor that the server never issued; it is answered like any other cursor. [src/sqllens/memory/admin.py:196]\n  - VC-104: A cursor works after a server restart and can be sent more than once. When a page fails with the existing \"Memory store changed during listing\" error, sending the same cursor again is a valid retry. The change adds no automatic retry, so a store that is written to all the time can fail repeatedly. [src/sqllens/memory/admin.py:184]\n  - VC-105: The tool description that clients see explains `cursor` and `next_cursor`, says to stop only when `next_cursor` is absent, and says to keep the same `memory_type` for the whole walk. [src/sqllens/server.py:707]\n  - VC-106: Each successful listing response that Browse does not ignore sets the cursor that Browse holds to its `next_cursor`, or to none when the key is absent. Starting a reload of the table discards the held cursor. Browse shows the \"Load older\" button exactly while it holds a cursor, also when the search box or group filter matches no loaded row. [src/sqllens/ui/memory_admin.html:994]\n  - VC-107: Clicking \"Load older\" adds the next page below the loaded rows. The current table page, search text, group filter and ticked rows stay as they were, and group names found only on the new rows become available in the group filter. [src/sqllens/ui/memory_admin.html:1043]\n  - VC-108: A row whose `memory_id` is already loaded is not added a second time. [src/sqllens/ui/memory_admin.html:1043]\n  - VC-109: When \"Load older\" fails, the error message is shown, the loaded rows and ticks stay, and the button can be clicked again to retry the same page. [src/sqllens/ui/memory_admin.html:1036]\n  - VC-110: A listing response, from \"Load older\" or from a reload, that was requested before the latest reload started is ignored: it changes neither the rows nor the held cursor. [src/sqllens/ui/memory_admin.html:947]\n  - VC-111: After a successful delete, from the row view or by id in the Danger zone, the deleted row disappears without a reload, the shown total drops by one, and the other loaded rows and ticks stay. When the deleted id is not among the loaded rows, the table stays as it is and the shown total is corrected by the next listing response. [src/sqllens/ui/memory_admin.html:1057]\n  - VC-112: After a successful group change, from \"Change groups\" or from \"Edit groups\" in the row view, the changed rows show their new groups without a reload and all loaded rows stay loaded. The group filter's choices are rebuilt from the loaded rows, and a group name that is selected in the filter stays listed. The ticks are cleared, as today. [src/sqllens/ui/memory_admin.html:1072]\n  - VC-113: After a failed group change, from either place, Browse reloads the newest 1,000 rows and keeps the error message. Ticks on rows outside those 1,000 are lost. [src/sqllens/ui/memory_admin.html:1299]\n  - VC-114: Type change, Refresh, import and Clear return Browse to the newest page. [src/sqllens/ui/memory_admin.html:939]\n  - VC-115: The count text no longer speaks of a \"window of 1000\", and still says \"store has N\" while fewer rows are loaded than `total`. [src/sqllens/ui/memory_admin.html:822]\n  - VC-116: Tests walk the pages of a real Chroma store of more than one internal 256-row read, not only a stub, and cover equal timestamps and saves and deletes between pages. [tests/unit/test_memory_listing_consistency.py:286]\n  - VC-117: `docs/internal/mcp-server/tools.md` describes `cursor` and `next_cursor`, and describes Browse as loading the newest 1,000 memories first and older ones on request. `docs/external/managing-memory.md` states how to reach older memories with the tool and in Browse. Neither page still says that Browse or its group filter covers only the newest 1,000 memories of the selected type. [docs/internal/mcp-server/tools.md:510]\n  - VC-118: The change adds no search over the whole store: the search box and group filter still look only at loaded rows, so an old memory is found by them only after its page is loaded. [src/sqllens/ui/memory_admin.html:981]\n  - VC-119: The change does not make a page cheaper: each page returned still reads the whole store. [src/sqllens/memory/admin.py:253]\n  - VC-120: The change does not repair or list memories that have no metadata at all; they are in neither the pages nor `total`. [src/sqllens/memory/store.py:516-526]\n  - VC-121: The change adds no handling of a tool memory whose stored `hit_count` cannot be read as a whole number, such as `\"abc\"`; it still fails the page it is on, and the walk cannot pass it. SQL Lens itself writes only whole numbers there. [src/sqllens/memory/admin.py:151]\n  - VC-122: The change does not change how timestamps are written: \"newest first\" follows the server's local clock, so memories saved around a clock or daylight-saving step back can be listed out of their real order. [src/sqllens/memory/admin.py:119,179-181]\n  - VC-123: The change adds no detection of writes to the store from outside the running server process. [src/sqllens/memory/admin.py:229-283]\n  - VC-124: The change adds no support for paging past a memory whose id is so long that its own cursor exceeds 4,096 characters. [src/sqllens/memory/admin.py:200]\n  - VC-125: The change adds no write-authorization check to `list_memories`: any client that may call the tool can read every listable memory and its id. Deleting still requires write authorization. [src/sqllens/server.py:692]\n  - VC-126: \"Change groups\" still accepts at most 1,000 memories per call, and the widget adds no limit of its own on ticked rows. [src/sqllens/ui/memory_admin.html:772-809]\n  - VC-127: The change leaves `changelog.d/415.added.md` as it is. [changelog.d/415.added.md]\n  - VC-128: The change does not update or repair the widget's development preview page, `scripts/memory_admin_preview.html`. [scripts/memory_admin_preview.html]\n  - VC-59: The release note states next_cursor is included while older matching memories remain, that with a limit above 0 a result without it ends the listing, and that limit=0 still returns only the total. [changelog.d/458.added.md:1]\n  - VC-61: The release note states equal timestamps are now listed by identifier in descending order and a stored non-text timestamp no longer makes the listing fail. [changelog.d/458.added.md:11]\n  - VC-62: The release note's link docs/external/managing-memory.md#memory-administration-tools-for-the-assistant uses the path form the changelog tooling expects and an anchor that matches a heading in that page. [changelog.d/458.added.md:13]\n  - VC-63: The SDK decodes the text \"null\" to None for the cursor argument, which gives the first page [tests/integration/test_memory_bounds.py:120]\n  - VC-64: A 20,000-character \"[\" cursor produces an is_error tool result without a store scan, whether the SDK's JSON pre-parsing raises, fails to parse, or passes the string on to the cursor length check [tests/integration/test_memory_bounds.py:125]\n  - VC-65: between(number, page) is called between pages while walk_listing follows next_cursor to the end [tests/unit/_memory_helpers.py:60]\n  - VC-1: Exceptions that base64.urlsafe_b64decode and json.loads raise on a malformed str cursor (non-ASCII text, bad padding, undecodable bytes, oversized integers, deep nesting) are ValueError subclasses or RecursionError, so they become the invalid-cursor MemoryInputError. [src/sqllens/memory/admin.py:202]\n  - VC-2: The test issued_for not in (None, *get_args(MemoryType)) handles a JSON-decoded first element of any type, including unhashable lists and dicts, without raising. [src/sqllens/memory/admin.py:210]\n  - VC-3: _decode_cursor refuses text over MAX_CURSOR_LENGTH, text that _encode_cursor could not have produced, and a cursor recorded for another memory_type selection. [src/sqllens/memory/admin.py:192]\n  - VC-4: A position whose timestamp text or memory_id holds non-ASCII characters or lone surrogates encodes to an ASCII cursor and decodes back to the identical strings. [src/sqllens/memory/admin.py:184]\n  - VC-5: Deeply nested JSON within the cursor length limit can still raise RecursionError. [src/sqllens/memory/admin.py:204]\n  - VC-6: _sort_key orders by str() of the stored timestamp, maps a missing (None) timestamp to \"\", and an empty-string timestamp yields the same \"\" position, so both sort last under descending order. [src/sqllens/memory/admin.py:178]\n  - VC-8: heapq.nlargest(limit, records, key=_sort_key) consumes the whole generator for any limit above 0 (limit=1 included), returns rows in descending key order and retains at most limit candidates, so total and remaining are final before the result is built. [src/sqllens/memory/admin.py:263]\n  - VC-9: store.iter_records yields each stored record at most once per scan, so the remaining > len(sliced) comparison is a correct test for rows after the last returned one. [src/sqllens/memory/admin.py:253]\n  - VC-10: next_cursor is present only when limit is above 0 and matching rows sort after the last one returned. [src/sqllens/memory/admin.py:238]\n  - VC-11: The list_memories docstring states total counts all rows matching memory_type, not just the returned slice or those after cursor, and total is incremented before the cursor comparison. [src/sqllens/memory/admin.py:241]\n  - VC-12: Every caller of memory admin list_memories still works with the added keyword-only cursor parameter and an optional next_cursor key in the result. [src/sqllens/memory/admin.py:226]\n  - VC-13: run_memory_call forwards the cursor keyword argument to list_memories and re-raises MemoryInputError unchanged, so the server's except clause turns the cursor message into the tool error text. [src/sqllens/server.py:717]\n  - VC-14: The list_memories tool description states that when limit is above 0 and older matching memories remain the object also has next_cursor, and that walking stops only when next_cursor is absent, not when a page looks short. [src/sqllens/server.py:707]\n  - VC-29: The external List memories entry states at most 1,000 entries per call, and that when at least one entry is asked for and older ones remain the result includes next_cursor, to be sent as cursor with the same kind filter. [docs/external/managing-memory.md:230]\n  - VC-30: The external docs state that after the retry error the same cursor can be sent again, and that an invalid or mismatched cursor error means starting again or sending the original type. [docs/external/managing-memory.md:251]\n  - VC-31: Each page reads the whole memory store, so a full walk of a large store takes longer than a single listing. [docs/external/managing-memory.md:255]\n  - VC-49: The patched iter_records(self, *, include_embeddings=False) matches the signature and generator behavior of the real MemoryStore.iter_records, as list_memories calls it [tests/integration/test_memory_bounds.py:92]\n  - VC-50: MemoryRecord can be constructed with only memory_id and metadata keywords, and metadata without is_text_memory is treated as a listable record [tests/integration/test_memory_bounds.py:95]\n  - VC-52: Non-string cursor arguments (\"123\", '[\"a\", \"b\"]', {\"a\": 1}, 5) as received after SDK decoding produce is_error results on the list_memories tool without a store scan, for limit 0 and 2 [tests/integration/test_memory_bounds.py:125]\n  - VC-53: The list_memories tool description contains the phrases \"``cursor``\", \"``next_cursor``\", \"Stop only\" and \"whole walk\" [tests/integration/test_memory_bounds.py:104]\n  - VC-57: The list_memories tool's input properties are data_source_id, memory_type, limit, include_embedding_preview and cursor [tests/unit/test_mcp_sdk_contract.py:49]\n\n  </details>\n- Reviewed against issue #339 — criteria from the workpad; scope unchanged.\n\n</details>\n",
+ "acceptance_criteria": "- [ ] `list_memories` accepts an optional `cursor`, and its response contains `next_cursor` exactly when `limit` is above 0 and at least one matching memory sorts after the last one returned. Otherwise the key is absent, so a `limit=0` call still returns exactly `{\"memories\": [], \"total\": N}`.\n- [ ] Following `next_cursor` from the first page until it is absent returns every listable memory of the selected type that exists during the whole walk exactly once. This holds when memories share a timestamp, and when SQL Lens saves, deletes or updates memories between pages, the memory the cursor points at included. A walk is not a snapshot: a memory saved during it normally does not appear until the listing starts again, and `total` can change between pages.\n- [ ] Memories are listed newest first by stored timestamp; memories with equal timestamps are listed by `memory_id` in descending string order; memories with a missing or empty timestamp come last. A stored timestamp that is not a string no longer makes the listing fail: it is ordered by its text form (Python `str()`), and the returned `timestamp` value is the stored one. Browse shows such a value as text, and the rest of the table still renders.\n- [ ] `total` on every page counts all listable memories of the selected type, not only those after the cursor.\n- [ ] `limit` keeps its range of 0 to 1000, and the listing retains at most `limit` candidate memories while it scans, with or without a cursor. The 256-row batch that the scan reads at a time comes on top of that, as today.\n- [ ] A cursor issued for one `memory_type` selection and sent with a different one returns `isError: true` with a message that names the mismatch, and no memories. \"All types\" counts as its own selection.\n- [ ] A `cursor` that is not well formed returns `isError: true` and no memories, also with `limit=0`, and the memory store is not read. This covers, at minimum: the empty string, text that cannot be decoded, decoded content of the wrong shape, and a value longer than 4,096 characters (Python `len()` of the string). A string cursor refused by the listing code raises `MemoryInputError`, whose message says that the cursor is invalid. Text that the MCP SDK decodes to null, such as `null`, means the first page instead. The change does not detect a well-formed cursor that the server never issued; it is answered like any other cursor.\n- [ ] A cursor works after a server restart and can be sent more than once. When a page fails with the existing \"Memory store changed during listing\" error, sending the same cursor again is a valid retry. The change adds no automatic retry, so a store that is written to all the time can fail repeatedly.\n- [ ] The tool description that clients see explains `cursor` and `next_cursor`, says to stop only when `next_cursor` is absent, and says to keep the same `memory_type` for the whole walk.\n- [ ] Each successful listing response that Browse does not ignore sets the cursor that Browse holds to its `next_cursor`, or to none when the key is absent. Starting a reload of the table discards the held cursor. Browse shows the \"Load older\" button exactly while it holds a cursor, also when the search box or group filter matches no loaded row.\n- [ ] Clicking \"Load older\" adds the next page below the loaded rows. The current table page, search text, group filter and ticked rows stay as they were, and group names found only on the new rows become available in the group filter.\n- [ ] A row whose `memory_id` is already loaded is not added a second time.\n- [ ] When \"Load older\" fails, the error message is shown, the loaded rows and ticks stay, and the button can be clicked again to retry the same page.\n- [ ] A listing response, from \"Load older\" or from a reload, that was requested before the latest reload started is ignored: it changes neither the rows nor the held cursor.\n- [ ] After a successful delete, from the row view or by id in the Danger zone, the deleted row disappears without a reload, the shown total drops by one, and the other loaded rows and ticks stay. When the deleted id is not among the loaded rows, the table stays as it is and the shown total is corrected by the next listing response.\n- [ ] After a successful group change, from \"Change groups\" or from \"Edit groups\" in the row view, the changed rows show their new groups without a reload and all loaded rows stay loaded. The group filter's choices are rebuilt from the loaded rows, and a group name that is selected in the filter stays listed. The ticks are cleared, as today.\n- [ ] After a failed group change, from either place, Browse reloads the newest 1,000 rows and keeps the error message. Ticks on rows outside those 1,000 are lost.\n- [ ] Type change, Refresh, import and Clear return Browse to the newest page.\n- [ ] The count text no longer speaks of a \"window of 1000\", and still says \"store has N\" while fewer rows are loaded than `total`.\n- [ ] Tests walk the pages of a real Chroma store of more than one internal 256-row read, not only a stub, and cover equal timestamps and saves and deletes between pages.\n- [ ] `docs/internal/mcp-server/tools.md` describes `cursor` and `next_cursor`, and describes Browse as loading the newest 1,000 memories first and older ones on request. `docs/external/managing-memory.md` states how to reach older memories with the tool and in Browse. Neither page still says that Browse or its group filter covers only the newest 1,000 memories of the selected type.\n- [ ] The change adds no search over the whole store: the search box and group filter still look only at loaded rows, so an old memory is found by them only after its page is loaded.\n- [ ] The change does not make a page cheaper: each page returned still reads the whole store.\n- [ ] The change does not repair or list memories that have no metadata at all; they are in neither the pages nor `total`.\n- [ ] The change adds no handling of a tool memory whose stored `hit_count` cannot be read as a whole number, such as `\"abc\"`; it still fails the page it is on, and the walk cannot pass it. SQL Lens itself writes only whole numbers there.\n- [ ] The change does not change how timestamps are written: \"newest first\" follows the server's local clock, so memories saved around a clock or daylight-saving step back can be listed out of their real order.\n- [ ] The change adds no detection of writes to the store from outside the running server process.\n- [ ] The change adds no support for paging past a memory whose id is so long that its own cursor exceeds 4,096 characters.\n- [ ] The change adds no write-authorization check to `list_memories`: any client that may call the tool can read every listable memory and its id. Deleting still requires write authorization.\n- [ ] \"Change groups\" still accepts at most 1,000 memories per call, and the widget adds no limit of its own on ticked rows.\n- [ ] The change leaves `changelog.d/415.added.md` as it is.\n- [ ] The change does not update or repair the widget's development preview page, `scripts/memory_admin_preview.html`.",
+ "diff_produced_at_head": "06047d1c8583b514571dec2cd276a4117936929e",
+ "checklist": [
+  {
+   "id": "VC-7",
+   "claim_signature": "api_contract:memory_admin.html:list-args-cursor",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-15",
+   "claim_signature": "data_format_assumption:memory_admin.html:next-cursor-shape",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-16",
+   "claim_signature": "data_format_assumption:memory_admin.html:missing-memories-list",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-17",
+   "claim_signature": "api_contract:memory_admin.html:update-groups-shape",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-18",
+   "claim_signature": "api_contract:memory_admin.html:deleted-id-match",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-19",
+   "claim_signature": "api_contract:memory_admin.html:cursor-state-comment",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-20",
+   "claim_signature": "absolute_claim:memory_admin.html:stale-response-ignored",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-21",
+   "claim_signature": "absolute_claim:memory_admin.html:loaded-flag-message",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-22",
+   "claim_signature": "absolute_claim:memory_admin.html:render-rows-keeps-page",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-23",
+   "claim_signature": "absolute_claim:memory_admin.html:edits-through-callEditTool",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-24",
+   "claim_signature": "dependency_interaction:memory_admin.html:edits-done-never-rejects",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-25",
+   "claim_signature": "absolute_claim:memory_admin.html:overlapped-page-refetched",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-26",
+   "claim_signature": "api_contract:memory_admin.html:load-older-retry",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-27",
+   "claim_signature": "api_contract:memory_admin.html:delete-in-place-comment",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-28",
+   "claim_signature": "api_contract:memory_admin.html:group-change-in-place-comment",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-32",
+   "claim_signature": "api_contract:memory_admin.html:group-change-refetch-comment",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-33",
+   "category": "api_contract",
+   "claim": "With no loaded rows left, the table says Load older shows the rest when Browse holds a cursor, and otherwise says there are no memories in the store; each text fits the state it is shown in.",
+   "claim_provenance": "source_authored",
+   "source_excerpt": "No loaded memories are left. Use Load older to see the rest.",
+   "source_file": "src/sqllens/ui/memory_admin.html",
+   "source_line": 829,
+   "source_line_end": 834,
+   "verify_against": "renderBrowse in src/sqllens/ui/memory_admin.html",
+   "verify_hint": "Trace renderBrowse after all loaded rows are deleted with and without a cursor, and with a type filter selected that has no memories",
+   "claim_signature": "api_contract:memory_admin.html:empty-table-text",
+   "verification_mode": "agent",
+   "merged_from": [
+    "batch1:VC-17"
+   ],
+   "reused_from_iter_prev": false,
+   "verdict": "FAIL",
+   "raw_verdict": "FAIL",
+   "normalized": false,
+   "evidence": "renderBrowse (memory_admin.html:829-834) picks the empty text from state.cursor only: cursor set gives 'No loaded memories are left. Use Load older...', and cursor null gives 'No memories in the store. Use Import to seed it.' The cursor case is right, since renderLoadOlder (line 995) shows the Load older button exactly when cursor !== null. The no-cursor case is wrong when a type filter is selected. listArgs (981-984) sends state.typeFilter as memory_type to the server, so a type with no memories returns an empty list and a null next_cursor. state.memories is then empty and renderBrowse shows 'No memories in the store', although the store holds memories of other types. The text does not fit that state. The branch does not check state.typeFilter. Deleting every loaded row of a filtered type with no cursor left gives the same wrong text.",
+   "file_checked": "src/sqllens/ui/memory_admin.html:829-834",
+   "normalization_ineligible": null,
+   "severity": "important"
+  },
+  {
+   "id": "VC-34",
+   "claim_signature": "api_contract:memory_admin.html:count-text",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-35",
+   "claim_signature": "dependency_interaction:memory_admin.html:hidden-button-css",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-36",
+   "claim_signature": "data_format_assumption:memory_admin.html:non-string-timestamp",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-37",
+   "claim_signature": "api_contract:458.added.md:in-place-update",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-38",
+   "claim_signature": "api_contract:managing-memory.md:browse-load-older",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-39",
+   "claim_signature": "api_contract:managing-memory.md:reload-triggers",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-40",
+   "claim_signature": "api_contract:tools.md:list-memories-row",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-41",
+   "claim_signature": "api_contract:tools.md:paging-order",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-42",
+   "claim_signature": "absolute_claim:tools.md:absent-key-signal",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-43",
+   "claim_signature": "absolute_claim:tools.md:stateless-cursor",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-44",
+   "claim_signature": "absolute_claim:tools.md:cursor-not-shifted",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-45",
+   "claim_signature": "absolute_claim:tools.md:refused-before-read",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-46",
+   "category": "dependency_interaction",
+   "claim": "The MCP SDK decodes JSON text before the tool runs: null becomes None, which means the first page, and text holding a JSON list or object is refused by the SDK's own argument validation, so it never reaches _decode_cursor.",
+   "claim_provenance": "source_authored",
+   "source_excerpt": "text holding a JSON list or object is refused by the SDK's own argument validation, so it never reaches `_decode_cursor`.",
+   "source_file": "docs/internal/mcp-server/tools.md",
+   "source_line": 513,
+   "verify_against": "The mcp SDK's argument pre-parsing and the cursor annotation in src/sqllens/server.py",
+   "verify_hint": "Check pre_parse_json in the SDK's func_metadata, in a declared dependency directory if present, for '[\"a\"]', '{\"a\": 1}' and deeply nested list text, against cursor: str | None",
+   "claim_signature": "dependency_interaction:tools.md:sdk-json-predecode",
+   "verification_mode": "agent",
+   "merged_from": [
+    "batch1:VC-33"
+   ],
+   "reused_from_iter_prev": false,
+   "verdict": "INCONCLUSIVE",
+   "raw_verdict": "INCONCLUSIVE",
+   "normalized": false,
+   "evidence": "The claim depends on the installed mcp SDK's pre_parse_json in func_metadata. The item has no dependency_sources, and the SDK source is not committed in the views. Copies of func_metadata.py exist only in the uv cache (/home/waran/.cache/uv/archive-v0/...), which the review did not designate as a dependency directory and which hold two different SDK layouts (fastmcp and mcpserver). I did not rely on them, because I could not tie either to the project's resolved mcp version. Not run: reading the SDK version pinned by the project's lockfile and tracing pre_parse_json for '[\"a\"]', '{\"a\": 1}' and deeply nested list text against cursor: str | None.",
+   "file_checked": "docs/internal/mcp-server/tools.md:513",
+   "normalization_ineligible": null,
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-47",
+   "claim_signature": "absolute_claim:tools.md:overlong-id-cursor",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-48",
+   "category": "api_contract",
+   "claim": "Older servers ignore cursor and return no next_cursor, so a client sees missing rows only by comparing its row count with total.",
+   "claim_provenance": "source_authored",
+   "source_excerpt": "**Older servers** ignore `cursor` and return no `next_cursor`",
+   "source_file": "docs/internal/mcp-server/tools.md",
+   "source_line": 515,
+   "verify_against": "list_memories tool in the base view of src/sqllens/server.py and the SDK's handling of an undeclared argument",
+   "verify_hint": "Check the base view's list_memories signature and result, and whether the SDK's argument model ignores or refuses extra arguments",
+   "claim_signature": "api_contract:tools.md:older-servers",
+   "verification_mode": "agent",
+   "merged_from": [
+    "batch1:VC-35"
+   ],
+   "reused_from_iter_prev": false,
+   "verdict": "INCONCLUSIVE",
+   "raw_verdict": "INCONCLUSIVE",
+   "normalized": false,
+   "evidence": "Base src/sqllens/server.py:692-723: list_memories declares only data_source_id, memory_type, limit, include_embedding_preview (no cursor) and returns json.dumps(result) documented as {memories, total} with no next_cursor, so the row-count-vs-total comparison holds. Not settled: whether the MCP SDK argument model ignores or refuses an undeclared cursor argument. No dependency_sources were supplied, a Glob for mcp/server/fastmcp/utilities/func_metadata.py under .venv found nothing, and base server.py has no extra=/forbid config. Needed: the installed SDK's ArgModelBase model_config, or a call to a base server with an extra cursor argument (not run).",
+   "file_checked": "src/sqllens/server.py:692-723",
+   "normalization_ineligible": null,
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-51",
+   "claim_signature": "api_contract:tools.md:load-older-behavior",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-54",
+   "claim_signature": "api_contract:tools.md:load-browse-triggers",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-55",
+   "claim_signature": "api_contract:tools.md:load-older-waits",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-56",
+   "claim_signature": "api_contract:tools.md:edit-fallback-reload",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-58",
+   "claim_signature": "api_contract:tools.md:group-choices",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-60",
+   "claim_signature": "test_mock_alignment:test_memory_admin_widget_render.py:paging-stub-list-shape",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-66",
+   "claim_signature": "test_mock_alignment:test_memory_admin_widget_render.py:delete-stub-shape",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-67",
+   "claim_signature": "test_mock_alignment:test_memory_admin_widget_render.py:update-groups-stub-shape",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-68",
+   "claim_signature": "test_mock_alignment:test_memory_admin_widget_render.py:error-result-shape",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-69",
+   "claim_signature": "test_mock_alignment:test_memory_admin_widget_render.py:clear-import-stub-shape",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-70",
+   "claim_signature": "test_mock_alignment:test_memory_admin_widget_render.py:stats-stub-shape",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-71",
+   "claim_signature": "data_format_assumption:test_memory_admin_widget_render.py:paging-stub-flags",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-72",
+   "claim_signature": "data_format_assumption:test_memory_admin_widget_render.py:overlap-duplicate-row",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-73",
+   "claim_signature": "api_contract:test_memory_admin_widget_render.py:helper-selectors",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-74",
+   "claim_signature": "api_contract:test_memory_admin_widget_render.py:load-older-arguments",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-75",
+   "claim_signature": "api_contract:test_memory_admin_widget_render.py:count-text-format",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-76",
+   "claim_signature": "data_format_assumption:test_memory_admin_widget_render.py:overlap-not-added",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-77",
+   "claim_signature": "data_format_assumption:test_memory_admin_widget_render.py:held-response-order",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-78",
+   "claim_signature": "absolute_claim:test_memory_admin_widget_render.py:delete-does-not-wait",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-79",
+   "category": "data_format_assumption",
+   "claim": "In the delete-overlap test, when the deleted row is not id-1200 the next older row fills the gap, giving 1999 loaded rows, while deleting id-1200 gives 2000.",
+   "claim_provenance": "source_authored",
+   "source_excerpt": "# the next older row fills the gap",
+   "source_file": "tests/unit/test_memory_admin_widget_render.py",
+   "source_line": 962,
+   "source_line_end": 963,
+   "verify_against": "_PAGING_STUB slicing in tests/unit/test_memory_admin_widget_render.py and appendOlderPage in src/sqllens/ui/memory_admin.html",
+   "verify_hint": "Trace loaded counts for (older, 0005), (older, 1200) and (delete, 0005), noting that the stub computes the page at request time, and decide which case the inline comment describes",
+   "claim_signature": "data_format_assumption:test_memory_admin_widget_render.py:gap-fill-comment",
+   "verification_mode": "agent",
+   "merged_from": [
+    "batch2:VC-15"
+   ],
+   "reused_from_iter_prev": false,
+   "verdict": "FAIL",
+   "raw_verdict": "FAIL",
+   "normalized": false,
+   "evidence": "The numbers hold but the comment's explanation is attached to the wrong case. Test line 962: `loaded = 2000 if row == \"1200\" else 1999  # the next older row fills the gap`. Trace (stub tests/unit/test_memory_admin_widget_render.py:715-722 computes the page at request time; loadOlder in src/sqllens/ui/memory_admin.html:1027-1033 re-requests the page when an edit started meanwhile). (older,1200): id-1200 is not loaded, so removeDeletedRow (1057-1063) returns without change. The re-request slices store[1000:2000] of a 2139-row store, which drops id-1200 and pulls in id-2000. Loaded is 1000+1000 = 2000. Here the next older row does fill the gap. (older,0005): the delete removes a loaded row (999 loaded, test line 961 asserts this). The re-requested page is 1000 rows, so loaded is 1999. (delete,0005): the same, 999+1000 = 1999. In the non-1200 cases the loaded count is one short, because the deleted loaded row is not replaced. The claim says that in the non-1200 case the next older row fills the gap, giving 1999. That is wrong: 1999 is the unfilled-gap result, and the gap-filling explanation fits only the 1200 case. The assertion values are correct (2000 vs 1999). The inline comment misdescribes the branch it explains.",
+   "file_checked": "tests/unit/test_memory_admin_widget_render.py:962",
+   "normalization_ineligible": null,
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-80",
+   "claim_signature": "api_contract:test_memory_admin_widget_render.py:delete-overlap-total",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-81",
+   "claim_signature": "api_contract:test_memory_admin_widget_render.py:load-error-kept-after-edit",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-82",
+   "claim_signature": "api_contract:test_memory_admin_widget_render.py:missing-memories-list-error",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-83",
+   "claim_signature": "api_contract:test_memory_admin_widget_render.py:no-redraw-without-table",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-84",
+   "claim_signature": "api_contract:test_memory_admin_widget_render.py:group-change-reload-fallback",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-85",
+   "claim_signature": "api_contract:test_memory_admin_widget_render.py:delete-during-reload",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-86",
+   "claim_signature": "data_format_assumption:test_memory_admin_widget_render.py:ticked-row-outside-window",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-87",
+   "claim_signature": "api_contract:test_memory_admin_widget_render.py:timestamp-as-text",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-88",
+   "claim_signature": "test_mock_alignment:test_memory_bounds.py:constant-get-terminates",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-89",
+   "claim_signature": "test_mock_alignment:test_memory_bounds.py:nlargest-spy-signature",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-90",
+   "claim_signature": "data_format_assumption:test_memory_bounds.py:cursor-wire-format",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-91",
+   "claim_signature": "api_contract:test_memory_bounds.py:mismatch-names-selections",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-92",
+   "claim_signature": "data_format_assumption:test_memory_listing_consistency.py:boundaries-inside-runs",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-93",
+   "claim_signature": "data_format_assumption:test_memory_listing_consistency.py:victims-comment",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-94",
+   "claim_signature": "data_format_assumption:test_memory_listing_consistency.py:saved-timestamp-order",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-95",
+   "claim_signature": "dependency_interaction:test_memory_listing_consistency.py:store-write-methods",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "id": "VC-96",
+   "claim_signature": "dependency_interaction:test_memory_listing_consistency.py:shared-state-reopened",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "suggestion"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-1",
+   "id": "VC-97",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-2",
+   "id": "VC-98",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-3",
+   "id": "VC-99",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-4",
+   "id": "VC-100",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-5",
+   "id": "VC-101",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-6",
+   "id": "VC-102",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-7",
+   "id": "VC-103",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-8",
+   "id": "VC-104",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-9",
+   "id": "VC-105",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-10",
+   "id": "VC-106",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-11",
+   "id": "VC-107",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-12",
+   "id": "VC-108",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-13",
+   "id": "VC-109",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-14",
+   "id": "VC-110",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-15",
+   "id": "VC-111",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-16",
+   "id": "VC-112",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-17",
+   "id": "VC-113",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-18",
+   "id": "VC-114",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-19",
+   "id": "VC-115",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-20",
+   "id": "VC-116",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-21",
+   "id": "VC-117",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-22",
+   "id": "VC-118",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-23",
+   "id": "VC-119",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-24",
+   "id": "VC-120",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-25",
+   "id": "VC-121",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-26",
+   "id": "VC-122",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-27",
+   "id": "VC-123",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-28",
+   "id": "VC-124",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-29",
+   "id": "VC-125",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-30",
+   "id": "VC-126",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-31",
+   "id": "VC-127",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "verification_mode": "agent",
+   "claim_signature": "issue-acceptance-32",
+   "id": "VC-128",
+   "reused_from_iter_prev": false,
+   "verdict": "PASS",
+   "severity": "critical"
+  },
+  {
+   "id": "VC-59",
+   "claim_signature": "api_contract:458.added.md:paging-note",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 2
+  },
+  {
+   "id": "VC-61",
+   "claim_signature": "api_contract:458.added.md:ordering-note",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 2
+  },
+  {
+   "id": "VC-62",
+   "claim_signature": "api_contract:458.added.md:doc-link-anchor",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 2
+  },
+  {
+   "id": "VC-63",
+   "claim_signature": "dependency_interaction:test_memory_bounds.py:sdk-null-decoding",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 2
+  },
+  {
+   "id": "VC-64",
+   "claim_signature": "dependency_interaction:test_memory_bounds.py:deep-nesting-on-wire",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 2
+  },
+  {
+   "id": "VC-65",
+   "claim_signature": "data_format_assumption:_memory_helpers.py:between-callback",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 2
+  },
+  {
+   "id": "VC-1",
+   "claim_signature": "dependency_interaction:admin.py:cursor-decode-exceptions",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-2",
+   "claim_signature": "dependency_interaction:admin.py:cursor-type-membership",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-3",
+   "claim_signature": "absolute_claim:admin.py:decode-refuses-nonencoded",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-4",
+   "claim_signature": "data_format_assumption:admin.py:cursor-ascii-roundtrip",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-5",
+   "claim_signature": "absolute_claim:admin.py:recursionerror-within-limit",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-6",
+   "claim_signature": "data_format_assumption:admin.py:timestamp-text-order",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-8",
+   "claim_signature": "dependency_interaction:admin.py:nlargest-exhausts-iterator",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-9",
+   "claim_signature": "dependency_interaction:admin.py:iter-records-unique",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-10",
+   "claim_signature": "absolute_claim:admin.py:next-cursor-only-when",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-11",
+   "claim_signature": "api_contract:admin.py:total-ignores-cursor",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-12",
+   "claim_signature": "api_contract:admin.py:list-memories-callers",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-13",
+   "claim_signature": "dependency_interaction:server.py:run-memory-call-cursor",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "important",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-14",
+   "claim_signature": "api_contract:server.py:tool-description-cursor",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-29",
+   "claim_signature": "api_contract:managing-memory.md:list-memories-paging",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-30",
+   "claim_signature": "api_contract:managing-memory.md:cursor-error-recovery",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-31",
+   "claim_signature": "absolute_claim:managing-memory.md:page-reads-whole-store",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-49",
+   "claim_signature": "test_mock_alignment:test_memory_bounds.py:iter-records-stub-signature",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-50",
+   "claim_signature": "dependency_interaction:test_memory_bounds.py:memory-record-constructor",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-52",
+   "claim_signature": "api_contract:test_memory_bounds.py:non-string-cursor-refused",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-53",
+   "claim_signature": "api_contract:test_memory_bounds.py:tool-description-phrases",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  },
+  {
+   "id": "VC-57",
+   "claim_signature": "api_contract:test_mcp_sdk_contract.py:list-memories-arguments",
+   "verification_mode": "agent",
+   "reused_from_iter_prev": true,
+   "verdict": "PASS",
+   "severity": "suggestion",
+   "reused_from_iter": 1
+  }
+ ]
+}
