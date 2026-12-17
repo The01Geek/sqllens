@@ -1,0 +1,130 @@
+[
+  {
+    "criterion": 1,
+    "text": "`list_memories` accepts an optional `cursor`, and its response contains `next_cursor` exactly when `limit` is above 0 and at least one matching memory sorts after the last one returned. Otherwise the key is absent, so a `limit=0` call still returns exactly `{\"memories\": [], \"total\": N}`."
+  },
+  {
+    "criterion": 2,
+    "text": "Following `next_cursor` from the first page until it is absent returns every listable memory of the selected type that exists during the whole walk exactly once. This holds when memories share a timestamp, and when SQL Lens saves, deletes or updates memories between pages, the memory the cursor points at included. A walk is not a snapshot: a memory saved during it normally does not appear until the listing starts again, and `total` can change between pages."
+  },
+  {
+    "criterion": 3,
+    "text": "Memories are listed newest first by stored timestamp; memories with equal timestamps are listed by `memory_id` in descending string order; memories with a missing or empty timestamp come last. A stored timestamp that is not a string no longer makes the listing fail: it is ordered by its text form (Python `str()`), and the returned `timestamp` value is the stored one. Browse shows such a value as text, and the rest of the table still renders."
+  },
+  {
+    "criterion": 4,
+    "text": "`total` on every page counts all listable memories of the selected type, not only those after the cursor."
+  },
+  {
+    "criterion": 5,
+    "text": "`limit` keeps its range of 0 to 1000, and the listing retains at most `limit` candidate memories while it scans, with or without a cursor. The 256-row batch that the scan reads at a time comes on top of that, as today."
+  },
+  {
+    "criterion": 6,
+    "text": "A cursor issued for one `memory_type` selection and sent with a different one returns `isError: true` with a message that names the mismatch, and no memories. \"All types\" counts as its own selection."
+  },
+  {
+    "criterion": 7,
+    "text": "A `cursor` that is not well formed returns `isError: true` and no memories, also with `limit=0`, and the memory store is not read. This covers, at minimum: the empty string, text that cannot be decoded, decoded content of the wrong shape, and a value longer than 4,096 characters (Python `len()` of the string). A string cursor refused by the listing code raises `MemoryInputError`, whose message says that the cursor is invalid. Text that the MCP SDK decodes to null, such as `null`, means the first page instead. The change does not detect a well-formed cursor that the server never issued; it is answered like any other cursor."
+  },
+  {
+    "criterion": 8,
+    "text": "A cursor works after a server restart and can be sent more than once. When a page fails with the existing \"Memory store changed during listing\" error, sending the same cursor again is a valid retry. The change adds no automatic retry, so a store that is written to all the time can fail repeatedly."
+  },
+  {
+    "criterion": 9,
+    "text": "The tool description that clients see explains `cursor` and `next_cursor`, says to stop only when `next_cursor` is absent, and says to keep the same `memory_type` for the whole walk."
+  },
+  {
+    "criterion": 10,
+    "text": "Each successful listing response that Browse does not ignore sets the cursor that Browse holds to its `next_cursor`, or to none when the key is absent. Starting a reload of the table discards the held cursor. Browse shows the \"Load older\" button exactly while it holds a cursor, also when the search box or group filter matches no loaded row."
+  },
+  {
+    "criterion": 11,
+    "text": "Clicking \"Load older\" adds the next page below the loaded rows. The current table page, search text, group filter and ticked rows stay as they were, and group names found only on the new rows become available in the group filter."
+  },
+  {
+    "criterion": 12,
+    "text": "A row whose `memory_id` is already loaded is not added a second time."
+  },
+  {
+    "criterion": 13,
+    "text": "When \"Load older\" fails, the error message is shown, the loaded rows and ticks stay, and the button can be clicked again to retry the same page."
+  },
+  {
+    "criterion": 14,
+    "text": "A listing response, from \"Load older\" or from a reload, that was requested before the latest reload started is ignored: it changes neither the rows nor the held cursor."
+  },
+  {
+    "criterion": 15,
+    "text": "After a successful delete, from the row view or by id in the Danger zone, the deleted row disappears without a reload, the shown total drops by one, and the other loaded rows and ticks stay. When the deleted id is not among the loaded rows, the table stays as it is and the shown total is corrected by the next listing response."
+  },
+  {
+    "criterion": 16,
+    "text": "After a successful group change, from \"Change groups\" or from \"Edit groups\" in the row view, the changed rows show their new groups without a reload and all loaded rows stay loaded. The group filter's choices are rebuilt from the loaded rows, and a group name that is selected in the filter stays listed. The ticks are cleared, as today."
+  },
+  {
+    "criterion": 17,
+    "text": "After a failed group change, from either place, Browse reloads the newest 1,000 rows and keeps the error message. Ticks on rows outside those 1,000 are lost."
+  },
+  {
+    "criterion": 18,
+    "text": "Type change, Refresh, import and Clear return Browse to the newest page."
+  },
+  {
+    "criterion": 19,
+    "text": "The count text no longer speaks of a \"window of 1000\", and still says \"store has N\" while fewer rows are loaded than `total`."
+  },
+  {
+    "criterion": 20,
+    "text": "Tests walk the pages of a real Chroma store of more than one internal 256-row read, not only a stub, and cover equal timestamps and saves and deletes between pages."
+  },
+  {
+    "criterion": 21,
+    "text": "`docs/internal/mcp-server/tools.md` describes `cursor` and `next_cursor`, and describes Browse as loading the newest 1,000 memories first and older ones on request. `docs/external/managing-memory.md` states how to reach older memories with the tool and in Browse. Neither page still says that Browse or its group filter covers only the newest 1,000 memories of the selected type."
+  },
+  {
+    "criterion": 22,
+    "text": "The change adds no search over the whole store: the search box and group filter still look only at loaded rows, so an old memory is found by them only after its page is loaded."
+  },
+  {
+    "criterion": 23,
+    "text": "The change does not make a page cheaper: each page returned still reads the whole store."
+  },
+  {
+    "criterion": 24,
+    "text": "The change does not repair or list memories that have no metadata at all; they are in neither the pages nor `total`."
+  },
+  {
+    "criterion": 25,
+    "text": "The change adds no handling of a tool memory whose stored `hit_count` cannot be read as a whole number, such as `\"abc\"`; it still fails the page it is on, and the walk cannot pass it. SQL Lens itself writes only whole numbers there."
+  },
+  {
+    "criterion": 26,
+    "text": "The change does not change how timestamps are written: \"newest first\" follows the server's local clock, so memories saved around a clock or daylight-saving step back can be listed out of their real order."
+  },
+  {
+    "criterion": 27,
+    "text": "The change adds no detection of writes to the store from outside the running server process."
+  },
+  {
+    "criterion": 28,
+    "text": "The change adds no support for paging past a memory whose id is so long that its own cursor exceeds 4,096 characters."
+  },
+  {
+    "criterion": 29,
+    "text": "The change adds no write-authorization check to `list_memories`: any client that may call the tool can read every listable memory and its id. Deleting still requires write authorization."
+  },
+  {
+    "criterion": 30,
+    "text": "\"Change groups\" still accepts at most 1,000 memories per call, and the widget adds no limit of its own on ticked rows."
+  },
+  {
+    "criterion": 31,
+    "text": "The change leaves `changelog.d/415.added.md` as it is."
+  },
+  {
+    "criterion": 32,
+    "text": "The change does not update or repair the widget's development preview page, `scripts/memory_admin_preview.html`."
+  }
+]
