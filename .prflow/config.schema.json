@@ -72,12 +72,12 @@
     },
     "status_labels": {
       "type": "object",
-      "description": "Mirror the /prflow:implement run status onto managed GitHub labels on the issue and its open PR (issue #2117), so a maintainer sees a stalled or finished run from the issue/PR LIST without opening the workpad comment. Three managed labels track the workpad Status: PRFlow:Implementing (a run is in progress), PRFlow:Stuck (a run stopped and needs attention), PRFlow:Complete (a run finished). The labels are a derived mirror of the workpad Status, which stays the source of truth, and are applied best-effort by scripts/workpad.py after each status write (including the ones written after the agent has stopped) and after each --pr-link write that records the PR link — taking the PR number from the link value's /pull/<digits> segment (else a #<digits>), so the pull request carries its label from the moment the run links it rather than only once the next status write resolves the open PR by lookup. ON by default.",
+      "description": "Mirror the /prflow:implement run status onto managed GitHub labels on the issue and its open PR (issue #2117), so a maintainer sees a stalled or finished run from the issue/PR LIST without opening the workpad comment. Three managed labels track the workpad Status: PRFlow:Implementing (a run is in progress), PRFlow:Stuck (a run stopped and needs attention), PRFlow:Complete (a run finished). The labels are a derived mirror of the workpad Status, which stays the source of truth, and are applied best-effort by scripts/workpad.py after each status write other than a --review-due display change (including the ones written after the agent has stopped) and after each --pr-link write that records the PR link — taking the PR number from the link value's /pull/<digits> segment (else a #<digits>), so the pull request carries its label from the moment the run links it rather than only once the next status write resolves the open PR by lookup. ON by default.",
       "additionalProperties": true,
       "properties": {
         "enabled": {
           "type": "boolean",
-          "description": "Whether the status-label mirror is active. true (the default) keeps the managed labels in sync on every status change and on every --pr-link write that records the PR link; set to an explicit JSON false (or the JSON string \"false\") to turn the whole feature off, keeping exactly today's no-label behaviour. Read directly from the checked-out working-tree config in Python (mirroring scripts/workpad.py's workpad_marker read), NOT via config-get.sh: only the JSON boolean false and the JSON string \"false\" disable it; every other shape — a missing key, a missing/unreadable/unparseable config file, an empty string, a number, an array, an object — leaves the feature enabled (the truthy-default direction).",
+          "description": "Whether the status-label mirror is active. true (the default) keeps the managed labels in sync on every status change other than a --review-due display change and on every --pr-link write that records the PR link; set to an explicit JSON false (or the JSON string \"false\") to turn the whole feature off, keeping exactly today's no-label behaviour. Read directly from the checked-out working-tree config in Python (mirroring scripts/workpad.py's workpad_marker read), NOT via config-get.sh: only the JSON boolean false and the JSON string \"false\" disable it; every other shape — a missing key, a missing/unreadable/unparseable config file, an empty string, a number, an array, an object — leaves the feature enabled (the truthy-default direction).",
           "default": true
         }
       }
@@ -342,6 +342,22 @@
           "description": "When true, a PR-mode /prflow:review authors a live progress comment for that run (a run-keyed <!-- prflow:review-progress run=<id>-<attempt> --> comment \u2014 one per review run, so a later run posts its own rather than overwriting an earlier run's) incrementally as it works \u2014 a blueprint of the phases up front, then per-phase updates (diff classification, checklist results, each Phase-3 agent's findings as they land, the verdict), finalizing with the verdict-first report. When false, /prflow:review falls back to producing its report once at the end (no incremental updates). Independent of prflow_review_and_fix.efficiency_telemetry_enabled, which separately gates the run-telemetry record. Inherits from telemetry.enabled (issue #2035): when this key does not resolve to a value — absent, JSON null, or an empty string — and telemetry.enabled is the JSON boolean false, this gate resolves to false; a value that does resolve always wins.",
           "default": true
         },
+        "dependency_sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Glob patterns (non-recursive; a relative one against the repository root) for directories holding installed third-party library source, such as a Python site-packages, a PHP vendor/ or a JavaScript node_modules/ directory. The checklist verifier may read a library's source there when a claim depends on how that library behaves; it still runs nothing. Read only from the reviewed base commit's .prflow/config.json, so a change takes effect on reviews whose base already contains it. A pattern cannot contain a comma, and a wildcard does not match a name starting with a dot. A directory the reviewed head or base commit tracks, or tracks a file under, is dropped, letter case ignored. The default, an empty list, gives the verifier no dependency directories.",
+          "default": []
+        },
+        "source_view": {
+          "type": "string",
+          "enum": [
+            "live",
+            "copy"
+          ],
+          "description": "How the review engine's agents read source files. 'live' reads files from the checkout and copies only those that differ from the reviewed commits; 'copy' copies both compared versions first. Read only from the reviewed base commit's .prflow/config.json, so a change takes effect on reviews whose base already contains it. Unset means copy. A --live or --copy flag on /prflow:review or /prflow:review-and-fix overrides it; /prflow:implement has no flag."
+        },
         "stale_prose": {
           "type": "object",
           "additionalProperties": false,
@@ -365,7 +381,7 @@
         "stall_backstop": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Cloud-only workflow-level backstop for the review engine. A headless review run can end `success` with NO verdict — the SDK session ends the moment the model emits a tool-call-free turn (e.g. after ScheduleWakeup while a Phase-3 agent is still pending), so the required `PRFlow Review` check fails 'incomplete — re-run needed' and a human must manually re-trigger. On the AUTO-review path (devflow-review.yml's finalize_check), which derives the verdict for the head, the backstop fires when the run concludes incomplete with no verdict positively observed for the head — exactly this early-quit — and posts a `/prflow:review` re-trigger comment (authored by a freshly minted App token) up to `max_resume_attempts` per head, so the review re-runs without human intervention. The MANUAL /prflow:review comment path (devflow.yml) has no verdict-derivation step, so it fires the same backstop on the #356 dead-run signal (the engine ending is_error, or the claude step ending failure — a hard death) and, on a run that was not cancelled, on a verdict post that failed on both channels (`FAILED no-durable-channel`), not on any other clean success-with-no-verdict; that manual-path case is covered only by the headless-wait skill/grounding prose. When the cap is exhausted, or no workflow-capable App token is configured (DEVFLOW_APP_ID unset — a GITHUB_TOKEN-authored comment never re-triggers a workflow), behavior degrades to exactly the pre-existing dead-end flip, with a breadcrumb naming why the backstop did not fire. Because the re-trigger re-enters the SAME manual /prflow:review comment gate, auto-resume additionally requires the minting App's bot login to be in `prflow.allowed_bots` (the same prerequisite the implement backstop carries); otherwise the comment posts but the gate declines it and no review re-runs. This is the review-side sibling of prflow_implement.stall_backstop. A cancelled run is excluded from auto-resume on every PRFlow backstop (a cancel is a decided ending, not a benign timing stall — issue #498); the review tier's exclusion is already correct at source (the dead-run signal fires only on is_error/failure, never on cancellation). Purely additive: absent/disabled, the review behaves exactly as before. REMOVED: the automatic pull-request-triggered review tier has been decommissioned (see issues #930, #920 and #237) \u2014 its runner and telemetry-relay workflows are no longer in the plugin, so only the manual /prflow:review path above reads this setting. Use /prflow:review by collaborator comment instead.",
+          "description": "Cloud-only workflow-level backstop for the review engine. A headless review run can end `success` with NO verdict — the SDK session ends the moment the model emits a tool-call-free turn (e.g. after ScheduleWakeup while a Phase-3 agent is still pending), so the run posts no verdict and a human must manually re-trigger. On the AUTO-review path (devflow-review.yml's finalize_check), which derives the verdict for the head, the backstop fires when the run concludes incomplete with no verdict positively observed for the head — exactly this early-quit — and posts a `/prflow:review` re-trigger comment (authored by a freshly minted App token) up to `max_resume_attempts` per head, so the review re-runs without human intervention. The MANUAL /prflow:review comment path (devflow.yml) has no verdict-derivation step, so it fires the same backstop on the #356 dead-run signal (the engine ending is_error, or the claude step ending failure — a hard death) and, on a run that was not cancelled, on a verdict post that failed on both channels (`FAILED no-durable-channel`), not on any other clean success-with-no-verdict; that manual-path case is covered only by the headless-wait skill/grounding prose. When the cap is exhausted, or no workflow-capable App token is configured (DEVFLOW_APP_ID unset — a GITHUB_TOKEN-authored comment never re-triggers a workflow), behavior degrades to exactly the pre-existing dead-end flip, with a breadcrumb naming why the backstop did not fire. Because the re-trigger re-enters the SAME manual /prflow:review comment gate, auto-resume additionally requires the minting App's bot login to be in `prflow.allowed_bots` (the same prerequisite the implement backstop carries); otherwise the comment posts but the gate declines it and no review re-runs. This is the review-side sibling of prflow_implement.stall_backstop. A cancelled run is excluded from auto-resume on every PRFlow backstop (a cancel is a decided ending, not a benign timing stall — issue #498); the review tier's exclusion is already correct at source (the dead-run signal fires only on is_error/failure, never on cancellation). Purely additive: absent/disabled, the review behaves exactly as before. REMOVED: the automatic pull-request-triggered review tier has been decommissioned (see issues #930, #920 and #237) \u2014 its runner and telemetry-relay workflows are no longer in the plugin, so only the manual /prflow:review path above reads this setting. Use /prflow:review by collaborator comment instead.",
           "properties": {
             "enabled": {
               "type": "boolean",
@@ -382,7 +398,7 @@
         },
         "agent_overrides": {
           "type": "object",
-          "description": "Per-subagent model and iterations overrides for the shared /prflow:review engine. Applies to BOTH standalone /prflow:review AND the Phase-3 review pass of /prflow:review-and-fix (and thus /prflow:implement), since both drive the same engine. Keys are the nine review-engine subagent leaves, each accepted under EITHER declared plugin namespace — `prflow:` (canonical) or the `devflow:` alias, so an override committed before the plugin rename keeps resolving — giving 18 accepted subagent keys (byte-identical to the telemetry strings) plus an optional `default` fallback. The accepted namespace set is derived from lib/plugin-identity.json, and this enumeration is its mirror: `additionalProperties` stays false, so the allowlist remains closed. Each value optionally sets `model` (one of the Agent tool's accepted model aliases: sonnet, opus, haiku, or fable — an out-of-set value warns and is dropped, leaving that agent with no model override; a provider-routed identifier belongs at `claude_model`, not here), `effort` (deprecated and ignored: the Agent tool has no per-agent effort parameter, so every subagent runs at the session effort; the key stays accepted), and/or `iterations` (issue #425; only valid value `first-only` \u2014 an agent whose resolved override carries it is excluded from the Phase-3 review roster on a primary fix-loop entry at iteration >= 2, resolved by the resolver's --plan-phase3 mode; an out-of-enum value warns and is dropped rather than aborting; absent, this key excludes nothing). Resolution is entry-level: a subagent with its own entry uses only that entry (the `default` does NOT backfill its missing fields); `default` supplies model and iterations only for subagents with no entry of their own. A subagent with neither its own entry nor a `default` is dispatched with no override.",
+          "description": "Per-subagent model and iterations overrides for the shared /prflow:review engine. Applies to BOTH standalone /prflow:review AND the Phase-3 review pass of /prflow:review-and-fix (and thus /prflow:implement), since both drive the same engine. Keys are the nine review-engine subagent leaves under the `prflow:` namespace (byte-identical to the telemetry strings) plus an optional `default` fallback. The accepted namespace set is derived from lib/plugin-identity.json, and this enumeration is its mirror: `additionalProperties` stays false, so the allowlist remains closed. Each value optionally sets `model` (one of the Agent tool's accepted model aliases: sonnet, opus, haiku, or fable — an out-of-set value warns and is dropped, leaving that agent with no model override; a provider-routed identifier belongs at `claude_model`, not here), `effort` (deprecated and ignored: the review engine names no effort at dispatch, so every subagent takes Claude Code's default effort; the key stays accepted), and/or `iterations` (issue #425; only valid value `first-only` \u2014 an agent whose resolved override carries it is excluded from the Phase-3 review roster on a primary fix-loop entry at iteration >= 2, resolved by the resolver's --plan-phase3 mode; an out-of-enum value warns and is dropped rather than aborting; absent, this key excludes nothing). Resolution is entry-level: a subagent with its own entry uses only that entry (the `default` does NOT backfill its missing fields); `default` supplies model and iterations only for subagents with no entry of their own. A subagent with neither its own entry nor a `default` is dispatched with no override.",
           "additionalProperties": false,
           "properties": {
             "default": {
@@ -695,286 +711,6 @@
                   ]
                 }
               }
-            },
-            "devflow:checklist-generator": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "model": {
-                  "type": "string",
-                  "enum": [
-                    "sonnet",
-                    "opus",
-                    "haiku",
-                    "fable"
-                  ]
-                },
-                "effort": {
-                  "type": "string",
-                  "enum": [
-                    "low",
-                    "medium",
-                    "high",
-                    "xhigh",
-                    "max"
-                  ]
-                },
-                "iterations": {
-                  "type": "string",
-                  "enum": [
-                    "first-only"
-                  ]
-                }
-              }
-            },
-            "devflow:checklist-deduper": {
-              "type": "object",
-              "additionalProperties": false,
-              "description": "Retired: the checklist deduper no longer runs; accepted and ignored so existing configs stay valid.",
-              "properties": {
-                "model": {
-                  "type": "string",
-                  "enum": [
-                    "sonnet",
-                    "opus",
-                    "haiku",
-                    "fable"
-                  ]
-                },
-                "effort": {
-                  "type": "string",
-                  "enum": [
-                    "low",
-                    "medium",
-                    "high",
-                    "xhigh",
-                    "max"
-                  ]
-                },
-                "iterations": {
-                  "type": "string",
-                  "enum": [
-                    "first-only"
-                  ]
-                }
-              }
-            },
-            "devflow:checklist-verifier": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "model": {
-                  "type": "string",
-                  "enum": [
-                    "sonnet",
-                    "opus",
-                    "haiku",
-                    "fable"
-                  ]
-                },
-                "effort": {
-                  "type": "string",
-                  "enum": [
-                    "low",
-                    "medium",
-                    "high",
-                    "xhigh",
-                    "max"
-                  ]
-                },
-                "iterations": {
-                  "type": "string",
-                  "enum": [
-                    "first-only"
-                  ]
-                }
-              }
-            },
-            "devflow:code-reviewer": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "model": {
-                  "type": "string",
-                  "enum": [
-                    "sonnet",
-                    "opus",
-                    "haiku",
-                    "fable"
-                  ]
-                },
-                "effort": {
-                  "type": "string",
-                  "enum": [
-                    "low",
-                    "medium",
-                    "high",
-                    "xhigh",
-                    "max"
-                  ]
-                },
-                "iterations": {
-                  "type": "string",
-                  "enum": [
-                    "first-only"
-                  ]
-                }
-              }
-            },
-            "devflow:silent-failure-hunter": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "model": {
-                  "type": "string",
-                  "enum": [
-                    "sonnet",
-                    "opus",
-                    "haiku",
-                    "fable"
-                  ]
-                },
-                "effort": {
-                  "type": "string",
-                  "enum": [
-                    "low",
-                    "medium",
-                    "high",
-                    "xhigh",
-                    "max"
-                  ]
-                },
-                "iterations": {
-                  "type": "string",
-                  "enum": [
-                    "first-only"
-                  ]
-                }
-              }
-            },
-            "devflow:comment-analyzer": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "model": {
-                  "type": "string",
-                  "enum": [
-                    "sonnet",
-                    "opus",
-                    "haiku",
-                    "fable"
-                  ]
-                },
-                "effort": {
-                  "type": "string",
-                  "enum": [
-                    "low",
-                    "medium",
-                    "high",
-                    "xhigh",
-                    "max"
-                  ]
-                },
-                "iterations": {
-                  "type": "string",
-                  "enum": [
-                    "first-only"
-                  ]
-                }
-              }
-            },
-            "devflow:type-design-analyzer": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "model": {
-                  "type": "string",
-                  "enum": [
-                    "sonnet",
-                    "opus",
-                    "haiku",
-                    "fable"
-                  ]
-                },
-                "effort": {
-                  "type": "string",
-                  "enum": [
-                    "low",
-                    "medium",
-                    "high",
-                    "xhigh",
-                    "max"
-                  ]
-                },
-                "iterations": {
-                  "type": "string",
-                  "enum": [
-                    "first-only"
-                  ]
-                }
-              }
-            },
-            "devflow:pr-test-analyzer": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "model": {
-                  "type": "string",
-                  "enum": [
-                    "sonnet",
-                    "opus",
-                    "haiku",
-                    "fable"
-                  ]
-                },
-                "effort": {
-                  "type": "string",
-                  "enum": [
-                    "low",
-                    "medium",
-                    "high",
-                    "xhigh",
-                    "max"
-                  ]
-                },
-                "iterations": {
-                  "type": "string",
-                  "enum": [
-                    "first-only"
-                  ]
-                }
-              }
-            },
-            "devflow:requesting-code-review": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "model": {
-                  "type": "string",
-                  "enum": [
-                    "sonnet",
-                    "opus",
-                    "haiku",
-                    "fable"
-                  ]
-                },
-                "effort": {
-                  "type": "string",
-                  "enum": [
-                    "low",
-                    "medium",
-                    "high",
-                    "xhigh",
-                    "max"
-                  ]
-                },
-                "iterations": {
-                  "type": "string",
-                  "enum": [
-                    "first-only"
-                  ]
-                }
-              }
             }
           }
         }
@@ -1105,12 +841,12 @@
         },
         "internal_enabled": {
           "type": "boolean",
-          "description": "When false, the /prflow:docs combined pass (and /prflow:implement's Phase 4.1 docs step) SKIPS internal-doc updates (Step 1, docs-sync-internal). Use it for repos with no internal docs tree, or to keep the implement pass from touching internal docs. Default true (run internal docs). Does not affect invoking /prflow:docs-sync-internal directly.",
+          "description": "When false, the /prflow:docs combined pass (and /prflow:implement's documentation pass) SKIPS internal-doc updates (Step 1, docs-sync-internal). Use it for repos with no internal docs tree, or to keep the implement pass from touching internal docs. Default true (run internal docs). Does not affect invoking /prflow:docs-sync-internal directly.",
           "default": true
         },
         "external_enabled": {
           "type": "boolean",
-          "description": "When false, the /prflow:docs combined pass (and /prflow:implement's Phase 4.1 docs step) SKIPS external-doc alignment (Step 2, docs-sync-external). Use it for repos with no separate customer-facing docs tree (e.g. a single flat docs/ directory). Default true (run external docs). Does not affect invoking /prflow:docs-sync-external directly.",
+          "description": "When false, the /prflow:docs combined pass (and /prflow:implement's documentation pass) SKIPS external-doc alignment (Step 2, docs-sync-external), and the implement documentation pass writes no release note while `git ls-files` succeeds without listing the release-notes file. Use it for repos with no separate customer-facing docs tree (e.g. a single flat docs/ directory). Default true (run external docs). Does not affect invoking /prflow:docs-sync-external directly.",
           "default": true
         },
         "release_notes_file": {
@@ -1147,7 +883,7 @@
       "properties": {
         "labels": {
           "type": "string",
-          "description": "Comma-separated list of labels applied to the follow-up issues /prflow:implement files for deferred work \u2014 both Phase 4.0 deferred-acceptance-criteria issues and Phase 4.0.5 deferred-review-finding issues. Each entry is trimmed and blank entries are dropped, so \"PRFlow, Deferred\" applies both PRFlow and Deferred. An explicit empty string applies no labels (the off-switch), as does a whitespace-only or all-separators value (e.g. \" , \"); the \"PRFlow,Deferred\" default applies only when the key is absent from the config. Labels are ensured to exist and applied best-effort after the issue is created, so a label hiccup never blocks filing. This is separate from the hardcoded `PRFlow` provenance label that retrospective detection (lib/scan.sh, lib/classify-pr-kind.jq) matches literally (it also still accepts the superseded `DevFlow` spelling on pre-rename artifacts) \u2014 only deferred-issue labeling is configurable here.",
+          "description": "Comma-separated list of labels applied to the follow-up issues /prflow:implement files for deferred work \u2014 both Phase 4.0 deferred-acceptance-criteria issues and Phase 4.0.5 deferred-review-finding issues. Each entry is trimmed and blank entries are dropped, so \"PRFlow, Deferred\" applies both PRFlow and Deferred. An explicit empty string applies no labels (the off-switch), as does a whitespace-only or all-separators value (e.g. \" , \"); the \"PRFlow,Deferred\" default applies only when the key is absent from the config. Labels are ensured to exist and applied best-effort after the issue is created, so a label hiccup never blocks filing. This is separate from the hardcoded `PRFlow` provenance label that retrospective detection (lib/scan.sh, lib/classify-pr-kind.jq) matches literally \u2014 only deferred-issue labeling is configurable here.",
           "default": "PRFlow,Deferred"
         }
       }
@@ -1175,13 +911,13 @@
       "properties": {
         "enabled": {
           "type": "boolean",
-          "description": "When true, Implement and inline Review-and-Fix coordinate each same-checkout full-verification flight through scripts/verification-flight.py (claim/mark-running/finish, attach/wait/consume) instead of relaunching the command directly. The off-switch is per-caller (issue #1087): for a standalone Review-and-Fix run, false means launch the verification command directly as before (ledger bypass); for an Implement run, false means REUSE bypass only — the run still executes the claim/mark-running/finish record transitions so it produces the machine-readable verification-flight record the terminal `workpad.py --status Complete` evidence gate requires, and only skips attaching to another owner's terminal evidence. Off never weakens a guarantee: a missing, partial, timed-out, unreadable, or stale handle always falls back to a direct launch and never becomes a pass.",
+          "description": "When true, Implement coordinates each same-checkout full-verification flight through scripts/verification-flight.py (claim/mark-running/finish, attach/wait/consume) instead of relaunching the command directly. Review-and-Fix records no flight and does not read this key. False means REUSE bypass only (issue #1087) — the Implement run still executes the claim/mark-running/finish record transitions so it produces the machine-readable verification-flight record the terminal `workpad.py --status Complete` evidence gate requires, and only skips attaching to another owner's terminal evidence. Off never weakens a guarantee: a missing, partial, timed-out, unreadable, or stale handle always falls back to a direct launch and never becomes a pass.",
           "default": true
         },
         "lease_seconds": {
           "type": "integer",
           "minimum": 0,
-          "description": "Bounded owner-token lease on a `claimed` handle. An attacher waits while the lease is valid; a lease that expires before the owner records `mark-running` transitions the handle to `incomplete` (owner loss at the claim boundary), which blocks reuse and never authorizes an automatic relaunch. The helper's runtime default is the same 900s (DEFAULT_LEASE_SECONDS); callers may override per invocation via --lease-seconds. DECLARATIVE in Wave 2: the Implement / Review-and-Fix skill prose resolves only `.verification_flight.enabled` and does not yet thread this scalar into its `claim` call, so editing this key alone has no effect on a coordinated flight today — it documents the intended default and forward-compatible override surface.",
+          "description": "Bounded owner-token lease on a `claimed` handle. An attacher waits while the lease is valid; a lease that expires before the owner records `mark-running` transitions the handle to `incomplete` (owner loss at the claim boundary), which blocks reuse and never authorizes an automatic relaunch. The helper's runtime default is the same 900s (DEFAULT_LEASE_SECONDS); callers may override per invocation via --lease-seconds. DECLARATIVE in Wave 2: the Implement skill prose does not yet thread this scalar into its `claim` call, so editing this key alone has no effect on a coordinated flight today — it documents the intended default and forward-compatible override surface.",
           "default": 900
         },
         "wait_timeout_seconds": {
@@ -1248,7 +984,9 @@
         },
         "diff_byte_cap": {
           "type": "integer",
-          "description": "Per-PR diff size ceiling (bytes) for the retrospective context bundle (lib/fetch-pr-context.sh). A PR whose embedded diff exceeds this \u2014 or whose diff can't be fetched \u2014 gets diff: null / diff_truncated: true and the analyst works from changed_files, reviews, and the issue instead. Generated/vendored file bodies (lockfiles, bundles, node_modules/vendor/dist/build) are elided before the cap is applied.",
+          "description": "Per-PR diff size ceiling for the retrospective context bundle (lib/fetch-pr-context.sh). A PR whose embedded diff exceeds this \u2014 or whose diff can't be fetched \u2014 gets diff: null / diff_truncated: true and the analyst works from changed_files, reviews, and the issue instead. Generated/vendored file bodies (lockfiles, bundles, node_modules/vendor/dist/build) are elided before the cap is applied. The same cap cuts human_postbot_diff.",
+          "minimum": 0,
+          "maximum": 999999999,
           "default": 204800
         },
         "watched_authors": {
