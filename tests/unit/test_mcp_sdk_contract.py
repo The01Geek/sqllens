@@ -46,7 +46,9 @@ _ARGUMENTS = {
     "query_database": {"question", "conversation_id", "profile"},
     "list_data_sources": set(),
     "import_memory": {"bundle_json"},
-    "list_memories": {"data_source_id", "memory_type", "limit", "include_embedding_preview"},
+    "list_memories": {
+        "data_source_id", "memory_type", "limit", "include_embedding_preview", "cursor",
+    },
     "get_memory": {"data_source_id", "memory_id"},
     "delete_memory": {"data_source_id", "memory_id"},
     "clear_memories": {"data_source_id", "memory_type"},

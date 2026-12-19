@@ -3,6 +3,7 @@
 
 """Bound memory work before writes and avoid materializing an entire listing."""
 
+import base64
 import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -23,6 +24,7 @@ from sqllens.memory.schema import MAX_BUNDLE_ITEMS
 from sqllens.memory.store import MemoryStore
 
 from ._agent_stubs import StubAgentMemory
+from ._memory_helpers import walk_listing
 
 
 @pytest.mark.parametrize("kind", ["sql_pairs", "schema_docs"])
@@ -134,7 +136,117 @@ def test_default_listing_limit_and_equal_timestamp_order():
     collection.get = same_timestamp
     result = admin.list_memories(store_with_pages(collection))
     assert result["total"] == 1200
-    assert [row["memory_id"] for row in result["memories"]] == [str(i) for i in range(1000)]
+    ids = sorted((str(i) for i in range(1200)), reverse=True)
+    assert [row["memory_id"] for row in result["memories"]] == ids[:1000]
+    rest = admin.list_memories(store_with_pages(collection), cursor=result["next_cursor"])
+    assert [row["memory_id"] for row in rest["memories"]] == ids[1000:]
+    assert rest["total"] == 1200 and "next_cursor" not in rest
+
+
+def test_next_cursor_is_absent_when_the_last_matching_row_was_returned():
+    store = store_with_pages(PagedCollection(4))
+    assert set(admin.list_memories(store, limit=4)) == {"memories", "total"}
+    assert "next_cursor" in admin.list_memories(store, limit=3)
+    assert "next_cursor" not in admin.list_memories(store, memory_type="text", limit=2)
+
+
+def test_mixed_and_missing_timestamps_are_ordered_by_text_and_returned_as_stored():
+    stamps = {"a": None, "b": "", "c": 5, "d": "2026-01-01", "e": 2.5, "f": "absent"}
+    metadatas = [
+        {"question": key} if key == "f" else {"question": key, "timestamp": value}
+        for key, value in stamps.items()
+    ]
+    collection = Mock()
+    collection.get.return_value = {"ids": list(stamps), "metadatas": metadatas}
+    store = store_with_pages(collection)
+    listed = admin.list_memories(store)["memories"]
+    assert [row["memory_id"] for row in listed] == ["c", "d", "e", "f", "b", "a"]
+    assert {row["memory_id"]: row["timestamp"] for row in listed} == {**stamps, "f": None}
+    walked, _ = walk_listing(store, limit=1)
+    assert walked == [row["memory_id"] for row in listed]
+
+
+@pytest.mark.parametrize("with_cursor", [False, True])
+def test_listing_retains_at_most_limit_candidates(monkeypatch, with_cursor):
+    collection = PagedCollection()
+    store = store_with_pages(collection)
+    cursor = admin.list_memories(store, limit=100)["next_cursor"] if with_cursor else None
+    seen = []
+    real = admin.heapq.nlargest
+
+    def spy(limit, records, key):
+        assert not isinstance(records, (list, tuple)), "scan was materialized"
+        seen.append(limit)
+        return real(limit, records, key=key)
+
+    monkeypatch.setattr(admin.heapq, "nlargest", spy)
+    page = admin.list_memories(store, limit=7, cursor=cursor)
+    assert seen == [7] and len(page["memories"]) == 7 and page["total"] == 1200
+
+
+def _b64(payload) -> str:
+    raw = payload if isinstance(payload, bytes) else json.dumps(
+        payload, separators=(",", ":")).encode()
+    return base64.urlsafe_b64encode(raw).decode()
+
+
+_ISSUED = admin.list_memories(store_with_pages(PagedCollection()), limit=1)["next_cursor"]
+_PARTS = json.loads(base64.urlsafe_b64decode(_ISSUED))
+
+
+@pytest.mark.parametrize("limit", [0, 10])
+@pytest.mark.parametrize(
+    "cursor",
+    [
+        pytest.param("", id="empty"),
+        pytest.param(_ISSUED[:-4], id="cut-short"),
+        pytest.param(_ISSUED[:-1], id="one-character-cut"),
+        pytest.param(_ISSUED + "\n", id="trailing-newline"),
+        pytest.param(json.dumps(_PARTS), id="plain-json"),
+        pytest.param("not a cursor é", id="not-base64"),
+        pytest.param(_b64(b"\xff\xfe\xfd"), id="not-text"),
+        pytest.param(_b64(_PARTS[1:]), id="part-removed"),
+        pytest.param(_b64([*_PARTS, "x"]), id="part-added"),
+        pytest.param(_b64(["bogus", *_PARTS[1:]]), id="unknown-type"),
+        pytest.param(_b64([[], *_PARTS[1:]]), id="type-not-text"),
+        pytest.param(_b64([_PARTS[0], 5, _PARTS[2]]), id="timestamp-not-text"),
+        pytest.param(_b64([*_PARTS[:2], None]), id="id-not-text"),
+        pytest.param(_b64({"a": 1}), id="object"),
+        pytest.param(_b64(b"[" * 3000), id="deeply-nested"),
+        pytest.param(_b64([None, "t", "x" * 4096]), id="too-long"),
+    ],
+)
+def test_malformed_cursor_is_refused_before_storage(cursor, limit):
+    collection = PagedCollection()
+    with pytest.raises(admin.MemoryInputError, match="cursor is invalid"):
+        admin.list_memories(store_with_pages(collection), limit=limit, cursor=cursor)
+    assert collection.calls == []
+
+
+def test_cursor_length_limit_is_inclusive():
+    overhead = len(json.dumps([None, "t", ""], separators=(",", ":")))
+    at_limit = _b64([None, "t", "x" * (3072 - overhead)])
+    assert len(at_limit) == admin.MAX_CURSOR_LENGTH == 4096
+    assert admin.list_memories(store_with_pages(PagedCollection(3)), cursor=at_limit)["total"] == 3
+
+
+@pytest.mark.parametrize("limit", [0, 10])
+@pytest.mark.parametrize("issued", [None, "text", "tool_usage"])
+@pytest.mark.parametrize("sent", [None, "text", "tool_usage"])
+def test_cursor_is_bound_to_its_memory_type_selection(issued, sent, limit):
+    cursor = admin.list_memories(
+        store_with_pages(PagedCollection()), memory_type=issued, limit=1
+    )["next_cursor"]
+    collection = PagedCollection()
+    store = store_with_pages(collection)
+    if issued == sent:
+        assert "memories" in admin.list_memories(
+            store, memory_type=sent, limit=limit, cursor=cursor)
+        return
+    with pytest.raises(admin.MemoryInputError, match="does not match memory_type") as err:
+        admin.list_memories(store, memory_type=sent, limit=limit, cursor=cursor)
+    assert (issued or "all types") in str(err.value) and (sent or "all types") in str(err.value)
+    assert collection.calls == []
 
 
 @pytest.mark.parametrize("limit", [-1, 1001, None])

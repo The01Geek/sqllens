@@ -23,13 +23,14 @@ accepts. Split larger exports into batches within the per-block item cap.
 
 from __future__ import annotations
 
+import base64
 import heapq
 import json
 import logging
 from collections import Counter
 from collections.abc import Collection
 from datetime import datetime, timedelta
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import ValidationError
 
@@ -62,6 +63,7 @@ _RECENT_HITS_DAYS = 30
 # How many top-hit memories get_memory_stats returns.
 _TOP_HIT_LIMIT = 10
 MAX_LIST_LIMIT = 1000
+MAX_CURSOR_LENGTH = 4096
 
 
 class MemoryInputError(ValueError):
@@ -173,8 +175,52 @@ def _record_to_wire(
     return wire
 
 
-def _sort_key(record: MemoryRecord) -> str:
-    return record.metadata.get("timestamp") or ""
+def _sort_key(record: MemoryRecord) -> tuple[str, str]:
+    """The listing position: timestamp as text (missing is ``""``), then id."""
+    timestamp = record.metadata.get("timestamp")
+    return ("" if timestamp is None else str(timestamp), record.memory_id)
+
+
+def _encode_cursor(memory_type: MemoryType | None, position: tuple[str, str]) -> str:
+    payload = json.dumps([memory_type, *position], separators=(",", ":"))
+    return base64.urlsafe_b64encode(payload.encode("ascii")).decode("ascii")
+
+
+def _decode_cursor(cursor: str, memory_type: MemoryType | None) -> tuple[str, str]:
+    """Return the position in ``cursor``, or raise :class:`MemoryInputError`.
+
+    Refuses text over :data:`MAX_CURSOR_LENGTH`, text that :func:`_encode_cursor`
+    could not have produced, and a cursor recorded for another ``memory_type``
+    selection.
+    """
+    invalid = MemoryInputError(
+        "cursor is invalid: send a next_cursor value exactly as list_memories returned it, "
+        "or omit cursor to start from the newest memory."
+    )
+    if not isinstance(cursor, str) or len(cursor) > MAX_CURSOR_LENGTH:
+        raise invalid
+    try:
+        decoded = json.loads(base64.urlsafe_b64decode(cursor))
+    # RecursionError: deeply nested JSON within the length limit can still raise it.
+    except (ValueError, RecursionError):
+        raise invalid from None
+    if not isinstance(decoded, list) or len(decoded) != 3:
+        raise invalid
+    issued_for, timestamp, memory_id = decoded
+    if (
+        issued_for not in (None, *get_args(MemoryType))
+        or not isinstance(timestamp, str)
+        or not isinstance(memory_id, str)
+        or _encode_cursor(issued_for, (timestamp, memory_id)) != cursor
+    ):
+        raise invalid
+    if issued_for != memory_type:
+        raise MemoryInputError(
+            f"cursor does not match memory_type: it was issued for {issued_for or 'all types'}, "
+            f"but this call selects {memory_type or 'all types'}. Send the memory_type the "
+            "listing started with, or omit cursor to start from the newest memory."
+        )
+    return timestamp, memory_id
 
 
 def list_memories(
@@ -183,23 +229,35 @@ def list_memories(
     memory_type: MemoryType | None = None,
     limit: int = 1000,
     include_embedding_preview: bool = False,
+    cursor: str | None = None,
 ) -> dict[str, Any]:
     """List stored memories, newest first, optionally filtered by type.
 
+    Rows are ordered by timestamp text, then ``memory_id``, both descending.
+    ``cursor`` (a previous result's ``next_cursor``) starts after that result's
+    last row. ``next_cursor`` is present only when ``limit`` is above 0 and
+    matching rows sort after the last one returned.
+
     ``total`` is the count of all rows matching ``memory_type`` (not just the
-    returned slice) so the panel can show how many exist beyond ``limit``.
+    returned slice or those after ``cursor``) so the panel can show how many
+    exist beyond ``limit``.
     Concurrent SQL Lens writes cause MemoryChangedError; no partial result is
     returned. The store iterator must be exhausted before publishing this result.
     """
     if not isinstance(limit, int) or not 0 <= limit <= MAX_LIST_LIMIT:
         raise MemoryInputError(f"limit must be between 0 and {MAX_LIST_LIMIT}")
+    position = None if cursor is None else _decode_cursor(cursor, memory_type)
     total = 0
+    remaining = 0
 
     def matching_records():
-        nonlocal total
+        nonlocal total, remaining
         for record in store.iter_records(include_embeddings=include_embedding_preview):
-            if memory_type is None or _classify(record.metadata) == memory_type:
-                total += 1
+            if memory_type is not None and _classify(record.metadata) != memory_type:
+                continue
+            total += 1
+            if position is None or _sort_key(record) < position:
+                remaining += 1
                 yield record
 
     records = matching_records()
@@ -219,7 +277,10 @@ def list_memories(
         )
         for r in sliced
     ]
-    return {"memories": memories, "total": total}
+    result: dict[str, Any] = {"memories": memories, "total": total}
+    if sliced and remaining > len(sliced):
+        result["next_cursor"] = _encode_cursor(memory_type, _sort_key(sliced[-1]))
+    return result
 
 
 def get_memory(store: MemoryStore, memory_id: str) -> dict[str, Any]:

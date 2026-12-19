@@ -227,7 +227,7 @@ For deeper curation than a one-shot import, SQL Lens can expose a set of memory-
 
 The eight tools are:
 
-- **List memories**: returns the saved entries, newest first, with a total count. Each entry shows its groups. You can filter to question-and-answer pairs or free-form notes, and limit how many are returned.
+- **List memories**: returns the saved entries, newest first, with a total count. Each entry shows its groups. You can filter to question-and-answer pairs or free-form notes, and limit how many are returned (at most 1,000 per call). When you ask for at least one entry and older ones remain, the result includes `next_cursor`: call the tool again with that value as `cursor`, and the same kind filter, to get the next page. Keep going until a result has no `next_cursor`.
 - **Get memory**: returns a single entry by its identifier, with its groups.
 - **Delete memory**: removes a single entry by its identifier.
 - **Clear memories**: removes all entries, or only one kind, and reports how many were deleted.
@@ -248,11 +248,18 @@ SQL Lens writes within one running process, including background agent writes.
 Do not run concurrent writers from separate processes against the same local
 memory directory; Chroma does not support that deployment.
 
+When you page through a listing and get this retry error, send the same `cursor` again.
+An error that says the cursor is invalid, or does not match the memory type, means you
+need to start the listing again or send the type you started with. An entry
+saved while you page normally appears only when you start the listing again, and the
+total can change between pages. Each page reads the whole memory store, so a full walk
+of a large store takes longer than a single listing.
+
 ### Interactive Memory-Administration Panel
 
 When `allow_admin_tools` is enabled, SQL Lens also ships a packaged interactive panel that compatible assistants can render inline alongside the chat. The panel groups the eight tools into four sections:
 
-- **Browse**: lists saved memories newest first with a search filter and a row-detail view that exposes a per-row delete action and an edit control for the memory's groups. A checkbox on each row selects it, and a "Change groups" action changes the groups of every selected memory in one step. Every groups change asks for confirmation first, because a memory left with no groups becomes readable by every rule set. A groups column shows each memory's [memory groups](#memory-groups) (`untagged` when it has none, `⚠ unreadable` when its stored group list is damaged), the row-detail view shows its groups, and a groups filter lists only the memories in one or more chosen groups, untagged memories or unreadable ones. The filter covers the memories Browse has loaded (the newest 1,000 of the selected type).
+- **Browse**: lists saved memories newest first with a search filter and a row-detail view that exposes a per-row delete action and an edit control for the memory's groups. A checkbox on each row selects it, and a "Change groups" action changes the groups of every selected memory in one step. Every groups change asks for confirmation first, because a memory left with no groups becomes readable by every rule set. A groups column shows each memory's [memory groups](#memory-groups) (`untagged` when it has none, `⚠ unreadable` when its stored group list is damaged), the row-detail view shows its groups, and a groups filter lists only the memories in one or more chosen groups, untagged memories or unreadable ones. Browse loads the newest 1,000 memories of the selected type first; click **Load older** below the table to add up to 1,000 more, for as long as the button is shown. The search filter and the groups filter cover only the memories Browse has loaded, so load older ones before you search for them. Refreshing, changing the type, an import the server receives, a successful clear, or a groups change that fails returns Browse to the newest 1,000.
 - **Import**: accepts a pasted or uploaded JSON bundle and adds it through the same add-memories path as the tool, where a duplicate is not saved again: its groups are added to every entry it matches and it is counted as updated, and a duplicate that changes nothing is skipped (see the duplicate rule above). Any failures are surfaced as an explicit error.
 - **Stats**: shows count cards for each kind of entry and a top-hits chart for the last 30 days.
 - **Danger zone**: exposes export (JSON or CSV), delete one memory by identifier, and clear all or one type. Destructive actions are gated by a type-`CLEAR`-to-confirm box for clear-all and a click-to-confirm dialog for every delete.

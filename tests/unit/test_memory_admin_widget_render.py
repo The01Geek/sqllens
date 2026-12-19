@@ -512,6 +512,7 @@ const openDetail = async (i) => { rows()[i].click(); await sleep(60); q("#editGr
   out.ok = q("#okbar").classList.contains("on") ? q("#okbar").textContent : null;
   out.reloaded = count("list_memories") > listsBefore;
   out.detailAfter = q("#detailGroups .v").firstElementChild.textContent;
+  out.rowAfter = rows()[7].querySelector("td.groups").textContent;
   q("#closeModal").click();
   // Stats were marked for refetch.
   const statsBefore = count("get_memory_stats");
@@ -615,9 +616,10 @@ def test_unreadable_memory_add_sends_clear(edits) -> None:
     assert (args["add"], args["remove"], args["clear"]) == (["zeta"], [], True)
 
 
-def test_success_reloads_marks_stats_and_shows_returned_groups(edits) -> None:
+def test_success_updates_in_place_marks_stats_and_shows_returned_groups(edits) -> None:
     assert edits["ok"] and "1 memorie" in edits["ok"]
-    assert edits["reloaded"] and edits["statsRefetched"]
+    assert edits["reloaded"] is False and edits["statsRefetched"]
+    assert edits["rowAfter"] == "returned-group"
     assert edits["detailAfter"] == "returned-group"
 
 
@@ -694,3 +696,481 @@ def test_memory_holding_every_configured_group_is_not_told_none_are_configured(
     assert "No memory groups are configured" not in out["single"]["note"]
     assert "already has every configured group" in out["single"]["note"]
     assert out["bulk"]["add"] == 2 and out["bulk"]["note"] is None
+
+
+# --- paging past the newest rows (#339) -----------------------------------------
+
+# A host over window.__store (newest first) that pages by cursor. `__hold` queues
+# list_memories responses until `__held[i]()`, and `__holdEdit` does so for deletes and
+# group changes; `__listErr` fails listings and `__listBad` sends no memories list.
+_PAGING_STUB = """
+var App = class { connect() { return Promise.resolve(); }
+  getHostContext() { return null; }
+  callServerTool(req) {
+    window.__log = (window.__log || []).concat([[req.name, req.arguments]]);
+    const a = req.arguments;
+    const gone = (id) => { window.__store = window.__store.filter((m) => m.memory_id !== id); };
+    let body = {};
+    let isError = false;
+    if (req.name === "list_memories") {
+      const rows = window.__store.filter((m) => !a.memory_type || m.memory_type === a.memory_type);
+      const from = a.cursor ? Number(a.cursor.slice(3)) : 0;
+      // An overlap repeats the last row of the page before, as a duplicate id.
+      const start = a.cursor && window.__overlap ? from - 1 : from;
+      const page = rows.slice(start, from + a.limit);
+      body = JSON.parse(JSON.stringify({memories: page, total: rows.length}));
+      if (from + a.limit < rows.length) body.next_cursor = "at-" + (from + a.limit);
+      if (window.__listErr) { isError = true; body = {error: "listing down"}; }
+      if (window.__listBad) body = null;
+    } else if (req.name === "get_memory_stats") {
+      body = {top_hit_memories: [], configured_groups: ["g-new"], rule_sets_configured: true};
+    } else if (req.name === "get_memory") {
+      body = window.__store.find((m) => m.memory_id === a.memory_id);
+    } else if (req.name === "delete_memory") {
+      if (window.__delErr) { isError = true; body = {error: "delete refused: " + a.memory_id}; }
+      else { gone(a.memory_id); body = {deleted: true}; }
+    } else if (req.name === "clear_memories") {
+      body = {deleted_count: 0};
+    } else if (req.name === "add_memories") {
+      body = {saved_count: 1, errors: []};
+    } else if (req.name === "update_memory_groups") {
+      if (window.__updErr) { isError = true; body = {error: "update refused"}; }
+      else if (window.__updBad) body = {};
+      else body = {memories: a.memory_ids.map((id) => ({memory_id: id, groups: ["g-new"]}))};
+    }
+    const res = {isError, content: [{type: "text", text: JSON.stringify(body)}]};
+    if ((window.__hold && req.name === "list_memories")
+        || (window.__holdEdit && /^(delete_memory|update_memory_groups)$/.test(req.name))) {
+      return new Promise((ok) => { window.__held.push(() => ok(res)); });
+    }
+    return Promise.resolve(res);
+  } };
+"""
+
+_PAGING_HELPERS = """
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const q = (s) => document.querySelector(s);
+const rows = () => [...document.querySelectorAll("#browseBody tbody tr")];
+const previews = () => rows().map((tr) => tr.querySelector("td.trunc").textContent);
+const lists = () => (window.__log || []).filter((c) => c[0] === "list_memories").map((c) => c[1]);
+const older = () => ({shown: !q("#loadOlder").hidden, disabled: q("#loadOlder").disabled});
+const meta = () => q("#browseMeta").textContent;
+const menu = () => [...document.querySelectorAll("#groupMenu label")]
+  .map((l) => l.children[1].textContent);
+const ticked = () => q("#changeGroups").textContent;
+const banner = () => q("#errbar").classList.contains("on") ? q("#errbar").textContent : null;
+const search = (text) => {
+  q("#filter").value = text;
+  q("#filter").dispatchEvent(new Event("input"));
+};
+const clickOlder = async () => { q("#loadOlder").click(); await sleep(60); };
+const reload = async () => { q("#refresh").click(); await sleep(60); };
+const confirmIt = async () => { await sleep(20); q("#confirmOk").click(); await sleep(60); };
+const deleteById = async (id) => {
+  q("#delId").value = id;
+  q("#doDelete").click();
+  await confirmIt();
+};
+const pickGroup = (text) => [...document.querySelectorAll("#groupMenu label")]
+  .find((l) => l.children[1].textContent === text).querySelector("input").click();
+const saveGroup = async () => {
+  q("#rowModal .geditor input.g-add").click();
+  q("#rowModal .geditor .g-save").click();
+  await confirmIt();
+};
+const snap = () => ({older: older(), meta: meta(), lists: lists().length, ticked: ticked(),
+  first: previews()[0], pos: (q("#browseBody .pager .meta") || {}).textContent || null});
+"""
+
+
+def _paging_run(
+    tmp_path: Path, steps: str, *, count: int = 2140, extra: str = ""
+) -> dict[str, Any]:
+    store = [
+        {**_mem(1, ["new-page"] if i < 1000 else ["old-page"], f"memory {i}"),
+         "memory_id": f"id-{i:04d}"}
+        for i in range(count)
+    ]
+    setup = f"window.__store = {json.dumps(store)}; window.__held = [];" + extra
+    probe = (
+        _PAGING_HELPERS
+        + "(async () => { const out = {}; try {"
+        + "for (let i = 0; i < 100 && !rows().length; i++) await sleep(20); await sleep(50);"
+        + steps
+        + "} catch (e) { out.crash = String(e && e.stack || e); }"
+        + "const pre = document.createElement('pre'); pre.id = 'probe';"
+        + "pre.textContent = JSON.stringify(out); document.body.append(pre); })();"
+    )
+    page = _page([[]]).replace(_STUB, setup + _PAGING_STUB).replace(_PROBE, probe)
+    out = _render(tmp_path, page, 1200)
+    assert "crash" not in out, out["crash"]
+    return out
+
+
+def test_load_older_appends_and_keeps_the_operators_place(tmp_path: Path) -> None:
+    out = _paging_run(tmp_path, """
+      out.start = snap(); out.menuStart = menu();
+      search("memory 1");
+      [...document.querySelectorAll("#browseBody .pager button")][1].click();
+      rows()[0].querySelector("td.sel input").click();
+      out.before = snap();
+      window.__overlap = true;
+      await clickOlder();
+      out.after = snap(); out.menuAfter = menu(); out.search = q("#filter").value;
+      out.args = lists()[1];
+      window.__overlap = false;
+      await clickOlder();
+      search("");
+      out.end = snap();
+      search("nothing matches this");
+    """)
+    assert out["start"]["older"] == {"shown": True, "disabled": False}
+    assert out["start"]["meta"] == "showing 1000 of 1000 loaded (store has 2140)"
+    assert "old-page" not in out["menuStart"] and "old-page" in out["menuAfter"]
+    assert out["args"] == {"data_source_id": "memory-admin", "limit": 1000, "cursor": "at-1000"}
+    for key in ("ticked", "first"):
+        assert out["after"][key] == out["before"][key]
+    assert out["before"]["ticked"] == "Change groups (1)"
+    assert out["before"]["pos"].startswith("page 2 /")
+    assert out["after"]["pos"].startswith("page 2 /")
+    assert out["search"] == "memory 1"
+    assert "of 2000 loaded (store has 2140)" in out["after"]["meta"]
+    assert out["end"]["meta"] == "showing 2140 of 2140"
+    assert out["end"]["older"]["shown"] is False
+
+
+def test_load_older_stays_available_when_nothing_matches_and_after_a_failure(
+    tmp_path: Path,
+) -> None:
+    out = _paging_run(tmp_path, """
+      rows()[0].querySelector("td.sel input").click();
+      search("memory 1500");
+      out.noMatch = snap(); out.rows = rows().length;
+      window.__listErr = true;
+      await clickOlder();
+      out.failed = snap(); out.banner = banner();
+      window.__listErr = false;
+      window.__listBad = true;
+      await clickOlder();
+      out.unusable = snap(); out.unusableBanner = banner();
+      window.__listBad = false;
+      await clickOlder();
+      out.retried = previews(); out.cursors = lists().map((a) => a.cursor || null);
+    """)
+    assert out["rows"] == 0 and out["noMatch"]["older"]["shown"]
+    assert "listing down" in out["banner"]
+    assert out["failed"]["older"] == {"shown": True, "disabled": False}
+    assert out["failed"]["ticked"] == "Change groups (1)"
+    assert "of 1000 loaded (store has 2140)" in out["failed"]["meta"]
+    assert out["unusable"]["older"] == out["failed"]["older"]
+    assert "no memories list" in out["unusableBanner"]
+    assert out["cursors"] == [None, "at-1000", "at-1000", "at-1000"]
+    assert out["retried"] == ["memory 1500"]
+
+
+def test_responses_requested_before_the_latest_reload_are_ignored(tmp_path: Path) -> None:
+    out = _paging_run(tmp_path, """
+      window.__hold = true;
+      q("#loadOlder").click();
+      out.pending = older(); await sleep(20);
+      q("#refresh").click();
+      out.reloading = older();
+      window.__store = window.__store.slice(1);
+      q("#refresh").click();
+      // Latest reload first, then the two stale responses.
+      window.__held[2](); await sleep(40);
+      out.latest = snap();
+      window.__held[0](); window.__held[1](); await sleep(40);
+      out.stale = snap();
+      window.__hold = false;
+      await clickOlder();
+      out.next = snap(); out.cursor = lists().pop().cursor;
+    """)
+    assert out["pending"] == {"shown": True, "disabled": True}
+    assert out["reloading"]["shown"] is False
+    assert out["latest"]["first"] == "memory 1" and out["latest"]["older"]["shown"]
+    assert out["latest"]["older"]["disabled"] is False
+    assert out["stale"] == out["latest"]
+    assert out["cursor"] == "at-1000"
+    assert "of 2000 loaded (store has 2139)" in out["next"]["meta"]
+
+
+def test_delete_edits_the_table_in_place(tmp_path: Path) -> None:
+    out = _paging_run(tmp_path, """
+      await clickOlder();
+      rows()[0].querySelector("td.sel input").click();
+      rows()[2].querySelector("td.sel input").click();
+      out.before = snap();
+      rows()[0].click(); await sleep(60);
+      q("#modalBody .danger").click(); await confirmIt();
+      out.fromRow = snap();
+      await deleteById("id-1500");
+      out.byId = snap();
+      await deleteById("id-2100");
+      out.unloaded = snap();
+      await clickOlder();
+      out.corrected = snap();
+      window.__store = window.__store.slice(0, 1);
+      await reload();
+      await deleteById(window.__store[0].memory_id);
+      out.empty = q("#browseBody").textContent;
+    """)
+    n = out["before"]["lists"]
+    assert [out[k]["lists"] for k in ("fromRow", "byId", "unloaded")] == [n, n, n]
+    assert out["before"]["ticked"] == "Change groups (2)"
+    assert out["fromRow"]["ticked"] == "Change groups (1)"
+    assert out["fromRow"]["first"] == "memory 1"
+    assert out["fromRow"]["meta"] == "showing 1999 of 1999 loaded (store has 2139)"
+    assert out["byId"]["meta"] == "showing 1998 of 1998 loaded (store has 2138)"
+    assert out["unloaded"]["meta"] == out["byId"]["meta"]
+    assert out["corrected"]["meta"].endswith("(store has 2137)")
+    assert out["empty"].startswith("No memories in the store.")
+
+
+@pytest.mark.parametrize(
+    ("first", "row"), [("older", "0005"), ("older", "1200"), ("delete", "0005")]
+)
+def test_delete_overlapping_load_older_keeps_the_total_right(
+    tmp_path: Path, first: str, row: str
+) -> None:
+    steps = {
+        "older": f"""
+          window.__hold = true;
+          q("#loadOlder").click();
+          await deleteById("id-{row}");
+          out.waiting = snap();
+          window.__hold = false;
+        """,
+        "delete": f"""
+          window.__holdEdit = true;
+          await deleteById("id-{row}");
+          q("#loadOlder").click();
+        """,
+    }[first]
+    out = _paging_run(tmp_path, steps + f"""
+      await sleep(20);
+      window.__held[0](); await sleep(60);
+      out.after = snap();
+      search("memory {int(row)}");
+      out.found = previews();
+    """)
+    assert f"memory {int(row)}" not in out["found"]
+    if (first, row) == ("older", "0005"):
+        # The delete does not wait for the page.
+        assert out["waiting"]["meta"] == "showing 999 of 999 loaded (store has 2139)"
+    loaded = 2000 if row == "1200" else 1999
+    assert f"of {loaded} loaded (store has 2139)" in out["after"]["meta"]
+
+
+@pytest.mark.parametrize("edit", ["delete", "groups"])
+def test_edit_during_a_failing_load_older_does_not_hide_the_error(
+    tmp_path: Path, edit: str
+) -> None:
+    steps = {
+        "delete": 'await deleteById("id-0005");',
+        "groups": """rows()[0].querySelector("td.sel input").click();
+                     q("#changeGroups").click(); await sleep(20); await saveGroup();""",
+    }[edit]
+    out = _paging_run(tmp_path, """
+      window.__hold = true; window.__listErr = true; window.__holdEdit = true;
+      q("#loadOlder").click(); await sleep(20);
+    """ + steps + """
+      window.__hold = false;
+      window.__held[0](); await sleep(40);
+      window.__held[1](); await sleep(60);
+      out.banner = banner(); out.older = older();
+    """)
+    assert "Failed to load older memories" in (out["banner"] or "")
+    assert out["older"] == {"shown": True, "disabled": False}
+
+
+def test_failed_load_older_keeps_the_error_of_a_delete_that_overlapped_it(
+    tmp_path: Path,
+) -> None:
+    out = _paging_run(tmp_path, """
+      window.__delErr = true;
+      window.__hold = true; window.__listErr = true;
+      q("#loadOlder").click(); await sleep(20);
+      await deleteById("id-0005");
+      out.deleteFailed = banner();
+      window.__hold = false;
+      window.__held[0](); await sleep(60);
+      out.both = banner();
+      out.dismissButtons = document.querySelectorAll("#errbar button").length;
+      await clickOlder();
+      out.retried = banner();
+    """)
+    assert "delete refused" in out["deleteFailed"]
+    assert "Failed to load older memories" in out["both"]
+    assert "delete refused: id-0005" in out["both"]
+    assert out["dismissButtons"] == 1
+    assert "delete refused" not in out["retried"]
+
+
+def test_empty_type_does_not_claim_the_store_is_empty(tmp_path: Path) -> None:
+    out = _paging_run(tmp_path, """
+      const t = q("#typeFilter"); t.value = "text";
+      t.dispatchEvent(new Event("change")); await sleep(60);
+      out.text = q("#browseBody").textContent;
+    """, count=3)
+    assert out["text"] == "No memories of this type in the store."
+
+
+def test_reload_without_a_memories_list_is_an_error(tmp_path: Path) -> None:
+    out = _paging_run(tmp_path, """
+      window.__listBad = true;
+      await reload();
+      out.body = q("#browseBody").textContent; out.banner = banner();
+    """)
+    assert "no memories list" in out["banner"]
+    assert "Could not load memories" in out["body"]
+
+
+def test_filters_do_not_redraw_old_rows_while_no_table_is_loaded(tmp_path: Path) -> None:
+    out = _paging_run(tmp_path, """
+      window.__hold = true;
+      q("#refresh").click();
+      search("memory 7"); pickGroup("new-page");
+      out.loading = {text: q("#browseBody").textContent, rows: rows().length};
+      window.__listErr = true;
+      q("#refresh").click();
+      window.__held[1](); await sleep(40);
+      search("memory 8");
+      out.failed = {text: q("#browseBody").textContent, rows: rows().length};
+      window.__listErr = false; window.__hold = false;
+      await reload();
+      out.loaded = previews()[0];
+    """)
+    assert out["loading"] == {"text": "Loading memories…", "rows": 0}
+    assert out["failed"]["rows"] == 0 and "Could not load" in out["failed"]["text"]
+    assert out["loaded"] == "memory 8"
+
+
+def test_failed_response_requested_before_the_latest_reload_is_ignored(tmp_path: Path) -> None:
+    out = _paging_run(tmp_path, """
+      window.__hold = true; window.__listErr = true;
+      q("#loadOlder").click(); await sleep(20);
+      q("#refresh").click();
+      window.__listErr = false;
+      q("#refresh").click();
+      window.__held[2](); await sleep(40);
+      out.latest = snap();
+      window.__held[0](); window.__held[1](); await sleep(40);
+      out.stale = snap(); out.banner = banner();
+    """)
+    assert out["banner"] is None
+    assert out["stale"] == out["latest"]
+
+
+@pytest.mark.parametrize("case", ["reload-running", "reload-failed", "no-usable-list"])
+def test_group_change_reloads_when_it_cannot_edit_in_place(tmp_path: Path, case: str) -> None:
+    before = {
+        "reload-running": 'window.__hold = true; q("#refresh").click(); window.__hold = false;',
+        "reload-failed": "window.__listErr = true; await reload(); window.__listErr = false;",
+        "no-usable-list": "window.__updBad = true;",
+    }[case]
+    out = _paging_run(tmp_path, """
+      await clickOlder();
+      rows()[0].querySelector("td.sel input").click();
+      q("#changeGroups").click(); await sleep(20);
+    """ + before + """
+      out.before = lists().length;
+      await saveGroup();
+      out.after = snap();
+    """)
+    assert out["after"]["lists"] == out["before"] + 1
+    assert "of 1000 loaded" in out["after"]["meta"]
+    assert out["after"]["ticked"] == "Change groups"
+
+
+def test_write_during_a_reload_starts_a_new_reload(tmp_path: Path) -> None:
+    out = _paging_run(tmp_path, """
+      window.__hold = true;
+      q("#refresh").click();
+      await deleteById("id-0000");
+      out.started = lists().length;
+      window.__held[0](); window.__held[1](); await sleep(40);
+      out.after = snap();
+    """)
+    assert out["started"] == 3
+    assert out["after"]["first"] == "memory 1"
+    assert out["after"]["meta"] == "showing 1000 of 1000 loaded (store has 2139)"
+
+
+def test_group_change_edits_rows_in_place_and_failure_reloads(tmp_path: Path) -> None:
+    out = _paging_run(tmp_path, """
+      await clickOlder();
+      pickGroup("old-page");
+      out.filtered = snap();
+      rows()[0].querySelector("td.sel input").click();
+      q("#changeGroups").click(); await sleep(20);
+      await saveGroup();
+      out.bulk = snap(); out.menu = menu();
+      search("memory 1000"); pickGroup("old-page");
+      out.bulkRow = rows()[0].querySelector("td.groups").textContent;
+      search("memory 1001");
+      rows()[0].click(); await sleep(60);
+      q("#editGroups").click(); await saveGroup();
+      q("#closeModal").click();
+      out.single = snap(); out.singleRow = rows()[0].querySelector("td.groups").textContent;
+      rows()[0].querySelector("td.sel input").click();
+      window.__updErr = true;
+      q("#changeGroups").click(); await sleep(20);
+      await saveGroup();
+      out.failed = snap(); out.banner = banner();
+    """)
+    n = out["filtered"]["lists"]
+    assert out["bulk"]["lists"] == out["single"]["lists"] == n
+    assert out["filtered"]["first"] == "memory 1000" and out["bulk"]["first"] == "memory 1001"
+    assert out["bulk"]["ticked"] == "Change groups"
+    assert "showing 999 of 2000" in out["bulk"]["meta"]
+    assert {"g-new", "old-page", "new-page"} <= set(out["menu"])
+    assert out["bulkRow"] == out["singleRow"] == "g-new"
+    assert out["failed"]["lists"] == n + 1
+    assert "of 1000 loaded" in out["failed"]["meta"]
+    assert "update refused" in out["banner"]
+    # The ticked row lies outside the newest 1,000.
+    assert out["failed"]["ticked"] == "Change groups"
+
+
+def test_selected_group_name_stays_listed_when_no_loaded_row_has_it(tmp_path: Path) -> None:
+    out = _paging_run(tmp_path, """
+      pickGroup("only-one");
+      rows()[0].querySelector("td.sel input").click();
+      q("#changeGroups").click(); await sleep(20);
+      await saveGroup();
+      out.menu = menu(); out.rows = rows().length;
+    """, extra='window.__store[3].groups = ["only-one"];')
+    assert "only-one" in out["menu"] and out["rows"] == 0
+
+
+@pytest.mark.parametrize("action", ["type", "refresh", "import", "clear"])
+def test_other_actions_return_browse_to_the_newest_page(tmp_path: Path, action: str) -> None:
+    steps = {
+        "type": """const t = q("#typeFilter"); t.value = "tool_usage";
+                   t.dispatchEvent(new Event("change"));""",
+        "refresh": 'q("#refresh").click();',
+        "import": 'q("#importJson").value = \'{"sql_pairs": []}\'; q("#doImport").click();',
+        "clear": 'q("#clearConfirm").value = "CLEAR"; q("#doClear").click(); await confirmIt();',
+    }[action]
+    out = _paging_run(tmp_path, "await clickOlder(); out.before = snap();" + steps + """
+      await sleep(60); out.after = snap(); out.last = lists().pop();
+      await clickOlder(); out.older = lists().pop();
+    """)
+    assert "of 2000 loaded" in out["before"]["meta"]
+    assert "of 1000 loaded" in out["after"]["meta"]
+    assert "cursor" not in out["last"] and out["older"]["cursor"] == "at-1000"
+    assert out["older"].get("memory_type") == ("tool_usage" if action == "type" else None)
+
+
+def test_non_string_timestamps_render_as_text(tmp_path: Path) -> None:
+    out = _paging_run(tmp_path, """
+      out.created = rows().map((tr) => tr.lastElementChild.textContent);
+      rows()[0].click(); await sleep(60);
+      out.detail = q("#modalBody").textContent;
+    """, count=4, extra=(
+        "window.__store[0].timestamp = 1700000000.5; window.__store[1].timestamp = 0;"
+        "window.__store[2].timestamp = null;"
+    ))
+    assert out["created"] == ["1700000000.5", "0", "", "2026-05-01T00:00:00Z"]
+    assert "1700000000.5" in out["detail"]

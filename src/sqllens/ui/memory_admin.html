@@ -282,6 +282,9 @@
     <span class="meta" id="browseMeta"></span>
   </div>
   <div id="browseBody"><div class="empty">Loading memories…</div></div>
+  <div class="bar" style="margin-top: 8px;">
+    <button id="loadOlder" type="button" hidden>Load older</button>
+  </div>
 </section>
 
 <section id="pane-import" class="pane" role="tabpanel">
@@ -412,6 +415,15 @@ const state = {
   // Browse
   memories: [],
   total: 0,
+  // next_cursor of the latest listing response Browse used, or null.
+  cursor: null,
+  // Bumped when a reload starts; a listing response requested under an earlier
+  // value is ignored.
+  loadSeq: 0,
+  // False from the start of a reload until it succeeds. The table then shows a
+  // message instead of `memories`.
+  loaded: false,
+  olderPending: false,
   filter: "",
   typeFilter: "",
   // Group filter: the two state choices are flags, separate from `names`, so a
@@ -512,7 +524,10 @@ const okbar = document.getElementById("okbar");
 // gate and silently drop the refresh's own list_memories failure.
 let _bannerSeq = 0;
 
-function showError(title, message, details) {
+// A live error whose number is above `keepAfter` stays, below the new one.
+function showError(title, message, details, keepAfter = Infinity) {
+  const kept = errbar.classList.contains("on") && Number(errbar.dataset.seq) > keepAfter
+    ? [...errbar.childNodes] : [];
   errbar.textContent = "";
   errbar.dataset.seq = String(++_bannerSeq);
   const head = document.createElement("div");
@@ -545,6 +560,9 @@ function showError(title, message, details) {
       typeof details === "string" ? details : JSON.stringify(details, null, 2);
     errbar.appendChild(pre);
   }
+  // One × clears the whole banner, so a kept error loses its own.
+  for (const part of kept) part.querySelector("button")?.remove();
+  errbar.append(...kept);
   errbar.classList.add("on");
   okbar.classList.remove("on");
 }
@@ -754,7 +772,7 @@ const BROWSE_COLUMNS = [
   { header: "groups", cls: "groups", render: (m) => renderGroups(m.groups, true) },
   { header: "preview", cls: "trunc", render: (m) => previewOf(m) },
   { header: "hits", cls: "num", render: (m) => (m.hit_count == null ? "" : String(m.hit_count)) },
-  { header: "created", render: (m) => m.timestamp || "" },
+  { header: "created", render: (m) => (m.timestamp == null ? "" : String(m.timestamp)) },
 ];
 
 function selectBox(id) {
@@ -799,6 +817,7 @@ changeGroupsBtn.addEventListener("click", () => {
 });
 
 function renderBrowse() {
+  if (!state.loaded) return;
   const filtered = filteredMemories();
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   if (state.page >= pages) state.page = pages - 1;
@@ -808,13 +827,16 @@ function renderBrowse() {
 
   let metaText = "showing " + filtered.length + " of " + state.memories.length;
   if (state.total > state.memories.length) {
-    metaText += " (window of " + LIST_LIMIT + "; store has " + state.total + ")";
+    metaText += " loaded (store has " + state.total + ")";
   }
   browseMeta.textContent = metaText;
 
   browseBody.textContent = "";
   if (state.memories.length === 0) {
-    browseBody.appendChild(emptyDiv("No memories in the store. Use Import to seed it."));
+    let text = "No memories in the store. Use Import to seed it.";
+    if (state.cursor) text = "No loaded memories are left. Use Load older to see the rest.";
+    else if (state.typeFilter) text = "No memories of this type in the store.";
+    browseBody.appendChild(emptyDiv(text));
     return;
   }
   if (filtered.length === 0) {
@@ -921,21 +943,27 @@ async function loadBrowse(opts) {
   // change the seq; the bannerStillLive check below rejects that path too.
   const callerWantsPreserve = !!(opts && opts.preserveBanner);
   const expectedBannerSeq = callerWantsPreserve ? errbar.dataset.seq : null;
+  const seq = ++state.loadSeq;
+  state.loaded = false;
+  state.cursor = null;
+  state.olderPending = false;
+  renderLoadOlder();
   browseBody.textContent = "";
   browseBody.appendChild(emptyDiv("Loading memories…"));
-  const args = { data_source_id: DSID, limit: LIST_LIMIT };
-  if (state.typeFilter) args.memory_type = state.typeFilter;
-  const res = await callTool("list_memories", args);
-  if (res.isError) {
+  const res = await callTool("list_memories", listArgs());
+  if (seq !== state.loadSeq) return;
+  const payload = res.data || {};
+  if (res.isError || !Array.isArray(payload.memories)) {
+    const message = res.message || NO_MEMORIES_LIST;
     const sameBannerStillLive =
       callerWantsPreserve &&
       errbar.classList.contains("on") &&
       errbar.dataset.seq === expectedBannerSeq;
     const preserve = sameBannerStillLive;
     if (!preserve) {
-      showError("Failed to list memories", res.message, res.data);
+      showError("Failed to list memories", message, res.data);
     } else {
-      console.warn("list_memories failed during silent refresh:", res.message);
+      console.warn("list_memories failed during silent refresh:", message);
     }
     browseBody.textContent = "";
     browseBody.appendChild(emptyDiv(
@@ -945,15 +973,123 @@ async function loadBrowse(opts) {
     ));
     return;
   }
-  const payload = res.data || {};
-  state.memories = Array.isArray(payload.memories) ? payload.memories : [];
+  state.memories = payload.memories;
   state.total = typeof payload.total === "number" ? payload.total : state.memories.length;
+  state.cursor = nextCursor(payload);
+  state.loaded = true;
   state.page = 0;
   const loaded = new Set(state.memories.map((m) => m.memory_id));
   for (const id of [...state.selected]) if (!loaded.has(id)) state.selected.delete(id);
+  renderRows();
+}
+
+const NO_MEMORIES_LIST = "The response had no memories list.";
+
+function listArgs() {
+  const args = { data_source_id: DSID, limit: LIST_LIMIT };
+  if (state.typeFilter) args.memory_type = state.typeFilter;
+  return args;
+}
+
+function nextCursor(payload) {
+  return typeof payload.next_cursor === "string" ? payload.next_cursor : null;
+}
+
+const loadOlderBtn = document.getElementById("loadOlder");
+loadOlderBtn.addEventListener("click", loadOlder);
+
+function renderLoadOlder() {
+  loadOlderBtn.hidden = state.cursor === null;
+  loadOlderBtn.disabled = state.olderPending;
+}
+
+// Redraws everything that depends on the loaded rows, keeping the table page.
+function renderRows() {
   renderSelection();
   renderGroupMenu();
   renderBrowse();
+  renderLoadOlder();
+}
+
+// Deletes and group changes go through here, so that loadOlder can tell whether
+// one overlapped its request.
+let editsStarted = 0;
+let editsDone = Promise.resolve();
+function callEditTool(name, args) {
+  editsStarted++;
+  const call = callTool(name, args);
+  editsDone = Promise.all([editsDone, call]);
+  return call;
+}
+
+async function loadOlder() {
+  if (state.cursor === null || state.olderPending) return;
+  const seq = state.loadSeq;
+  state.olderPending = true;
+  renderLoadOlder();
+  const errorsBefore = _bannerSeq;
+  let res, before;
+  // A page whose request overlapped an edit is asked for again: its `total` may
+  // or may not count a deleted row, and the edit's success message would hide
+  // its error.
+  do {
+    before = editsStarted;
+    await editsDone;
+    if (seq !== state.loadSeq) return;
+    res = await callTool("list_memories", { ...listArgs(), cursor: state.cursor });
+    if (seq !== state.loadSeq) return;
+  } while (before !== editsStarted);
+  state.olderPending = false;
+  const payload = res.data || {};
+  if (res.isError || !Array.isArray(payload.memories)) {
+    // The cursor is kept, so another click retries the same page. An error shown
+    // since the click, such as a failed delete, stays visible.
+    showError("Failed to load older memories",
+      res.message || NO_MEMORIES_LIST, res.data, errorsBefore);
+    renderLoadOlder();
+    return;
+  }
+  const known = new Set(state.memories.map((m) => m.memory_id));
+  for (const m of payload.memories) {
+    if (!known.has(m.memory_id)) {
+      known.add(m.memory_id);
+      state.memories.push(m);
+    }
+  }
+  if (typeof payload.total === "number") state.total = payload.total;
+  state.cursor = nextCursor(payload);
+  renderRows();
+}
+
+// After a successful delete: drop the row without a reload, so older rows stay
+// loaded. With no loaded table on screen there is nothing to edit, so reload.
+function removeDeletedRow(id) {
+  if (!state.loaded) {
+    loadBrowse();
+    return;
+  }
+  const kept = state.memories.filter((m) => m.memory_id !== id);
+  if (kept.length === state.memories.length) return;
+  state.total -= 1;
+  state.memories = kept;
+  state.selected.delete(id);
+  renderRows();
+}
+
+// After a successful group change: show the groups the server returned, without
+// a reload. Reloads when there is no loaded table or no usable list to apply.
+function applyChangedGroups(changed) {
+  state.selected.clear();
+  if (!state.loaded || !Array.isArray(changed)) {
+    renderSelection();
+    loadBrowse();
+    return;
+  }
+  const groups = new Map(changed.map((c) => [c.memory_id, c.groups]));
+  for (const m of state.memories) {
+    if (groups.has(m.memory_id)) m.groups = groups.get(m.memory_id);
+  }
+  renderRows();
 }
 
 // ───────────────────────────── Row detail modal ─────────────────────────────
@@ -1062,7 +1198,7 @@ function showDetail(m, id) {
     const mid = m.memory_id || id;
     if (!(await confirmDialog("Permanently delete memory " + mid + "?",
       { confirmLabel: "Delete" }))) return;
-    const r = await callTool("delete_memory", { data_source_id: DSID, memory_id: mid });
+    const r = await callEditTool("delete_memory", { data_source_id: DSID, memory_id: mid });
     if (r.isError) {
       showError("Delete failed", r.message, r.data);
     } else {
@@ -1071,7 +1207,7 @@ function showDetail(m, id) {
       // Invalidate stats so the next visit to Stats refetches the new counts
       // and top-hit list — single-row delete changes both.
       state.stats = null;
-      loadBrowse();
+      removeDeletedRow(mid);
     }
   });
   actions.appendChild(del);
@@ -1163,10 +1299,11 @@ function groupsEditor({ ids, remove, addable, unreadable, onDone }) {
       sync();
       return;
     }
-    const res = await callTool("update_memory_groups", {
+    const res = await callEditTool("update_memory_groups", {
       data_source_id: DSID, memory_ids: ids, add: c.add, remove: c.remove, clear: c.clear,
     });
-    // A write may have landed before an error, so both outcomes refresh.
+    // A write may have landed before an error, so both outcomes refetch stats,
+    // and an error reloads Browse.
     state.stats = null;
     if (res.isError) {
       showError("Groups update failed", res.message, res.data);
@@ -1186,8 +1323,7 @@ function groupsEditor({ ids, remove, addable, unreadable, onDone }) {
       return;
     }
     showOk("Updated the groups of " + ids.length + " memorie(s).");
-    state.selected.clear();
-    loadBrowse();
+    applyChangedGroups(res.data && res.data.memories);
     onDone(true, res.data);
   });
   return box;
@@ -1605,7 +1741,7 @@ document.getElementById("doDelete").addEventListener("click", async () => {
   }
   if (!(await confirmDialog("Permanently delete memory " + id + "?",
     { confirmLabel: "Delete" }))) return;
-  const res = await callTool("delete_memory", { data_source_id: DSID, memory_id: id });
+  const res = await callEditTool("delete_memory", { data_source_id: DSID, memory_id: id });
   if (res.isError) {
     showError("Delete failed", res.message, res.data);
     return;
@@ -1614,7 +1750,7 @@ document.getElementById("doDelete").addEventListener("click", async () => {
   document.getElementById("delId").value = "";
   // Counts and top-hit list change with any single-row delete; force a refetch.
   state.stats = null;
-  loadBrowse();
+  removeDeletedRow(id);
 });
 
 document.getElementById("doClear").addEventListener("click", async () => {
