@@ -234,7 +234,7 @@ def test_show_details_off_still_admits_default_group_at_build_time(
     tmp_path: Path,
 ) -> None:
     """Per-request profile design (#198): UiFeatures now ALWAYS admits the
-    static user group for tool_arguments, so the executed-SQL card is always
+    static user group for tool_arguments, so the ``run_sql`` card is always
     produced into the stream — even when base ``cfg.agent.show_details`` is
     off. The per-request emit-time filter in ``query_database`` is what
     drops it from the answer/_meta on the default profile.

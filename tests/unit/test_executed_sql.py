@@ -512,7 +512,8 @@ def test_limit_counts_escaped_non_ascii_text() -> None:
     assert payload["truncated"] is True
 
 
-def test_entries_with_no_text_left_may_exceed_the_limit() -> None:
-    payload = executed_sql_payload([_statement(100)] * 5_000)
-    assert payload["statements"] == [{"status": "ok", "sql_omitted": True}] * 5_000
-    assert _serialized_len(payload) > LIMIT
+def test_entries_with_no_text_left_may_exceed_the_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("sqllens.tools._format._MAX_EXECUTED_SQL_PAYLOAD_BYTES", 100)
+    payload = executed_sql_payload([_statement(100)] * 5)
+    assert payload["statements"] == [{"status": "ok", "sql_omitted": True}] * 5
+    assert _serialized_len(payload) > 100

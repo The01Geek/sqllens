@@ -789,8 +789,8 @@ async def _query_database_turn(
                 # this call needs its own handler to stay inside this function's
                 # error taxonomy: an embedder-supplied ``user_resolver`` or
                 # ``conversation_store`` can raise here, and without this clause
-                # the raw exception would travel past ``server.py`` (which only
-                # intercepts AgentRunError) to the MCP client instead of the
+                # the raw exception would travel past ``server.py`` (which
+                # keeps an exception's own text) to the MCP client instead of the
                 # sanitized message this function's docstring promises. The
                 # shipped _StaticUserResolver and BoundedConversationStore cannot
                 # raise, so this is unreachable with the default wiring.

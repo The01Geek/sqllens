@@ -175,7 +175,7 @@ Access rules (a rule-set file or `[[rls]]` rules) rewrite the SQL the agent wrot
 - `statements` lists the statements in the order they ran. A statement SQL Lens stopped before sending it, such as one an access rule refused, is not listed.
 - `written_sql` is the SQL the agent wrote, and `sql` is the exact text sent to MySQL.
 - `status` is `ok` when running the statement, reading its rows or saving its changes raised no error, and `error` when one of these did. `ok` covers only the rows SQL Lens read, up to the row limit. It does not prove that a write was saved: with `read_only = false`, a write that starts with `WITH` is not committed. `error` does not prove that MySQL did not run the statement, for example after a lost connection.
-- The value is limited to 130 KiB. Above that, SQL texts are left out whole, oldest first: such an entry has `"sql_omitted": true` in place of its two texts, and `truncated` is `true`.
+- The value is limited to 130 KiB. Above that, SQL texts are left out whole, oldest first: such an entry has `"sql_omitted": true` in place of its two texts, and `truncated` is `true`. The value can be larger only when no SQL text is left in it.
 
 Before you turn it on:
 
