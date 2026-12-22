@@ -153,6 +153,37 @@ Tunes how the natural-language agent behaves. An unrecognized key in this sectio
 | `max_conversations` | Integer | Maximum number of in-progress conversations SQL Lens keeps in memory at once, to support multi-turn questions (see [Multi-turn conversations](getting-started.md#multi-turn-conversations) in Getting Started). Defaults to `1000`; valid range is `1` to `1000000`. When the limit is reached, the conversation that has been idle the longest is dropped. Conversations are held in memory only and are never written to disk, so all of them are cleared when the server restarts. The environment override is `SQLLENS_AGENT__MAX_CONVERSATIONS`. Most deployments never need to change this. |
 | `standing_instructions` | String | Unset by default. Rules for your deployment that SQL Lens adds to the assistant's instructions on every request. See [Standing instructions](#standing-instructions) below. The environment override is `SQLLENS_AGENT__STANDING_INSTRUCTIONS`. |
 | `show_conversation_footer` | Boolean | Defaults to `true`. By default every `query_database` answer ends with a short note giving the conversation ID, and an error from the agent run ends with a `Conversation ID: <id>` line. Set to `false` to keep the conversation ID out of the text your users see, on answers and on errors. The ID is still returned in the response metadata under the `sqllens/conversation` key, on every answer and, with the setting off, on every agent-run error. With the setting off, your assistant or host must read the ID from that metadata (or pass back an ID it chose itself) to continue a conversation; a text-only client can no longer see it. The setting applies to the whole server. The environment override is `SQLLENS_AGENT__SHOW_CONVERSATION_FOOTER`. |
+| `return_executed_sql` | Boolean | Defaults to `false`. Set to `true` to return the exact SQL sent to MySQL, access-rule filters included, in the response metadata under the `sqllens/executed_sql` key. Every client that can call `query_database` receives it: read [Returning the executed SQL](#returning-the-executed-sql) before turning it on. The setting applies to the whole server; a profile cannot change it. The environment override is `SQLLENS_AGENT__RETURN_EXECUTED_SQL`. |
+
+### Returning the executed SQL
+
+Access rules (a rule-set file or `[[rls]]` rules) rewrite the SQL the agent wrote before MySQL runs it. With `return_executed_sql = true`, a `query_database` result, successful or failed, carries `sqllens/executed_sql` in its metadata whenever the question sent at least one statement to MySQL:
+
+```json
+{
+  "statements": [
+    {
+      "written_sql": "SELECT id FROM orders",
+      "sql": "SELECT id FROM orders WHERE orders.tenant_id = 'acme'",
+      "status": "ok"
+    }
+  ],
+  "truncated": false
+}
+```
+
+- `statements` lists the statements in the order they ran. A statement SQL Lens stopped before sending it, such as one an access rule refused, is not listed.
+- `written_sql` is the SQL the agent wrote, and `sql` is the exact text sent to MySQL.
+- `status` is `ok` when running the statement, reading its rows or saving its changes raised no error, and `error` when one of these did. `ok` covers only the rows SQL Lens read, up to the row limit. It does not prove that a write was saved: with `read_only = false`, a write that starts with `WITH` is not committed. `error` does not prove that MySQL did not run the statement, for example after a lost connection.
+- The value is limited to 130 KiB. Above that, SQL texts are left out whole, oldest first: such an entry has `"sql_omitted": true` in place of its two texts, and `truncated` is `true`. The value can be larger only when no SQL text is left in it.
+
+Before you turn it on:
+
+- **Every client that can call `query_database` receives the field.** SQL Lens cannot limit it to operators. Your host application must remove it before the result reaches an end user, the widget, the model, or any log or history an end user can see.
+- **It reveals more than the answer does.** It contains the SQL the agent wrote, even when `show_details` is off. It can also contain the user ID, row filters, link-table names and request-metadata values.
+- **Turning it off is not a cleanup.** That does not delete text your host has already stored, does not stop MySQL error messages from quoting parts of the rewritten SQL, and does not hide the rules from `get_access_rules` where that tool is enabled.
+- **Do not run the text again as it is.** It can carry the original user's identity, and with a rule-set file it ran with `HIGH_NOT_PRECEDENCE` and `NO_BACKSLASH_ESCAPES` removed from `sql_mode`.
+- **Remove the setting before downgrading** to a release that does not have it. Such a release can refuse to start while the setting is present.
 
 ### Standing instructions
 

@@ -42,7 +42,7 @@ A `ContextVar` is used because the agent is one process-wide object shared by al
 - `effective_row_cap` in `src/sqllens/safety/limits.py` returns `min(constructor_cap, effective.max_rows)`. A profile can lower the row cap for a request. It cannot raise it above `database.max_rows`.
 - The agent run loop in `src/sqllens/agent/core/agent/agent.py` uses `min(self.config.max_tool_iterations, effective.max_tool_iterations)`. A profile can lower the iteration limit. It cannot raise it.
 - The memory search tool in `src/sqllens/agent/tools/agent_memory.py` and the system-prompt context enhancer in `src/sqllens/agent/core/enhancer/default.py` use `effective.similarity_threshold` when no explicit threshold is given.
-- `src/sqllens/tools/query_database.py` uses `effective.show_details` to decide whether the executed SQL and the agent trace are returned.
+- `src/sqllens/tools/query_database.py` uses `effective.show_details` to decide whether the SQL the agent wrote and the agent trace are returned. It does not affect `agent.return_executed_sql`, which is server-wide and has no profile field, because a caller picks its own profile.
 
 The two "lower only" rules matter. A profile changes `max_rows` and `max_tool_iterations` only in the downward direction, even though `upsert_profile` accepts any value inside the field bounds.
 

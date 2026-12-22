@@ -213,7 +213,7 @@ def build_agent(cfg: Config, *, allow_memory_writes: bool = True) -> Agent:
         tools.register_local_tool(SaveTextMemoryTool(), access_groups=access)
 
     # The framework default gates the tool-arguments card to admin-only. We
-    # *always* admit DEFAULT_USER_GROUP so the executed-SQL / tool-args card
+    # *always* admit DEFAULT_USER_GROUP so the run_sql / tool-args card
     # is always produced into the agent's component stream, even when the
     # base ``cfg.agent.show_details`` is off. Per-request profiles can then
     # filter the card at emit-time in ``query_database`` — a build-time gate

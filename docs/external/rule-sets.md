@@ -347,6 +347,7 @@ Rule sets limit which tables and columns a query can read and, through row rules
   ```
 
   and the `sqllens/query` metadata entry carries `as_written: true`. Its `sql` value is the same note line, a newline and the model's SQL.
+- **`return_executed_sql` shows the rules' effect to every caller.** When an operator turns it on, a `query_database` result whose question sent a statement to MySQL can carry the rewritten SQL, with its row filters, link-table names and user ID, whichever rule set the request used. Your application must remove it before end users can see it (see [Returning the executed SQL](configuration.md#returning-the-executed-sql)).
 - **Conversations are bound to identity.** A follow-up must carry the same rule set, account and user as the turn that started the conversation.
 - **`sqllens verify-memory` checks one identity per run.** The golden file has no per-case identity, and the command has no option for other `_meta` fields, so a flat `[[rls]]` rule whose `value_from_metadata` names another key blocks every case that reads its table. The identity values reach flat row-level security as the strings given on the command line. A run that passes its checks does not print the account it used, so after the file's only bound account changes, a command that omits `--account` runs under the new one without notice.
 - **SQL Lens trusts `_meta`.** It does not check who sent a request. Any caller that can reach `query_database` chooses its own rule set, account and user, so only your application should be able to reach it.

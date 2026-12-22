@@ -46,6 +46,7 @@ def _clean_config_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SQLLENS_AGENT__SHOW_MEMORY_DETAILS", raising=False)
     monkeypatch.delenv("SQLLENS_AGENT__SHOW_SQL", raising=False)
     monkeypatch.delenv("SQLLENS_AGENT__SHOW_CONVERSATION_FOOTER", raising=False)
+    monkeypatch.delenv("SQLLENS_AGENT__RETURN_EXECUTED_SQL", raising=False)
     monkeypatch.delenv("SQLLENS_MEMORY__SAVE_TEXT_MEMORIES", raising=False)
 
 
@@ -801,3 +802,27 @@ def test_every_retired_agent_key_is_ignored(
     with caplog.at_level("WARNING", logger="sqllens.config"):
         Config.load(_minimal_toml(tmp_path))
     assert f"agent.{key} was removed and is ignored" in caplog.text
+
+
+# --- #407: AgentRuntimeConfig.return_executed_sql ------------------------------
+
+
+def test_return_executed_sql_defaults_false(tmp_path: Path) -> None:
+    assert Config.load(_minimal_toml(tmp_path)).agent.return_executed_sql is False
+
+
+def test_return_executed_sql_toml_and_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _minimal_toml(tmp_path, "\n[agent]\nreturn_executed_sql = true\n")
+    assert Config.load(path).agent.return_executed_sql is True
+    monkeypatch.setenv("SQLLENS_AGENT__RETURN_EXECUTED_SQL", "false")
+    assert Config.load(path).agent.return_executed_sql is False
+
+
+def test_sample_config_documents_return_executed_sql() -> None:
+    from sqllens.cli import _SAMPLE_CONFIG
+
+    agent_block = _SAMPLE_CONFIG.split("[agent]\n", 1)[1].split("\n[", 1)[0]
+    assert "# return_executed_sql = false" in agent_block
+    assert "SQLLENS_AGENT__RETURN_EXECUTED_SQL" in agent_block

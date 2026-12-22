@@ -17,6 +17,7 @@ from sqllens.agent.tools._errors import (
     run_sql_error_summary,
     run_sql_error_text,
 )
+from sqllens._executed_sql import written_sql
 from sqllens._table_payload import run_sql_display_line
 from sqllens.agent.markers import row_cap_marker_data
 from sqllens.safety.limits import MAX_ROWS_ATTR, TRUNCATED_ATTR
@@ -91,7 +92,8 @@ class RunSqlTool(Tool[RunSqlToolArgs]):
 
         try:
             # Use the injected SqlRunner to execute the query
-            df = await self.sql_runner.run_sql(args, context)
+            with written_sql(args.sql):
+                df = await self.sql_runner.run_sql(args, context)
 
             query_type = first_sql_keyword(args.sql, self.dialect)
 

@@ -24,7 +24,7 @@ Why it exists: the public surface MCP clients call — the tools, their result c
 
 | Page | What it covers | Who should read it |
 |---|---|---|
-| [mcp-server/tools.md](mcp-server/tools.md) | The tools MCP clients see: registration, the `query_database` agent loop, the ordered `sqllens/blocks` wire contract, every `_meta` side channel (the agent's SQL, memory hit/miss, agent trace, configured model), multi-turn conversations and the per-conversation turn queue, the result widget, the memory-admin and access-rules tools, and the error/success contract. | Anyone changing a tool, a `_meta` channel, or the widget payload. |
+| [mcp-server/tools.md](mcp-server/tools.md) | The tools MCP clients see: registration, the `query_database` agent loop, the ordered `sqllens/blocks` wire contract, every `_meta` side channel (the agent's SQL, the SQL sent to MySQL, memory hit/miss, agent trace, configured model), multi-turn conversations and the per-conversation turn queue, the result widget, the memory-admin and access-rules tools, and the error/success contract. | Anyone changing a tool, a `_meta` channel, or the widget payload. |
 | [mcp-server/transport.md](mcp-server/transport.md) | How requests reach `build_server`: stdio versus Streamable HTTP dispatch, the middleware stack (host check, path normalizer, auth), the health and readiness probes, and the session-manager lifespan. | Anyone changing how the server is reached or exposed. |
 
 ## Agent
