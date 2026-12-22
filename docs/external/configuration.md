@@ -164,7 +164,7 @@ Access rules (a rule-set file or `[[rls]]` rules) rewrite the SQL the agent wrot
   "statements": [
     {
       "written_sql": "SELECT id FROM orders",
-      "sql": "SELECT id FROM orders WHERE tenant_id = 'acme'",
+      "sql": "SELECT id FROM orders WHERE orders.tenant_id = 'acme'",
       "status": "ok"
     }
   ],

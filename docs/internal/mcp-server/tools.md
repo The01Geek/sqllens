@@ -413,21 +413,21 @@ Pinned by `tests/unit/test_format.py` (`build_agent_trace` step pairing, termina
 ```json
 {
   "statements": [
-    {"written_sql": "SELECT id FROM orders", "sql": "SELECT id FROM orders WHERE tenant_id = 'acme'", "status": "ok"}
+    {"written_sql": "SELECT id FROM orders", "sql": "SELECT id FROM orders WHERE orders.tenant_id = 'acme'", "status": "ok"}
   ],
   "truncated": false
 }
 ```
 
 - **Server-wide.** `server.py` reads the setting from `cfg.agent`. It is not a profile field, and `show_details` does not affect it: a caller picks its own profile, and this text carries access-rule filters and identity values.
-- **Capture.** The `query_database` handler opens a per-request list with `capture_executed_sql` ([src/sqllens/_executed_sql.py](../../../src/sqllens/_executed_sql.py)) and publishes it on a context variable. `RunSqlTool.execute` publishes the model's SQL the same way, as `written_sql`. `MySQLRunner._run_sql_blocking` appends an entry immediately before the driver's `execute`, so `sql` is the text after every rewriting guard. The runner works on a thread with a copied context, so it appends to the list the request already holds; setting a context variable there would be lost. Recording inside `MySQLRunner`, not in a wrapper runner, leaves `_relation_check_executor` unchanged.
+- **Capture.** The `query_database` handler opens a per-request list with `capture_executed_sql` ([src/sqllens/_executed_sql.py](../../../src/sqllens/_executed_sql.py)) and publishes it on a context variable. `RunSqlTool.execute` publishes the model's SQL the same way, as `written_sql`. `MySQLRunner._run_sql_blocking` appends an entry immediately before the driver's `execute`, so `sql` is the text after every rewriting guard. The runner works on a thread with a copied context, so it appends to the list the request already holds; setting a context variable there would be lost. Recording happens inside `MySQLRunner`, not in a wrapper runner, because `_relation_check_executor` in `src/sqllens/safety/__init__.py` would have to know about a new wrapper to find the runner that checks views.
 - **What has no entry.** A statement stopped before `execute`: a guard refusal, `SqlWorkersBusyError`, a failed connection or session setup, or any refusal or failed lookup in `verify_base_tables` (a view or a stored-function call, for example). Statements SQL Lens issues itself (session setup, catalog checks) are not recorded either. A cancelled call returns no result, so its list is dropped.
 - **`status`.** An entry starts as `"error"` and becomes `"ok"` after `fetchmany` returns (reads) or `commit` returns (writes). MySQL can raise a statement timeout or error 1242 while rows are read, not from `execute`. `"ok"` covers only the rows read, up to the row cap. It does not prove a write was saved: with `read_only = false`, a write that starts with `WITH` takes the read path, which does not commit. `"error"` does not prove MySQL did not run the statement. An entry carries no database error text.
 - **Failed turns.** With an entry to attach, `server.py` returns `_agent_error_result` for any exception from the turn, not only `AgentRunError`, with the text the client would have received anyway. The result also carries `sqllens/conversation`.
 - **Size limit.** `executed_sql_payload` in [src/sqllens/tools/_format.py](../../../src/sqllens/tools/_format.py) keeps the value within the 130 KB budget the other blobs use. Over it, `sql` and `written_sql` are left out together, whole, from the oldest entries first. Such an entry keeps its `status` and gains `"sql_omitted": true`, the object has `"truncated": true`, and a `WARNING` gives counts but no SQL. The value can stay over the budget only when no SQL text is left in it.
 - **`verify-memory`.** It calls `query_database_impl_with_widgets` directly and never opens a capture, so its report is the same whatever the setting is.
 
-The change filters no MySQL error messages: some quote parts of the rewritten SQL, in the error text and in the trace. What operators must tell their host application is in the [configuration reference](../../external/configuration.md#returning-the-executed-sql).
+This setting does not filter MySQL error messages, whether it is on or off: some quote parts of the rewritten SQL, in the error text and in the trace. What operators must tell their host application is in the [configuration reference](../../external/configuration.md#returning-the-executed-sql).
 
 Pinned by `tests/unit/test_executed_sql.py`.
 
