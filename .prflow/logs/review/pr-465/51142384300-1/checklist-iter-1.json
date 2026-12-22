@@ -1,0 +1,921 @@
+[
+  {
+    "id": "VC-1",
+    "category": "data_format_assumption",
+    "claim": "The documented sqllens/executed_sql shape has a top-level `statements` list and `truncated` boolean, each entry carrying `written_sql`, `sql` and `status` (\"ok\"/\"error\"), and an omitted entry carrying `\"sql_omitted\": true` in place of both texts.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/external/configuration.md",
+    "verify_against": "src/sqllens/tools/_format.py and src/sqllens/_executed_sql.py",
+    "verify_hint": "Check the function in `_format.py` that builds the executed_sql payload and the `ExecutedStatement` dataclass in `_executed_sql.py` for key names and the omitted-entry shape.",
+    "claim_signature": "data_format_assumption:configuration.md:executed-sql-payload-shape",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-2",
+    "category": "api_contract",
+    "claim": "The setting applies to the whole server and a profile cannot change it.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The setting applies to the whole server; a profile cannot change it.",
+    "source_file": "docs/external/configuration.md",
+    "verify_against": "src/sqllens/profiles.py and src/sqllens/server.py",
+    "verify_hint": "Check which agent fields a profile may override in `profiles.py`/`runtime.py`, and that the `query_database` handler in `server.py` reads `return_executed_sql` from the server config, not the effective profile settings.",
+    "claim_signature": "api_contract:configuration.md:profile-cannot-override",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-3",
+    "category": "api_contract",
+    "claim": "The setting is `agent.return_executed_sql`, a boolean defaulting to false, overridable via `SQLLENS_AGENT__RETURN_EXECUTED_SQL`.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/external/configuration.md",
+    "verify_against": "src/sqllens/config.py",
+    "verify_hint": "Check the agent config model in `config.py` for the `return_executed_sql` field, its type and default, and the env prefix/nested delimiter.",
+    "claim_signature": "api_contract:configuration.md:setting-name-default",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-4",
+    "category": "absolute_claim",
+    "claim": "The value is limited to 130 KiB, and is larger only when no SQL text remains in it; texts are omitted whole, oldest first.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The value is limited to 130 KiB. Above that, SQL texts are left out whole, oldest first: such an entry has `\"sql_omitted\": true` in place of its two texts, and `truncated` is `true`. The value can be larger only when no SQL text is left in it.",
+    "source_file": "docs/external/configuration.md",
+    "verify_against": "src/sqllens/tools/_format.py `_MAX_EXECUTED_SQL_PAYLOAD_BYTES` and `_serialized_len` in src/sqllens/_table_payload.py",
+    "verify_hint": "Trace the truncation loop in `_format.py` with an input of many entries where one newest entry alone exceeds 130 KiB; confirm the constant equals 130*1024 and the loop strips oldest first until under the limit or no text remains.",
+    "claim_signature": "absolute_claim:configuration.md:130kib-limit",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-5",
+    "category": "absolute_claim",
+    "claim": "Statements stopped before sending, such as an access-rule refusal, are not listed, and statements are listed in run order.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "`statements` lists the statements in the order they ran. A statement SQL Lens stopped before sending it, such as one an access rule refused, is not listed.",
+    "source_file": "docs/external/configuration.md",
+    "verify_against": "MySQLRunner in src/sqllens/agent (integrations) and src/sqllens/_executed_sql.py",
+    "verify_hint": "Check where `MySQLRunner` records an entry relative to guard checks, the view check, connection/session setup and the driver `execute` call.",
+    "claim_signature": "absolute_claim:configuration.md:stopped-not-listed",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-6",
+    "category": "absolute_claim",
+    "claim": "`status` is `ok` when execution, row reading or commit raised no error and `error` otherwise; a write starting with `WITH` under read_only=false takes a non-committing path.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "`status` is `ok` when running the statement, reading its rows or saving its changes raised no error, and `error` when one of these did. `ok` covers only the rows SQL Lens read, up to the row limit. It does not prove that a write was saved: with `read_only = false`, a write that starts with `WITH` is not committed.",
+    "source_file": "docs/external/configuration.md",
+    "verify_against": "MySQLRunner run path in src/sqllens/agent",
+    "verify_hint": "Trace `MySQLRunner` for a statement whose fetch raises a timeout, and for `WITH x AS (...) UPDATE ...` with read_only=false, to see which path and status result.",
+    "claim_signature": "absolute_claim:configuration.md:status-semantics",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-7",
+    "category": "absolute_claim",
+    "claim": "With a rule-set file, the statement ran with HIGH_NOT_PRECEDENCE and NO_BACKSLASH_ESCAPES removed from sql_mode.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "It can carry the original user's identity, and with a rule-set file it ran with `HIGH_NOT_PRECEDENCE` and `NO_BACKSLASH_ESCAPES` removed from `sql_mode`.",
+    "source_file": "docs/external/configuration.md",
+    "verify_against": "MySQL session setup in the runner / src/sqllens/safety/rule_sets.py",
+    "verify_hint": "Find the session sql_mode adjustment applied when a rule-set file is configured.",
+    "claim_signature": "absolute_claim:configuration.md:sql-mode-removed",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-8",
+    "category": "api_contract",
+    "claim": "A release without the setting can refuse to start while it is present, because the agent section rejects unrecognized keys.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Such a release can refuse to start while the setting is present.",
+    "source_file": "docs/external/configuration.md",
+    "verify_against": "src/sqllens/config.py in the base view",
+    "verify_hint": "Check the base view agent config model for `extra=\"forbid\"`.",
+    "claim_signature": "api_contract:configuration.md:downgrade-refuse-start",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-9",
+    "category": "absolute_claim",
+    "claim": "The field can carry the rewritten SQL whichever rule set the request used.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "a `query_database` result whose question sent a statement to MySQL can carry the rewritten SQL, with its row filters, link-table names and user ID, whichever rule set the request used.",
+    "source_file": "docs/external/rule-sets.md",
+    "verify_against": "src/sqllens/server.py query_database handler",
+    "verify_hint": "Check that attaching executed_sql in the handler does not depend on the selected rule set or profile.",
+    "claim_signature": "absolute_claim:rule-sets.md:any-rule-set",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-10",
+    "category": "api_contract",
+    "claim": "The anchors `#executed-sql-channel--agentreturn_executed_sql` and `#written-sql-channel--agentshow_details` exist in docs/internal/mcp-server/tools.md.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/glossary.md",
+    "verify_against": "docs/internal/mcp-server/tools.md headings",
+    "verify_hint": "Check the headings in `tools.md` for 'Executed-SQL channel — agent.return_executed_sql' and 'Written-SQL channel — agent.show_details' style titles; also used by docs/internal/agent/factory.md.",
+    "claim_signature": "api_contract:glossary.md:tools-anchors",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-10"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-11",
+    "category": "data_format_assumption",
+    "claim": "`sqllens/query` carries the SQL the agent wrote (pre-rewrite), gated by show_details.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "The setting that turns on the written-SQL channel (`_meta[\"sqllens/query\"]`, the SQL the agent wrote) and the agent trace.",
+    "source_file": "docs/internal/glossary.md",
+    "verify_against": "src/sqllens/tools/_format.py and src/sqllens/server.py",
+    "verify_hint": "Check how `sqllens/query` is built from the run_sql card in `_format.py`.",
+    "claim_signature": "data_format_assumption:glossary.md:sqllens-query-written",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-11"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-12",
+    "category": "absolute_claim",
+    "claim": "The field is returned on both query_database answers and errors when a statement was sent.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "in the `sqllens/executed_sql` response\nmetadata of `query_database` answers and errors.",
+    "source_file": "changelog.d/465.added.md",
+    "verify_against": "src/sqllens/server.py query_database handler",
+    "verify_hint": "Trace the handler's error path (agent failure and format failure after statements ran) for attaching the field with isError true.",
+    "claim_signature": "absolute_claim:465.added.md:answers-and-errors",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch1:VC-12"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-13",
+    "category": "dependency_interaction",
+    "claim": "MySQLRunner._run_sql_blocking calls record_statement immediately before the driver's execute, on the text after every rewriting guard, and runs in a thread with a copied context so appending to the captured list reaches the request's list.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/_executed_sql.py",
+    "verify_against": "MySQLRunner in the head view's agent integrations (mysql runner) and the asyncio.to_thread/copy_context call it uses",
+    "verify_hint": "Find the record_statement call in the MySQL runner; confirm it is just before cursor.execute and that the thread hop copies contextvars",
+    "claim_signature": "dependency_interaction:_executed_sql.py:record-before-execute",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-14",
+    "category": "absolute_claim",
+    "claim": "ExecutedStatement status starts as error so every way of leaving the driver calls other than success reports an error; the runner sets ok.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "``status`` starts as ``\"error\"`` so that every way of leaving the driver\n    calls other than success reports an error; the runner sets ``\"ok\"``.",
+    "source_file": "src/sqllens/_executed_sql.py",
+    "verify_against": "MySQLRunner._run_sql_blocking",
+    "verify_hint": "Trace a fetchmany timeout (error 3024) and a commit failure: confirm status is set to ok only after fetchmany/commit return",
+    "claim_signature": "absolute_claim:_executed_sql.py:status-error-default",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-15",
+    "category": "absolute_claim",
+    "claim": "written_sql is None only when the runner was called without RunSqlTool.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "``written_sql`` is ``None`` only when the runner was called without\n    ``RunSqlTool``.",
+    "source_file": "src/sqllens/_executed_sql.py",
+    "verify_against": "RunSqlTool.execute in src/sqllens/agent/tools/run_sql.py",
+    "verify_hint": "Check that RunSqlTool.execute wraps every runner call in written_sql(...) context, including retries/guard paths",
+    "claim_signature": "absolute_claim:_executed_sql.py:written-sql-none-only",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-16",
+    "category": "api_contract",
+    "claim": "capture_executed_sql with enabled false sets the context variable to None so record_statement appends nothing and the list stays empty.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/_executed_sql.py",
+    "verify_against": "capture_executed_sql and record_statement in _executed_sql.py; server.py query_database handler",
+    "verify_hint": "Check executed_sql_payload in tools/_format.py returns None for an empty list",
+    "claim_signature": "api_contract:_executed_sql.py:disabled-empty-list",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-17",
+    "category": "api_contract",
+    "claim": "_executed_sql.py imports nothing from sqllens.agent (leaf module imported by the vendored agent tree).",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "this is a leaf module: the vendored agent tree\nimports it, so it must import nothing from :mod:`sqllens.agent`.",
+    "source_file": "src/sqllens/_executed_sql.py",
+    "verify_against": "_executed_sql.py imports",
+    "verify_hint": "Read the import block of src/sqllens/_executed_sql.py",
+    "claim_signature": "api_contract:_executed_sql.py:leaf-module",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-18",
+    "category": "api_contract",
+    "claim": "tools.md describes the query_database handler as catching any Exception, attaching executed_sql via _agent_error_result(message, conversation_id, agent_trace, executed_sql), and re-raising only when no trace and no executed SQL and not a footer-off AgentRunError; this must match server.py.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "source_line": 35,
+    "source_line_end": 46,
+    "verify_against": "src/sqllens/server.py query_database handler and _agent_error_result",
+    "verify_hint": "Compare the code sketch with the except block in build_server's query_database in server.py",
+    "claim_signature": "api_contract:tools.md:error-path-sketch",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-19",
+    "category": "api_contract",
+    "claim": "tools.md says _meta has seven possible keys: conversation and model_info on every successful answer, plus five conditional ones including sqllens/executed_sql.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "a `_meta` dict of seven possible keys. Two are on every successful answer: `\"sqllens/conversation\"` and `\"sqllens/model_info\"`.",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "verify_against": "server.py extra_meta assembly and _conversation_result",
+    "verify_hint": "Count _meta keys set in server.py's query_database success path",
+    "criterion": 15,
+    "claim_signature": "issue_acceptance:tools.md:meta-key-count",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-20",
+    "category": "data_format_assumption",
+    "claim": "The executed_sql payload shape is {statements:[{written_sql, sql, status}], truncated:bool}, with sql_omitted:true on entries whose texts were dropped.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "verify_against": "executed_sql_payload in src/sqllens/tools/_format.py",
+    "verify_hint": "Check the dict keys executed_sql_payload builds and whether written_sql None is emitted or omitted",
+    "claim_signature": "data_format_assumption:tools.md:payload-shape",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-21",
+    "category": "api_contract",
+    "claim": "tools.md says the setting is not a profile field and show_details does not affect it.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "verify_against": "src/sqllens/profiles.py profile fields and server.py reading cfg.agent.return_executed_sql",
+    "verify_hint": "Confirm server.py reads cfg.agent (not effective runtime settings) and profiles.py has no return_executed_sql",
+    "criterion": 2,
+    "claim_signature": "issue_acceptance:tools.md:server-wide-setting",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-22",
+    "category": "absolute_claim",
+    "claim": "Statements stopped before execute (guard refusal, SqlWorkersBusyError, failed connection or session setup, verify_base_tables refusal or failed lookup) have no entry, and SQL Lens's own session setup and catalog checks are not recorded.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "A statement stopped before `execute`: a guard refusal, `SqlWorkersBusyError`, a failed connection or session setup, or any refusal or failed lookup in `verify_base_tables` (a view or a stored-function call, for example). Statements SQL Lens issues itself (session setup, catalog checks) are not recorded either.",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "verify_against": "MySQLRunner._run_sql_blocking ordering of session setup, verify_base_tables and record_statement",
+    "verify_hint": "Trace a view-reading query through verify_base_tables and confirm record_statement is reached only afterwards; check session-setup execute calls do not call record_statement",
+    "criterion": 5,
+    "claim_signature": "absolute_claim:tools.md:no-entry-before-execute",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-10"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-23",
+    "category": "api_contract",
+    "claim": "Recording is in MySQLRunner rather than a wrapper because _relation_check_executor in src/sqllens/safety/__init__.py would need to know a new wrapper to find the view-checking runner.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "verify_against": "_relation_check_executor in src/sqllens/safety/__init__.py",
+    "verify_hint": "Read _relation_check_executor and see how it unwraps runner decorators",
+    "claim_signature": "api_contract:tools.md:relation-check-executor",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-11"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-24",
+    "category": "api_contract",
+    "claim": "verify-memory calls query_database_impl_with_widgets directly and never opens a capture, so its report is unchanged by the setting.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "verify_against": "src/sqllens/eval/ verify-memory runner",
+    "verify_hint": "Check the eval runner for any capture_executed_sql use and that it calls query_database_impl_with_widgets",
+    "criterion": 13,
+    "claim_signature": "issue_acceptance:tools.md:verify-memory-unchanged",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-12"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-25",
+    "category": "api_contract",
+    "claim": "With return_executed_sql on, each isError row of the error table whose turn had sent a statement is returned as an _agent_error_result with the same text and executed_sql attached instead of being raised, including the components_to_blocks formatter failure and get_agent failure rows.",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "With `agent.return_executed_sql` on, each `isError: true` row above whose turn had already sent a statement to MySQL is returned as an `_agent_error_result` with the same text and `_meta[\"sqllens/executed_sql\"]` attached, instead of being raised.",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "verify_against": "server.py except block and _agent_error_result text format versus MCPServer's 'Error executing tool query_database: <message>'",
+    "verify_hint": "Compare _agent_error_result's text with MCPServer's tool-error formatting for a non-AgentRunError RuntimeError",
+    "criterion": 8,
+    "claim_signature": "issue_acceptance:tools.md:error-rows-attach",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-13"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-26",
+    "category": "api_contract",
+    "claim": "tools.md and config-loading.md anchors #executed-sql-channel--agentreturn_executed_sql, #written-sql-channel--agentshow_details and ../../external/configuration.md#returning-the-executed-sql resolve to headings that exist.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "verify_against": "headings in docs/internal/mcp-server/tools.md and docs/external/configuration.md; other docs linking the old #executed-sql-channel--agentshow_details anchor",
+    "verify_hint": "Grep docs/ for 'executed-sql-channel--agentshow_details' and check configuration.md for a 'Returning the executed SQL' heading",
+    "claim_signature": "api_contract:tools.md:anchor-links",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-14"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-27",
+    "category": "data_format_assumption",
+    "claim": "The size limit keeps the value within the 130 KB budget via executed_sql_payload; over it, sql and written_sql are removed together from oldest entries first, entries keep status and gain sql_omitted, truncated is true, and the WARNING has counts but no SQL.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/mcp-server/tools.md",
+    "verify_against": "executed_sql_payload and _MAX_EXECUTED_SQL_PAYLOAD_BYTES in src/sqllens/tools/_format.py; _serialized_len in _table_payload.py",
+    "verify_hint": "Read executed_sql_payload's trimming loop and its logger.warning call",
+    "criterion": 11,
+    "claim_signature": "issue_acceptance:tools.md:size-limit",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-15"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-28",
+    "category": "api_contract",
+    "claim": "config-loading.md says return_executed_sql defaults to false with env var SQLLENS_AGENT__RETURN_EXECUTED_SQL and is read from cfg.agent in server.py.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/setup/config-loading.md",
+    "source_line": 230,
+    "verify_against": "AgentRuntimeConfig in src/sqllens/config.py",
+    "verify_hint": "Check the return_executed_sql field and its default in AgentRuntimeConfig",
+    "criterion": 1,
+    "claim_signature": "issue_acceptance:config-loading.md:setting-default",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-16"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-29",
+    "category": "api_contract",
+    "claim": "profiles.md says query_database.py's effective.show_details does not affect return_executed_sql, which has no profile field.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "docs/internal/setup/profiles.md",
+    "verify_against": "src/sqllens/profiles.py and src/sqllens/runtime.py",
+    "verify_hint": "Confirm no return_executed_sql in profile/effective settings models",
+    "claim_signature": "api_contract:profiles.md:no-profile-field",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-17"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-30",
+    "category": "api_contract",
+    "claim": "Concurrent requests each get their own list because capture_executed_sql sets a ContextVar per handler task and the runner's thread inherits that task's context.",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/_executed_sql.py",
+    "verify_against": "server.py handler and MySQLRunner thread dispatch",
+    "verify_hint": "Check how the runner runs _run_sql_blocking (asyncio.to_thread copies context; a raw executor does not)",
+    "criterion": 10,
+    "claim_signature": "issue_acceptance:_executed_sql.py:per-request-isolation",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch2:VC-18"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-31",
+    "category": "dependency_interaction",
+    "claim": "MySQLRunner records the statement via record_statement(args.sql) immediately before cursor.execute on the read path, after all guard runners have rewritten args.sql, so the recorded text equals the text handed to the driver",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/integrations/mysql/sql_runner.py",
+    "source_line": 171,
+    "verify_against": "src/sqllens/agent/factory.py build_sql_runner decorator chain and src/sqllens/safety runners",
+    "verify_hint": "Check that every rewriting runner (RlsGuardRunner, RuleSetGuardRunner, RowCapRunner etc.) wraps MySQLRunner and passes a rewritten args.sql down, and that no later rewrite happens inside _run_sql_blocking after line 171",
+    "claim_signature": "dependency_interaction:sql_runner.py:record-before-execute:171",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-1"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-32",
+    "category": "dependency_interaction",
+    "claim": "On the read path the statement status becomes ok only after cursor.fetchmany returns without error; an exception from execute or fetchmany leaves the default status error",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/integrations/mysql/sql_runner.py",
+    "source_line": 171,
+    "verify_against": "src/sqllens/_executed_sql.py ExecutedStatement default status",
+    "verify_hint": "Check the ExecutedStatement dataclass default for status in _executed_sql.py and the read branch of _run_sql_blocking",
+    "claim_signature": "dependency_interaction:sql_runner.py:read-status-after-fetch",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-2"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-33",
+    "category": "dependency_interaction",
+    "claim": "On the write path the status becomes ok only after both cursor.execute and conn.commit return; an error from either leaves status error",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/integrations/mysql/sql_runner.py",
+    "source_line": 181,
+    "verify_against": "src/sqllens/_executed_sql.py and the write branch of _run_sql_blocking",
+    "verify_hint": "Check the write branch around line 181 of sql_runner.py and ExecutedStatement default status",
+    "claim_signature": "dependency_interaction:sql_runner.py:write-status-after-commit",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-3"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-34",
+    "category": "dependency_interaction",
+    "claim": "record_statement is called from a worker thread (run_blocking_sql) yet appends to the per-request list opened by capture_executed_sql in the handler, and picks up written_sql set in the async run_sql tool; the context propagates to the worker thread",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/integrations/mysql/sql_runner.py",
+    "source_line": 171,
+    "verify_against": "src/sqllens/agent/integrations/sql_threads.py run_blocking_sql and src/sqllens/_executed_sql.py",
+    "verify_hint": "Check whether run_blocking_sql copies contextvars (contextvars.copy_context / asyncio.to_thread) and how _executed_sql.py stores the capture list and written_sql",
+    "claim_signature": "dependency_interaction:sql_runner.py:contextvar-thread-propagation",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-4"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-35",
+    "category": "dependency_interaction",
+    "claim": "RunSqlTool wraps the sql_runner.run_sql call in written_sql(args.sql), where args.sql is the model-written SQL before any guard runner rewrites it",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/agent/tools/run_sql.py",
+    "source_line": 95,
+    "verify_against": "src/sqllens/_executed_sql.py written_sql and the guard runners in src/sqllens/safety",
+    "verify_hint": "Check that guard runners create new RunSqlToolArgs rather than mutating args.sql in place, so the value passed to written_sql stays the model's text",
+    "claim_signature": "dependency_interaction:run_sql.py:written-sql-model-text",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-5"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-36",
+    "category": "api_contract",
+    "claim": "The query_database handler opens capture_executed_sql(cfg.agent.return_executed_sql) per request, so the setting alone (not profile or show_details) gates capture",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/server.py",
+    "source_line": 497,
+    "verify_against": "src/sqllens/_executed_sql.py capture_executed_sql",
+    "verify_hint": "Check capture_executed_sql at _executed_sql.py:51 for what it yields when enabled is False and that record_statement records nothing then",
+    "criterion": null,
+    "claim_signature": "api_contract:server.py:capture-per-request",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-6"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-37",
+    "category": "api_contract",
+    "claim": "On any exception from the turn, the handler returns an isError result with executed_sql attached when statements were sent, re-raises only when there is neither trace nor executed_sql (and the error is not an AgentRunError with footer off), and keeps str(exc) as the message so the text equals the setting-off text",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/server.py",
+    "source_line": 510,
+    "verify_against": "src/sqllens/server.py _tool_errors and the SDK Tool.run error formatting",
+    "verify_hint": "Check _tool_errors in server.py: for non-AgentRunError exceptions, confirm it produces 'Error executing tool query_database: <str(exc)>' (and does not sanitize/replace the text), so the new _agent_error_result text matches the re-raise path",
+    "claim_signature": "api_contract:server.py:error-text-parity:510",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-7"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-38",
+    "category": "api_contract",
+    "claim": "Broadening the catch from AgentRunError to Exception does not intercept exceptions that previously were handled differently (e.g. ToolError, cancellation, MemoryChangedError, JsonBoundsError) such that their client-visible behavior changes when executed_sql is None",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/server.py",
+    "source_line": 510,
+    "verify_against": "src/sqllens/server.py _tool_errors decorator and query_database_impl_with_widgets raised exceptions",
+    "verify_hint": "Check _tool_errors in server.py for special-cased exception types and whether asyncio.CancelledError (BaseException) is excluded from except Exception",
+    "claim_signature": "api_contract:server.py:broad-except-scope",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-8"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-39",
+    "category": "data_format_assumption",
+    "claim": "executed_sql_payload returns None for an empty list, otherwise {statements:[{written_sql,sql,status}], truncated:bool}, replacing oldest entries with {status, sql_omitted:true} while _serialized_len exceeds _MAX_EXECUTED_SQL_PAYLOAD_BYTES (130 KiB)",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/tools/_format.py",
+    "source_line": 79,
+    "verify_against": "src/sqllens/_table_payload.py _serialized_len and _MAX_TABLE_PAYLOAD_BYTES",
+    "verify_hint": "Check _MAX_TABLE_PAYLOAD_BYTES equals 130*1024 and _serialized_len measures the JSON the MCP layer would send",
+    "claim_signature": "data_format_assumption:_format.py:payload-shape-budget",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-9"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-40",
+    "category": "data_format_assumption",
+    "claim": "Each ExecutedStatement exposes sql, written_sql and status attributes; written_sql is a string (not None) when the statement ran through RunSqlTool",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "src/sqllens/tools/_format.py",
+    "source_line": 79,
+    "verify_against": "src/sqllens/_executed_sql.py ExecutedStatement and record_statement",
+    "verify_hint": "Check record_statement at _executed_sql.py:74 for how written_sql is filled when no written_sql context is set",
+    "claim_signature": "data_format_assumption:_format.py:statement-fields",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-10"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-41",
+    "category": "absolute_claim",
+    "claim": "The comment asserts the warning log carries counts only and the SQL never reaches the log",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# Counts only: the SQL must never reach the log.",
+    "source_file": "src/sqllens/tools/_format.py",
+    "verify_against": "src/sqllens/_executed_sql.py and any logging in sql_runner.py / run_sql.py of args.sql",
+    "verify_hint": "Trace an input where args.sql contains an RLS filter value through run_sql.py and sql_runner.py and check whether any pre-existing logger call logs args.sql (e.g. debug logging of executed SQL)",
+    "claim_signature": "absolute_claim:_format.py:sql-never-logged",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-11"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-42",
+    "category": "test_mock_alignment",
+    "claim": "The fake pymysql raises query_errors['fetchmany'] from SSDictCursor.fetchmany and 'commit' from commit, matching where real pymysql raises statement-timeout and commit errors",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/_fake_pymysql.py",
+    "source_line": 116,
+    "verify_against": "pymysql cursors.SSCursor.fetchmany and connections.Connection.commit in the installed pymysql",
+    "verify_hint": "Check pymysql SSCursor.fetchmany / read_next path raising OperationalError on timeout",
+    "claim_signature": "test_mock_alignment:_fake_pymysql.py:fetchmany-raises:116",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-12"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-43",
+    "category": "test_mock_alignment",
+    "claim": "The fake's raise_for('connect') in FakeMySQL.__call__ models pymysql.connect raising before any connection exists",
+    "claim_provenance": "generated_paraphrase",
+    "source_file": "tests/unit/_fake_pymysql.py",
+    "source_line": 189,
+    "verify_against": "sql_runner.py connection setup calling self.pymysql.connect",
+    "verify_hint": "Check how FakeMySQL.install patches pymysql.connect and how MySQLRunner calls it",
+    "claim_signature": "test_mock_alignment:_fake_pymysql.py:connect-raises:189",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-13"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-44",
+    "category": "api_contract",
+    "claim": "The sample config comment says return_executed_sql returns the exact SQL sent to MySQL, access-rule filters included, in _meta['sqllens/executed_sql'], and every client that can call query_database gets it",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "# return_executed_sql = false   # set true to return the exact SQL sent to\n                         # MySQL, access-rule filters included, in\n                         # _meta[\"sqllens/executed_sql\"]. OFF by default:\n                         # every client that can call query_database gets\n                         # it, so the host must keep it from end users. Env\n                         # override: SQLLENS_AGENT__RETURN_EXECUTED_SQL.",
+    "source_file": "src/sqllens/cli.py",
+    "verify_against": "src/sqllens/server.py query_database handler",
+    "verify_hint": "Check server.py lines 497-545 for the key name and that the field is attached regardless of caller identity",
+    "claim_signature": "api_contract:cli.py:sample-config-comment",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-14"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-45",
+    "category": "api_contract",
+    "claim": "The AgentRunError docstring says the server returns an isError result with conversation id in _meta when return_executed_sql is on and the turn sent a statement, otherwise re-raises when details are off and footer on",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "unless ``agent.show_conversation_footer`` is off, or\n    ``agent.return_executed_sql`` is on and the turn sent a statement to MySQL,\n    when the server returns an ``isError`` result carrying the conversation id\n    in ``_meta`` instead.",
+    "source_file": "src/sqllens/tools/query_database.py",
+    "verify_against": "src/sqllens/server.py except branch",
+    "verify_hint": "Check server.py around line 510 that conditions match",
+    "claim_signature": "api_contract:query_database.py:agentrunerror-docstring",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-15"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "id": "VC-46",
+    "category": "api_contract",
+    "claim": "The config field description says the SQL is returned after access rules rewrote it and can contain user IDs, row filters and request-metadata values",
+    "claim_provenance": "source_authored",
+    "source_excerpt": "Return the exact SQL handed to the MySQL driver, after access rules rewrote it, in _meta['sqllens/executed_sql'] of query_database results.",
+    "source_file": "src/sqllens/config.py",
+    "source_line": 594,
+    "verify_against": "sql_runner.py record_statement placement",
+    "verify_hint": "Check sql_runner.py lines 171 and 181",
+    "claim_signature": "api_contract:config.py:field-description",
+    "verification_mode": "agent",
+    "merged_from": [
+      "batch3:VC-16"
+    ],
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`[agent] return_executed_sql` (environment variable `SQLLENS_AGENT__RETURN_EXECUTED_SQL`) is a boolean that defaults to `false`. While it is `false`, no `query_database` result has a `sqllens/executed_sql` key, and success and error results are otherwise the same as before this change.",
+    "claim_signature": "issue-acceptance-1",
+    "criteria_file": ".prflow/tmp/review/pr-465/51142384300-1/criteria.json",
+    "source_file": "src/sqllens/config.py",
+    "source_line": 594,
+    "verify_hint": "Check AgentRuntimeConfig.return_executed_sql",
+    "id": "VC-47",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "Only the server configuration controls the setting. The profile a caller names and the value of `show_details` neither turn the field on nor turn it off.",
+    "claim_signature": "issue-acceptance-2",
+    "criteria_file": ".prflow/tmp/review/pr-465/51142384300-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-465/51142384300-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: Only the server configuration controls the setting. The profile a caller names and the value of `show_details` neither turn the field on nor turn it off.",
+    "id": "VC-48",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "With the setting on, a result whose turn sent at least one statement to MySQL has `_meta[\"sqllens/executed_sql\"]`, an object whose `statements` list has one entry per statement sent, in run order, failed statements included. This holds with a rule-set file, with `[[rls]]` rules, with both, and with neither. A turn that sent no statement has no such key.",
+    "claim_signature": "issue-acceptance-3",
+    "criteria_file": ".prflow/tmp/review/pr-465/51142384300-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-465/51142384300-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: With the setting on, a result whose turn sent at least one statement to MySQL has `_meta[\"sqllens/executed_sql\"]`, an object whose `statements` list has one entry per statement sent, in run order, failed statements included. This holds with a rule-set file, with `[[rls]]` rules, with both, and with neither. A turn that sent no statement has no such key.",
+    "id": "VC-49",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "Each entry's `sql` is exactly the text handed to the MySQL driver, after every rewriting guard.",
+    "claim_signature": "issue-acceptance-4",
+    "criteria_file": ".prflow/tmp/review/pr-465/51142384300-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-465/51142384300-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: Each entry's `sql` is exactly the text handed to the MySQL driver, after every rewriting guard.",
+    "id": "VC-50",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "A statement that was stopped before it was sent has no entry. This covers, at minimum, a guard refusal, busy database workers, a failed connection or session setup, and a refusal by the check that runs on views just before execution. The field alone therefore does not show that such a statement was attempted.",
+    "claim_signature": "issue-acceptance-5",
+    "criteria_file": ".prflow/tmp/review/pr-465/51142384300-1/criteria.json",
+    "source_file": "src/sqllens/agent/integrations/mysql/sql_runner.py",
+    "source_line": 171,
+    "verify_hint": "Check that session setup and the view check run before record_statement in _run_sql_blocking",
+    "id": "VC-51",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "Each entry's `status` is one of exactly these two values — complete by construction: `ok` when executing the statement, reading its rows or committing it raised no error; `error` when one of these raised an error, a timeout reported while rows are read included. `ok` covers only the rows SQL Lens read, up to the row limit, and does not say which rows the user received. `ok` does not prove that a write was saved: with `read_only = false`, a write that starts with `WITH` takes the read path, which does not commit. `error` does not prove that MySQL did not run the statement, for example after a lost connection.",
+    "claim_signature": "issue-acceptance-6",
+    "criteria_file": ".prflow/tmp/review/pr-465/51142384300-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-465/51142384300-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: Each entry's `status` is one of exactly these two values — complete by construction: `ok` when executing the statement, reading its rows or committing it raised no error; `error` when one of these raised an error, a timeout reported while rows are read included. `ok` covers only the rows SQL Lens read, up to the row limit, and does not say which rows the user received. `ok` does not prove that a write was saved: with `read_only = false`, a write that starts with `WITH` takes the read path, which does not commit. `error` does not prove that MySQL did not run the statement, for example after a lost connection.",
+    "id": "VC-52",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "Each entry's `written_sql` is the SQL the model wrote for that statement. An entry contains no database error text.",
+    "claim_signature": "issue-acceptance-7",
+    "criteria_file": ".prflow/tmp/review/pr-465/51142384300-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-465/51142384300-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: Each entry's `written_sql` is the SQL the model wrote for that statement. An entry contains no database error text.",
+    "id": "VC-53",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "With the setting on, a failed turn that sent at least one statement returns `isError: true` with the field attached, whatever `show_details` and `show_conversation_footer` are set to. This includes a failure to format the answer after the statements ran. The error text is the same as with the setting off.",
+    "claim_signature": "issue-acceptance-8",
+    "criteria_file": ".prflow/tmp/review/pr-465/51142384300-1/criteria.json",
+    "source_file": "src/sqllens/server.py",
+    "source_line": 510,
+    "verify_hint": "Check server.py lines 510-525",
+    "id": "VC-54",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "With `show_details` on, under a rule set with a row rule and under an `[[rls]]` rule, tests show that the field equals the text the MySQL driver was handed, and that the full rewritten text is absent from the Markdown answer, the tool result's text content, `sqllens/query` and `sqllens/blocks`. The change adds no filtering of MySQL error messages, some of which quote parts of the rewritten SQL in the error text and in the trace.",
+    "claim_signature": "issue-acceptance-9",
+    "criteria_file": ".prflow/tmp/review/pr-465/51142384300-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-465/51142384300-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: With `show_details` on, under a rule set with a row rule and under an `[[rls]]` rule, tests show that the field equals the text the MySQL driver was handed, and that the full rewritten text is absent from the Markdown answer, the tool result's text content, `sqllens/query` and `sqllens/blocks`. The change adds no filtering of MySQL error messages, some of which quote parts of the rewritten SQL in the error text and in the trace.",
+    "id": "VC-55",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "Two requests that run at the same time each receive only their own statements.",
+    "claim_signature": "issue-acceptance-10",
+    "criteria_file": ".prflow/tmp/review/pr-465/51142384300-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-465/51142384300-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: Two requests that run at the same time each receive only their own statements.",
+    "id": "VC-56",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The field's value is at most 130 KiB, measured by `_serialized_len` in `src/sqllens/_table_payload.py`, or has no SQL text left to leave out. Above that size, `sql` and `written_sql` are left out together, whole, from the oldest entries first. Each such entry stays in the list with its `status` and `\"sql_omitted\": true`, the object has `\"truncated\": true`, and the server logs a warning that contains no SQL. A text that is present is never shortened.",
+    "claim_signature": "issue-acceptance-11",
+    "criteria_file": ".prflow/tmp/review/pr-465/51142384300-1/criteria.json",
+    "source_file": "docs/external/configuration.md",
+    "verify_hint": "Truncation code in src/sqllens/tools/_format.py.",
+    "id": "VC-57",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "The change writes the captured SQL to no log and no file. It adds no record of a cancelled call, which returns no result even though its statement may still finish in MySQL, and no record of statements SQL Lens issues itself, such as session setup and view checks.",
+    "claim_signature": "issue-acceptance-12",
+    "criteria_file": ".prflow/tmp/review/pr-465/51142384300-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-465/51142384300-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: The change writes the captured SQL to no log and no file. It adds no record of a cancelled call, which returns no result even though its statement may still finish in MySQL, and no record of statements SQL Lens issues itself, such as session setup and view checks.",
+    "id": "VC-58",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`sqllens verify-memory` gives the same report with the setting on as with it off. The change adds no executed SQL to that report.",
+    "claim_signature": "issue-acceptance-13",
+    "criteria_file": ".prflow/tmp/review/pr-465/51142384300-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-465/51142384300-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: `sqllens verify-memory` gives the same report with the setting on as with it off. The change adds no executed SQL to that report.",
+    "id": "VC-59",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`docs/external/configuration.md` describes the setting and states each of these points: - The field is sent to every client that can call `query_database`. SQL Lens cannot limit it to operators, and the host must remove it before the result reaches an end user, the widget, the model, or any log or history an end user can see. - It contains the SQL the model wrote, even when `show_details` is off. It can also contain the user ID, row filters, link-table names and request-metadata values. - Turning the setting off does not delete text a host has already stored, does not stop MySQL error messages from quoting parts of the rewritten SQL, and does not hide the rules from `get_access_rules` where that tool is enabled. - The text is not safe to run again as it is: it can carry the original user's identity, and with a rule-set file it ran with `HIGH_NOT_PRECEDENCE` and `NO_BACKSLASH_ESCAPES` removed from `sql_mode`. - The setting must be removed before downgrading to a release that does not have it.",
+    "claim_signature": "issue-acceptance-14",
+    "criteria_file": ".prflow/tmp/review/pr-465/51142384300-1/criteria.json",
+    "source_file": "docs/external/configuration.md",
+    "verify_hint": "Section 'Returning the executed SQL' in docs/external/configuration.md.",
+    "id": "VC-60",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "`docs/internal/mcp-server/tools.md` lists the new key and gives the correct number of `_meta` keys.",
+    "claim_signature": "issue-acceptance-15",
+    "criteria_file": ".prflow/tmp/review/pr-465/51142384300-1/criteria.json",
+    "verify_hint": "No generator hint located this criterion. Read .prflow/tmp/review/pr-465/51142384300-1/diff.patch to find where the diff meets the criterion, then cite that head-view file. Criterion: `docs/internal/mcp-server/tools.md` lists the new key and gives the correct number of `_meta` keys.",
+    "id": "VC-61",
+    "reused_from_iter_prev": false
+  },
+  {
+    "category": "issue_acceptance",
+    "verification_mode": "agent",
+    "claim_provenance": "generated_paraphrase",
+    "claim": "When no SQL text is left out of `_meta[\"sqllens/executed_sql\"]`, the object has `\"truncated\": false`.",
+    "claim_signature": "issue-acceptance-16",
+    "criteria_file": ".prflow/tmp/review/pr-465/51142384300-1/criteria.json",
+    "source_file": "docs/external/configuration.md",
+    "verify_hint": "Payload builder in src/sqllens/tools/_format.py.",
+    "id": "VC-62",
+    "reused_from_iter_prev": false
+  }
+]
