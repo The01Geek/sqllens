@@ -24,6 +24,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from sqllens._bounded_json import JsonBoundsError, copy_bounded_json
+from sqllens._executed_sql import ExecutedStatement
 from sqllens._table_payload import (
     _MAX_TABLE_PAYLOAD_BYTES,
     _coerce_cell,
@@ -64,12 +65,46 @@ _MAX_CHART_PAYLOAD_BYTES = _MAX_TABLE_PAYLOAD_BYTES
 # ceiling. Aliased to the table budget so all three _meta blobs share one cap.
 _MAX_TRACE_PAYLOAD_BYTES = _MAX_TABLE_PAYLOAD_BYTES
 
+# Same budget for the ``_meta["sqllens/executed_sql"]`` value.
+_MAX_EXECUTED_SQL_PAYLOAD_BYTES = _MAX_TABLE_PAYLOAD_BYTES
+
 # Overall ceiling across the whole ``sqllens/blocks`` array. The per-block cap
 # above bounds each individual block; this caps the *sum* so a long stream of
 # in-budget blocks still cannot blow the iframe ceiling. Set well above the
 # per-block cap so a handful of full-budget blocks fit comfortably.
 _MAX_BLOCKS_TOTAL_BYTES = 512 * 1024
 
+
+
+def executed_sql_payload(statements: list[ExecutedStatement]) -> dict | None:
+    """The ``_meta["sqllens/executed_sql"]`` value, or ``None`` when nothing was sent.
+
+    Over :data:`_MAX_EXECUTED_SQL_PAYLOAD_BYTES`, ``sql`` and ``written_sql``
+    are dropped together, whole, from the oldest entries first: the last
+    statement is usually the one behind the answer. The result can stay over
+    the budget only when no SQL text is left in it.
+    """
+    if not statements:
+        return None
+    entries: list[dict] = [
+        {"written_sql": s.written_sql, "sql": s.sql, "status": s.status} for s in statements
+    ]
+    payload = {"statements": entries, "truncated": False}
+    omitted = 0
+    while omitted < len(entries) and _serialized_len(payload) > _MAX_EXECUTED_SQL_PAYLOAD_BYTES:
+        entries[omitted] = {"status": entries[omitted]["status"], "sql_omitted": True}
+        payload["truncated"] = True
+        omitted += 1
+    if omitted:
+        # Counts only: the SQL must never reach the log.
+        logger.warning(
+            "sqllens/executed_sql was over its %d-byte limit; left out the SQL text of "
+            "the oldest %d of %d statement(s)",
+            _MAX_EXECUTED_SQL_PAYLOAD_BYTES,
+            omitted,
+            len(entries),
+        )
+    return payload
 
 
 def _query_info_from_sql(sql: str, row_count: int | None, dialect: str | None) -> dict:

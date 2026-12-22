@@ -30,6 +30,7 @@ from mcp.types import CallToolResult, TextContent
 from pydantic import Field, ValidationError
 
 from sqllens._bounded_json import JsonBoundsError, copy_bounded_json
+from sqllens._executed_sql import capture_executed_sql
 from sqllens._memory_consistency import MemoryChangedError
 from sqllens.config import Config
 from sqllens.profiles import (
@@ -39,7 +40,7 @@ from sqllens.profiles import (
     ProfileStore,
     validate_profile_name,
 )
-from sqllens.tools._format import append_conversation_footer
+from sqllens.tools._format import append_conversation_footer, executed_sql_payload
 from sqllens.tools.list_data_sources import list_data_sources_impl
 from sqllens.tools.query_database import (
     AgentRunError,
@@ -108,11 +109,9 @@ _MEMORY_META_KEY = "sqllens/memory_info"
 # on (the same gate as the executed-SQL card, which already admits schema/SQL
 # leakage — so this knob adds no new security surface). Carries the structured
 # loop trace: ``{iterations, max_iterations, total_duration_ms, steps[],
-# terminal_error}``. Attached on the success result and — alone among the
-# *observability/widget* channels (chart/table/query/memory) — also on the
+# terminal_error}``. Attached on the success result and also on the
 # ``isError`` result, since the failure modes the trace most helps debug (a tool
-# failure, a DB timeout, an LLM error) drive the turn down the error path. (The
-# conversation channel rides the error result too, via ``_agent_error_result``.)
+# failure, a DB timeout, an LLM error) drive the turn down the error path.
 _AGENT_TRACE_META_KEY = "sqllens/agent_trace"
 # Configured-model channel (shape and posture in the tool docstring below).
 # Do not gate it behind ``show_details`` or a new knob, and do not attach it to
@@ -122,6 +121,11 @@ _AGENT_TRACE_META_KEY = "sqllens/agent_trace"
 # ``LlmResponse`` the Anthropic integration builds carries no served model id
 # and no applied effort, so neither can be reported here instead.
 _MODEL_INFO_META_KEY = "sqllens/model_info"
+# The exact SQL handed to the MySQL driver, on success and error results alike.
+# Gate it only on ``cfg.agent.return_executed_sql``, never on ``show_details``:
+# a caller's profile can change ``show_details``, and this text carries
+# access-rule filters and identity values.
+_EXECUTED_SQL_META_KEY = "sqllens/executed_sql"
 # Conversation continuity channel. The resolved conversation id is returned on
 # every successful turn and on every ``isError`` result built by
 # ``_agent_error_result``. Structured here for apps-aware hosts, and — unless
@@ -176,9 +180,12 @@ def _conversation_result(
 
 
 def _agent_error_result(
-    message: str, conversation_id: str, agent_trace: dict | None
+    message: str,
+    conversation_id: str,
+    agent_trace: dict | None,
+    executed_sql: dict | None = None,
 ) -> CallToolResult:
-    """Build the ``isError`` CallToolResult for an ``AgentRunError``.
+    """Build the ``isError`` CallToolResult for a failed ``query_database`` turn.
 
     The text mirrors the SDK's own tool-error format
     (``Error executing tool query_database: <message>``, which
@@ -188,12 +195,14 @@ def _agent_error_result(
     text is byte-for-byte what the re-raise path would produce; with the
     setting off the caller strips the conversation-id tail first, so the text
     differs by that tail. ``_meta`` carries the
-    conversation channel, plus the agent trace only when ``agent_trace`` is not
-    ``None``.
+    conversation channel, plus the agent trace and the executed SQL each only
+    when its argument is not ``None``.
     """
     meta: dict = {_CONVERSATION_META_KEY: {"conversation_id": conversation_id}}
     if agent_trace is not None:
         meta[_AGENT_TRACE_META_KEY] = agent_trace
+    if executed_sql is not None:
+        meta[_EXECUTED_SQL_META_KEY] = executed_sql
     return CallToolResult(
         content=[
             TextContent(
@@ -488,31 +497,38 @@ def build_server(cfg: Config) -> MCPServer:
         # id can be returned for the caller to thread on the next turn (passing
         # None down would let the agent mint one we never see).
         conversation_id = conversation_id or str(uuid.uuid4())
-        try:
-            markdown, blocks, query_info, memory_info, agent_trace = (
-                await query_database_impl_with_widgets(
-                    cfg,
-                    question,
-                    metadata=metadata,
-                    metadata_discarded=metadata_discarded,
-                    conversation_id=conversation_id,
-                    profile=profile,
-                    profile_store=profile_store,
+        with capture_executed_sql(cfg.agent.return_executed_sql) as statements:
+            try:
+                markdown, blocks, query_info, memory_info, agent_trace = (
+                    await query_database_impl_with_widgets(
+                        cfg,
+                        question,
+                        metadata=metadata,
+                        metadata_discarded=metadata_discarded,
+                        conversation_id=conversation_id,
+                        profile=profile,
+                        profile_store=profile_store,
+                    )
                 )
-            )
-        except AgentRunError as exc:
-            if not cfg.agent.show_conversation_footer:
-                # Exact suffix the vendored agent's catch-all error card appends
-                # (sqllens/agent/core/agent/agent.py); keep the two in step or the
-                # id leaks back into the text.
-                message = str(exc).removesuffix(f"\n\nConversation ID: {conversation_id}")
-                return _agent_error_result(message, conversation_id, exc.agent_trace)
-            # Footer on: a details-off failure (no trace) is re-raised so the
-            # SDK formats it (via _tool_errors' ToolError) with no _meta,
-            # unchanged from before the setting existed.
-            if exc.agent_trace is None:
-                raise
-            return _agent_error_result(str(exc), conversation_id, exc.agent_trace)
+            except Exception as exc:
+                executed_sql = executed_sql_payload(statements)
+                agent_trace = None
+                message = str(exc)
+                if isinstance(exc, AgentRunError):
+                    agent_trace = exc.agent_trace
+                    if not cfg.agent.show_conversation_footer:
+                        # Exact suffix the vendored agent's catch-all error card
+                        # appends (sqllens/agent/core/agent/agent.py); keep the two
+                        # in step or the id leaks back into the text.
+                        message = message.removesuffix(f"\n\nConversation ID: {conversation_id}")
+                        return _agent_error_result(
+                            message, conversation_id, agent_trace, executed_sql
+                        )
+                # With nothing to attach, re-raise so the SDK formats the failure
+                # (via _tool_errors' ToolError) with no _meta.
+                if agent_trace is None and executed_sql is None:
+                    raise
+                return _agent_error_result(message, conversation_id, agent_trace, executed_sql)
         # Attach the ordered ``blocks`` array (the single structured-data channel
         # for the rendered answer) plus the independent observability channels.
         # The widget iterates ``blocks`` and renders one container per block in
@@ -528,6 +544,9 @@ def build_server(cfg: Config) -> MCPServer:
             extra_meta[_MEMORY_META_KEY] = memory_info
         if agent_trace is not None:
             extra_meta[_AGENT_TRACE_META_KEY] = agent_trace
+        executed_sql = executed_sql_payload(statements)
+        if executed_sql is not None:
+            extra_meta[_EXECUTED_SQL_META_KEY] = executed_sql
         extra_meta[_MODEL_INFO_META_KEY] = {
             "model": cfg.llm.model,
             "reasoning_effort": cfg.llm.effort,

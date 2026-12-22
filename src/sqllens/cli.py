@@ -861,6 +861,12 @@ similarity_threshold = 0.7
                          # error-message tail); hosts then read it from
                          # _meta["sqllens/conversation"]. Env override:
                          # SQLLENS_AGENT__SHOW_CONVERSATION_FOOTER.
+# return_executed_sql = false   # set true to return the exact SQL sent to
+                         # MySQL, access-rule filters included, in
+                         # _meta["sqllens/executed_sql"]. OFF by default:
+                         # every client that can call query_database gets
+                         # it, so the host must keep it from end users. Env
+                         # override: SQLLENS_AGENT__RETURN_EXECUTED_SQL.
 
 [auth]
 mode = "none"            # one of: none, bearer (jwt is not implemented yet)

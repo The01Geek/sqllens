@@ -588,6 +588,19 @@ class AgentRuntimeConfig(BaseModel):
             "_meta['sqllens/conversation']."
         ),
     )
+    # Server-wide, not a per-request Profile knob: a caller picks its profile,
+    # so a Profile field would let any caller turn this on. Env override:
+    # SQLLENS_AGENT__RETURN_EXECUTED_SQL.
+    return_executed_sql: bool = Field(
+        default=False,
+        description=(
+            "Return the exact SQL handed to the MySQL driver, after access rules "
+            "rewrote it, in _meta['sqllens/executed_sql'] of query_database "
+            "results. OFF by default: every client that can call query_database "
+            "receives it, and it can contain user IDs, row filters and "
+            "request-metadata values. The host must keep it from end users."
+        ),
+    )
     audit: AuditConfig = Field(default_factory=lambda: AuditConfig())
 
     @field_validator("standing_instructions")

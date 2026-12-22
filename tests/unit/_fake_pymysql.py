@@ -109,9 +109,11 @@ class _QueryCursor:
 
     def execute(self, sql: str, params: Any = None) -> None:
         self._conn.log(self._kind, sql, params)
+        self._conn.server.raise_for("execute")
 
     def fetchmany(self, size: int) -> list[dict]:
         self.fetchmany_sizes.append(size)
+        self._conn.server.raise_for("fetchmany")
         return [dict(row) for row in self._conn.server.rows[:size]]
 
     def close(self) -> None:
@@ -141,6 +143,7 @@ class FakeConnection:
         return query
 
     def commit(self) -> None:
+        self.server.raise_for("commit")
         self.committed = True
 
     def close(self) -> None:
@@ -159,7 +162,9 @@ class FakeMySQL:
     holds stored-function names as stored, and ``loadable`` loadable-function
     names as registered. ``performance_schema`` is the server setting the
     loadable-function lookup reports, and ``loadable_error`` an exception that
-    lookup raises instead of answering.
+    lookup raises instead of answering. ``query_errors`` maps ``"connect"``,
+    ``"execute"``, ``"fetchmany"`` or ``"commit"`` to an exception that step
+    raises; ``"execute"`` covers the query cursor only, never the catalog cursor.
     """
 
     rows: Iterable[Mapping[str, Any]] = ()
@@ -170,12 +175,18 @@ class FakeMySQL:
     loadable_error: Exception | None = None
     lower_case_table_names: int = 0
     rowcount: int = 0
+    query_errors: dict[str, Exception] = field(default_factory=dict)
     connections: list[FakeConnection] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.rows = [dict(row) for row in self.rows]
 
+    def raise_for(self, step: str) -> None:
+        if step in self.query_errors:
+            raise self.query_errors[step]
+
     def __call__(self, **kwargs: Any) -> FakeConnection:
+        self.raise_for("connect")
         conn = FakeConnection(self)
         self.connections.append(conn)
         return conn

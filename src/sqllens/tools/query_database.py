@@ -74,8 +74,10 @@ class AgentRunError(RuntimeError):
     ``_meta`` when ``agent.show_details`` is on. It is ``None`` when details are
     off — in which case the server re-raises and the SDK formats the failure
     exactly as before, with no trace leaked into a details-off deployment —
-    unless ``agent.show_conversation_footer`` is off, when the server returns an
-    ``isError`` result carrying the conversation id in ``_meta`` instead.
+    unless ``agent.show_conversation_footer`` is off, or
+    ``agent.return_executed_sql`` is on and the turn sent a statement to MySQL,
+    when the server returns an ``isError`` result carrying the conversation id
+    in ``_meta`` instead.
 
     ``query_info`` retains captured SQL for the verification runner, under
     the same resolved ``show_details`` gate as the trace.

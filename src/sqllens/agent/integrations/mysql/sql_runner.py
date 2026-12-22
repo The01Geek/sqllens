@@ -4,6 +4,7 @@ import logging
 from typing import Optional
 import pandas as pd
 
+from sqllens._executed_sql import record_statement
 from sqllens.agent.capabilities.sql_runner import SqlRunner, RunSqlToolArgs
 from sqllens.agent.core.tool import ToolContext
 from sqllens.agent.integrations.sql_threads import run_blocking_sql
@@ -166,15 +167,21 @@ class MySQLRunner(SqlRunner):
                 # which would defeat the row cap for huge result sets. The outer
                 # ``finally: conn.close()`` tears the socket down server-side.
                 cursor = conn.cursor(self.pymysql.cursors.SSDictCursor)
-                cursor.execute(args.sql)
                 cap = effective_row_cap(self._max_rows)
+                statement = record_statement(args.sql)
+                cursor.execute(args.sql)
+                # A statement timeout can be raised here rather than by
+                # execute, so "ok" must wait for the rows.
                 rows = cursor.fetchmany(cap + 1)
+                statement.status = "ok"
                 return rows_to_capped_df(rows, cap)
 
             cursor = conn.cursor(self.pymysql.cursors.DictCursor)
             try:
+                statement = record_statement(args.sql)
                 cursor.execute(args.sql)
                 conn.commit()
+                statement.status = "ok"
                 rows_affected = cursor.rowcount
             finally:
                 # Log-and-swallow secondary exceptions on the write cleanup path
