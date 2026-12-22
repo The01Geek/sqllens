@@ -1,0 +1,142 @@
+{
+ "root_completeness": "established",
+ "phase3_findings": [
+  {
+   "severity": "suggestion",
+   "description": "docs/internal/mcp-server/tools.md:137 lists the other `_meta` channels but omits `sqllens/executed_sql`, which also travels alongside `sqllens/blocks` when `agent.return_executed_sql` is on and a statement was sent (src/sqllens/server.py:542-544). The list disagrees with the seven-key count at line 300 of the same file. This diff does not touch the line. Also raised by checklist item VC-115.",
+   "defect_signature": {
+    "file": "docs/internal/mcp-server/tools.md",
+    "line_range": [
+     137,
+     137
+    ],
+    "kind": "comment_drift"
+   }
+  },
+  {
+   "severity": "suggestion",
+   "description": "The `_agent_error_result` docstring in src/sqllens/server.py:193-197 says that with `show_conversation_footer` off the caller strips the conversation-id tail first. The caller (line 517) now strips it only for an `AgentRunError`, so for any other exception the text equals the re-raise text even with the setting off. The runtime behavior is correct.",
+   "defect_signature": {
+    "file": "src/sqllens/server.py",
+    "line_range": [
+     193,
+     197
+    ],
+    "kind": "documented_falsehood"
+   }
+  },
+  {
+   "severity": "suggestion",
+   "description": "The handler at src/sqllens/server.py:513-526 now catches every `Exception`. When a statement was recorded it returns an `isError` result without a log call, so a failure that `query_database_impl_with_widgets` did not log itself leaves no server-side record or traceback. The reviewer found no input that reaches this today, because the traced failures are already logged in src/sqllens/tools/query_database.py.",
+   "defect_signature": {
+    "file": "src/sqllens/server.py",
+    "line_range": [
+     513,
+     526
+    ],
+    "kind": "other"
+   }
+  },
+  {
+   "severity": "suggestion",
+   "description": "`ExecutedStatement` in src/sqllens/_executed_sql.py:25-37 is a plain mutable dataclass. Its text fields can be reassigned, and the change of `status` from `error` to `ok` is left to two assignments in sql_runner.py. `written_sql` may also be `None`, which would be sent as `null`, a shape the documentation does not describe. The behavior is correct today.",
+   "defect_signature": {
+    "file": "src/sqllens/_executed_sql.py",
+    "line_range": [
+     25,
+     37
+    ],
+    "kind": "type_design"
+   }
+  },
+  {
+   "severity": "suggestion",
+   "description": "The connect and session-setup cases in tests/unit/test_executed_sql.py:318-319 pass `expected=\"\"`, so the text assertion at line 330 is always true. Any earlier failure in the turn would also keep both cases green.",
+   "defect_signature": {
+    "file": "tests/unit/test_executed_sql.py",
+    "line_range": [
+     318,
+     319
+    ],
+    "kind": "test_gap"
+   }
+  },
+  {
+   "severity": "suggestion",
+   "description": "tests/unit/test_executed_sql.py calls the registered tool's `.fn` directly and rebuilds the setting-off error text from the `ToolError`. tests/unit/test_mcp_sdk_contract.py checks the other `sqllens/*` keys end to end but has no case with `return_executed_sql` on. The reviewer did not confirm the line numbers.",
+   "defect_signature": {
+    "file": "tests/unit/test_executed_sql.py",
+    "line_range": null,
+    "kind": "test_gap"
+   }
+  },
+  {
+   "severity": "suggestion",
+   "description": "The concurrency test in tests/unit/test_executed_sql.py:412-435 also passes if the two statements never overlap. A broken barrier becomes a tool error, the field still carries each request's own SQL, and the assertions check neither `status` nor `is_error`. Raised by checklist item VC-97.",
+   "defect_signature": {
+    "file": "tests/unit/test_executed_sql.py",
+    "line_range": [
+     412,
+     435
+    ],
+    "kind": "test_gap"
+   }
+  },
+  {
+   "severity": "suggestion",
+   "description": "The comment at tests/unit/test_server.py:592-593 says `_agent_error_result` attaches only the conversation and trace channels. It now also attaches `sqllens/executed_sql` when present (src/sqllens/server.py:204-205). This diff does not touch the comment. Raised by checklist item VC-53.",
+   "defect_signature": {
+    "file": "tests/unit/test_server.py",
+    "line_range": [
+     592,
+     593
+    ],
+    "kind": "comment_drift"
+   }
+  }
+ ],
+ "phase3_dispatched": [
+  "prflow:code-reviewer",
+  "prflow:silent-failure-hunter",
+  "prflow:comment-analyzer",
+  "prflow:requesting-code-review",
+  "prflow:type-design-analyzer",
+  "prflow:pr-test-analyzer"
+ ],
+ "expected_reviewers": [
+  "prflow:code-reviewer",
+  "prflow:silent-failure-hunter",
+  "prflow:comment-analyzer",
+  "prflow:requesting-code-review",
+  "prflow:type-design-analyzer",
+  "prflow:pr-test-analyzer"
+ ],
+ "plan_eligible": [
+  "prflow:code-reviewer",
+  "prflow:silent-failure-hunter",
+  "prflow:comment-analyzer",
+  "prflow:requesting-code-review",
+  "prflow:type-design-analyzer",
+  "prflow:pr-test-analyzer"
+ ],
+ "plan_exclusions": [],
+ "phase3_failed_agents": [],
+ "diff_profile": {
+  "small_diff": false,
+  "config_only": false,
+  "has_new_types": true,
+  "test_relevant": true,
+  "detect_all_audit": false
+ },
+ "cap_drops": {
+  "count": 3,
+  "by_category": {
+   "data_format_assumption": 3
+  }
+ },
+ "phase4_demoted": [],
+ "reject_drivers": [],
+ "criterion_exempt": [],
+ "notices": [],
+ "verdict": "APPROVE with notes"
+}

@@ -1,0 +1,66 @@
+[
+  {
+    "criterion": 1,
+    "text": "`[agent] return_executed_sql` (environment variable `SQLLENS_AGENT__RETURN_EXECUTED_SQL`) is a boolean that defaults to `false`. While it is `false`, no `query_database` result has a `sqllens/executed_sql` key, and success and error results are otherwise the same as before this change."
+  },
+  {
+    "criterion": 2,
+    "text": "Only the server configuration controls the setting. The profile a caller names and the value of `show_details` neither turn the field on nor turn it off."
+  },
+  {
+    "criterion": 3,
+    "text": "With the setting on, a result whose turn sent at least one statement to MySQL has `_meta[\"sqllens/executed_sql\"]`, an object whose `statements` list has one entry per statement sent, in run order, failed statements included. This holds with a rule-set file, with `[[rls]]` rules, with both, and with neither. A turn that sent no statement has no such key."
+  },
+  {
+    "criterion": 4,
+    "text": "Each entry's `sql` is exactly the text handed to the MySQL driver, after every rewriting guard."
+  },
+  {
+    "criterion": 5,
+    "text": "A statement that was stopped before it was sent has no entry. This covers, at minimum, a guard refusal, busy database workers, a failed connection or session setup, and a refusal by the check that runs on views just before execution. The field alone therefore does not show that such a statement was attempted."
+  },
+  {
+    "criterion": 6,
+    "text": "Each entry's `status` is one of exactly these two values — complete by construction: `ok` when executing the statement, reading its rows or committing it raised no error; `error` when one of these raised an error, a timeout reported while rows are read included. `ok` covers only the rows SQL Lens read, up to the row limit, and does not say which rows the user received. `ok` does not prove that a write was saved: with `read_only = false`, a write that starts with `WITH` takes the read path, which does not commit. `error` does not prove that MySQL did not run the statement, for example after a lost connection."
+  },
+  {
+    "criterion": 7,
+    "text": "Each entry's `written_sql` is the SQL the model wrote for that statement. An entry contains no database error text."
+  },
+  {
+    "criterion": 8,
+    "text": "With the setting on, a failed turn that sent at least one statement returns `isError: true` with the field attached, whatever `show_details` and `show_conversation_footer` are set to. This includes a failure to format the answer after the statements ran. The error text is the same as with the setting off."
+  },
+  {
+    "criterion": 9,
+    "text": "With `show_details` on, under a rule set with a row rule and under an `[[rls]]` rule, tests show that the field equals the text the MySQL driver was handed, and that the full rewritten text is absent from the Markdown answer, the tool result's text content, `sqllens/query` and `sqllens/blocks`. The change adds no filtering of MySQL error messages, some of which quote parts of the rewritten SQL in the error text and in the trace."
+  },
+  {
+    "criterion": 10,
+    "text": "Two requests that run at the same time each receive only their own statements."
+  },
+  {
+    "criterion": 11,
+    "text": "The field's value is at most 130 KiB, measured by `_serialized_len` in `src/sqllens/_table_payload.py`, or has no SQL text left to leave out. Above that size, `sql` and `written_sql` are left out together, whole, from the oldest entries first. Each such entry stays in the list with its `status` and `\"sql_omitted\": true`, the object has `\"truncated\": true`, and the server logs a warning that contains no SQL. A text that is present is never shortened."
+  },
+  {
+    "criterion": 12,
+    "text": "The change writes the captured SQL to no log and no file. It adds no record of a cancelled call, which returns no result even though its statement may still finish in MySQL, and no record of statements SQL Lens issues itself, such as session setup and view checks."
+  },
+  {
+    "criterion": 13,
+    "text": "`sqllens verify-memory` gives the same report with the setting on as with it off. The change adds no executed SQL to that report."
+  },
+  {
+    "criterion": 14,
+    "text": "`docs/external/configuration.md` describes the setting and states each of these points: - The field is sent to every client that can call `query_database`. SQL Lens cannot limit it to operators, and the host must remove it before the result reaches an end user, the widget, the model, or any log or history an end user can see. - It contains the SQL the model wrote, even when `show_details` is off. It can also contain the user ID, row filters, link-table names and request-metadata values. - Turning the setting off does not delete text a host has already stored, does not stop MySQL error messages from quoting parts of the rewritten SQL, and does not hide the rules from `get_access_rules` where that tool is enabled. - The text is not safe to run again as it is: it can carry the original user's identity, and with a rule-set file it ran with `HIGH_NOT_PRECEDENCE` and `NO_BACKSLASH_ESCAPES` removed from `sql_mode`. - The setting must be removed before downgrading to a release that does not have it."
+  },
+  {
+    "criterion": 15,
+    "text": "`docs/internal/mcp-server/tools.md` lists the new key and gives the correct number of `_meta` keys."
+  },
+  {
+    "criterion": 16,
+    "text": "When no SQL text is left out of `_meta[\"sqllens/executed_sql\"]`, the object has `\"truncated\": false`."
+  }
+]
