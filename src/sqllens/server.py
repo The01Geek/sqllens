@@ -105,9 +105,9 @@ _QUERY_META_KEY = "sqllens/query"
 # only — {"searched", "hit_count", "top_similarity", "threshold"} — never the
 # matched memory contents.
 _MEMORY_META_KEY = "sqllens/memory_info"
-# Step-by-step agent-trace channel. Present only when ``agent.show_details`` is
-# on (the same gate as the ``run_sql`` card, which already admits schema/SQL
-# leakage — so this knob adds no new security surface). Carries the structured
+# Step-by-step agent-trace channel. Present only when the request's resolved
+# ``show_details`` is on (the same gate as ``sqllens/query``, which already admits
+# schema/SQL leakage — so this adds no new security knob). Carries the structured
 # loop trace: ``{iterations, max_iterations, total_duration_ms, steps[],
 # terminal_error}``. Attached on the success result and also on the
 # ``isError`` result, since the failure modes the trace most helps debug (a tool
@@ -190,13 +190,10 @@ def _agent_error_result(
     The text mirrors the SDK's own tool-error format
     (``Error executing tool query_database: <message>``, which
     ``mcp.server.mcpserver.tools.base.Tool.run`` builds from the ``ToolError``
-    that ``_tool_errors`` raises). When the caller passes the
-    exception message unchanged (``agent.show_conversation_footer`` on), the
-    text is byte-for-byte what the re-raise path would produce; with the
-    setting off the caller strips the conversation-id tail first, so the text
-    differs by that tail. ``_meta`` carries the
-    conversation channel, plus the agent trace and the executed SQL each only
-    when its argument is not ``None``.
+    that ``_tool_errors`` raises), so a ``message`` equal to the exception's
+    text gives byte-for-byte what the re-raise path would produce. ``_meta``
+    carries the conversation channel, plus the agent trace and the executed SQL
+    each only when its argument is not ``None``.
     """
     meta: dict = {_CONVERSATION_META_KEY: {"conversation_id": conversation_id}}
     if agent_trace is not None:

@@ -62,7 +62,7 @@ _MAX_CHART_PAYLOAD_BYTES = _MAX_TABLE_PAYLOAD_BYTES
 # Same budget, same reason, for the agent-trace ``_meta["sqllens/agent_trace"]``
 # blob. The trace embeds raw tool arguments (SQL, memory-search text) per step,
 # so it can grow large on a long run — and it rides the same sandboxed-iframe
-# ceiling. Aliased to the table budget so the _meta blobs share one per-blob cap.
+# ceiling.
 _MAX_TRACE_PAYLOAD_BYTES = _MAX_TABLE_PAYLOAD_BYTES
 
 # Same budget for the ``_meta["sqllens/executed_sql"]`` value.

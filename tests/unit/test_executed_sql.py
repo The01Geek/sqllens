@@ -4,9 +4,9 @@
 """``agent.return_executed_sql`` and ``_meta["sqllens/executed_sql"]`` (#407).
 
 The stub agent runs scripted SQL through the ``run_sql`` tool that
-``build_agent`` wires, so every guard and the real ``MySQLRunner`` run; only
-the ``pymysql`` driver is fake. The fake logs each statement it is handed, and
-the tests compare the field with that log.
+``build_agent`` wires, so every guard and the real ``MySQLRunner`` run over a
+fake ``pymysql`` driver. The fake logs each statement it is handed, and the
+tests compare the field with that log.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Any
 
+import pymysql
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -289,14 +290,14 @@ def _refuse_view(mysql: FakeMySQL, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _refuse_connect(mysql: FakeMySQL, monkeypatch: pytest.MonkeyPatch) -> None:
-    mysql.query_errors["connect"] = FakeMySQLError(2003, "no route")
+    mysql.query_errors["connect"] = pymysql.err.OperationalError(2003, "no route")
 
 
 def _refuse_setup(mysql: FakeMySQL, monkeypatch: pytest.MonkeyPatch) -> None:
     from . import _fake_pymysql
 
     def broken(self: Any, sql: str, params: Any = None) -> None:
-        raise FakeMySQLError(1227, "denied")
+        raise pymysql.err.OperationalError(1227, "denied")
 
     monkeypatch.setattr(_fake_pymysql._CatalogCursor, "execute", broken)
 
@@ -315,8 +316,8 @@ def _refuse_nothing(mysql: FakeMySQL, monkeypatch: pytest.MonkeyPatch) -> None:
     [
         pytest.param(_refuse_nothing, "DELETE FROM orders", "SELECT", id="guard"),
         pytest.param(_refuse_view, ORDERS, "views are not supported", id="view"),
-        pytest.param(_refuse_connect, ORDERS, "", id="connect"),
-        pytest.param(_refuse_setup, ORDERS, "", id="session-setup"),
+        pytest.param(_refuse_connect, ORDERS, "MySQL error 2003", id="connect"),
+        pytest.param(_refuse_setup, ORDERS, "MySQL error 1227", id="session-setup"),
         pytest.param(_refuse_busy, ORDERS, "workers are busy", id="busy"),
     ],
 )
@@ -431,8 +432,10 @@ async def test_concurrent_requests_receive_only_their_own_statements(
         *(_call(cfg, monkeypatch, agent, conversation_id=c) for c in sql)
     )
     for written, result in zip(sql.values(), results, strict=True):
-        assert [e["written_sql"] for e in result.meta[KEY]["statements"]] == [written]
-        assert [e["sql"] for e in result.meta[KEY]["statements"]] == [written]
+        # "ok" also proves the overlap: a statement running alone breaks the barrier.
+        assert result.meta[KEY]["statements"] == [
+            {"written_sql": written, "sql": written, "status": "ok"}
+        ]
 
 
 async def test_rewritten_sql_is_not_logged(
